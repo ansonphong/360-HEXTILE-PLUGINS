@@ -2058,8 +2058,9 @@ def _audio_owner_request(label: str, args: Any, required: set[str], step: str, *
 
 def _audio_signal_spec(value: Any) -> dict:
     step = ("Pass the complete signal_spec: id, track_id, measurement, gain, attack, release, normalization "
-            "fixed_full_scale and optional offset_ms (-1000..1000).")
-    spec = _audio_closed("Audio signal_spec", value, set(_AUDIO_SPEC), {"offset_ms"}, step)
+            "(fixed_full_scale, or track/rolling for rms/band), optional offset_ms (-1000..1000) and, for rolling "
+            "only, optional window_s (0.5..30, default 4).")
+    spec = _audio_closed("Audio signal_spec", value, set(_AUDIO_SPEC), {"offset_ms", "window_s"}, step)
     if not isinstance(spec["measurement"], Mapping) or type(spec["measurement"].get("kind")) is not str:
         raise _audio_refused("Audio signal_spec: measurement must be a closed object with kind", step)
     return spec

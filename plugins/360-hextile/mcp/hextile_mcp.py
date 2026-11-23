@@ -3022,8 +3022,9 @@ _AUDIO_SIGNAL_SPEC = _shader_closed({
     "gain": {"type": "number", "minimum": 0, "maximum": 100},
     "attack": {"type": "number", "minimum": 0, "maximum": 60},
     "release": {"type": "number", "minimum": 0, "maximum": 60},
-    "normalization": {"const": "fixed_full_scale"},
-    "offset_ms": {"type": "integer", "minimum": -1000, "maximum": 1000}}, ("offset_ms",))
+    "normalization": {"enum": ["fixed_full_scale", "track", "rolling"]},
+    "offset_ms": {"type": "integer", "minimum": -1000, "maximum": 1000},
+    "window_s": {"type": "number", "minimum": 0.5, "maximum": 30}}, ("offset_ms", "window_s"))
 _AUDIO_SOURCE = {"oneOf": [
     _shader_closed({"kind": {"const": "local_file"}, "path": _ABS_PATH}),
     _shader_closed({"kind": {"const": "retained"},
@@ -3633,7 +3634,10 @@ SHADER_EXTENSION_TOOLS = [
               ["request_id", "owner", "resource_id", "profile_id", "demand_id"]),
     _tool_def("audio_prepare_signal", "Use to prepare one immutable Audio signal curve for a track. Pass request_id, "
                                       "owner, demand_id and the complete signal_spec (id, track_id, measurement, gain, "
-                                      "attack, release, normalization fixed_full_scale, optional offset_ms). The first "
+                                      "attack, release, normalization, optional offset_ms). normalization fixed_full_scale "
+                                      "keeps raw level; track (default for rms/band) maps the whole file's 5th/99th "
+                                      "percentiles to 0..1; rolling does that over a centered window_s window "
+                                      "(0.5-30 s, default 4, rolling only). track/rolling are rms/band only. The first "
                                       "demand starts analysis itself and the pending receipt carries progress; read it "
                                       "with audio_get_preparation. No document mutation. A measurement of kind spectrum "
                                       "takes bands 8, 16, 31, 32 or 64, low_hz, high_hz, floor_db, ceiling_db and peak "
