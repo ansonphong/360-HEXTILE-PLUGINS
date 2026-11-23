@@ -1295,6 +1295,12 @@ def _valid_creation_receipt(receipt: Any, operation: str) -> bool:
         if not _reply_base(receipt["base"]):
             return False
         receipt = {key: value for key, value in receipt.items() if key != "base"}
+    if operation == "shader_duplicate_asset" and "folder_id" in receipt:
+        # Present only when the request named a folder: where the copy landed, None = top level.
+        folder = receipt["folder_id"]
+        if folder is not None and (type(folder) is not str or not folder):
+            return False
+        receipt = {key: value for key, value in receipt.items() if key != "folder_id"}
     revision = receipt.get("working_revision")
     if type(revision) is not int or revision < 1 or not _creation_digest(receipt.get("document_hash")):
         return False
@@ -6235,7 +6241,7 @@ class Client:
         if not isinstance(args, Mapping):
             raise HextileClientError("Invalid Shader duplicate: arguments must be an object", kind="other", status_code=422)
         required = {"request_id", "project_context_witness", "shader", "base"}
-        _closed_argument_error("Invalid Shader duplicate", args, required, {"destination_origin", "title"})
+        _closed_argument_error("Invalid Shader duplicate", args, required, {"destination_origin", "title", "folder_id"})
         shader, base = args.get("shader"), args.get("base")
         origin = shader.get("origin") if type(shader) is dict else None
         destination = args.get("destination_origin")
@@ -6258,7 +6264,9 @@ class Client:
             valid = valid and type(destination) is str and destination in {"user", "project"}
         title_ok = "title" not in args or (type(args["title"]) is str and bool(args["title"].strip())
                                           and len(args["title"]) <= 256)
-        valid = valid and title_ok
+        folder_ok = "folder_id" not in args or args["folder_id"] is None or (
+            type(args["folder_id"]) is str and bool(args["folder_id"]))
+        valid = valid and title_ok and folder_ok
         if not valid:
             problems = []
             if not valid_id:
@@ -6281,6 +6289,8 @@ class Client:
                 problems.append("destination_origin")
             if not title_ok:
                 problems.append("title")
+            if not folder_ok:
+                problems.append("folder_id")
             named = ", ".join(problems) if problems else "arguments"
             raise HextileClientError(f"Invalid Shader duplicate: invalid {named}", kind="other", status_code=422)
         try:

@@ -3542,12 +3542,14 @@ SHADER_EXTENSION_TOOLS = [
               ["request_id", "project_context_witness", "action", "shader", "expected_document_hash"]),
     _tool_def("shader_duplicate_asset", "Use to copy a saved Shader into My Library or the active Project. Pass request_id, "
                                         "project_context_witness (freshness token, from get_live_context(view=\"shader\")), shader and "
-                                        "base; optional destination_origin and title. The copy is not opened. Replaying the same "
-                                        "request_id returns the same copy.",
+                                        "base; optional destination_origin, title and folder_id (a My Library folder id from "
+                                        "shader_get_library_organization, or null for the top level; the receipt's folder_id says "
+                                        "where it landed). The copy is not opened. Replaying the same request_id returns the same copy.",
               {**_NATIVE_SHADER_TARGET, "request_id": _NATIVE_SHADER_REQUEST_ID,
                "base": _NATIVE_SHADER_BASE,
                "destination_origin": {"enum": ["user", "project"]},
-               "title": {"type": "string", "minLength": 1, "maxLength": 256}},
+               "title": {"type": "string", "minLength": 1, "maxLength": 256},
+               "folder_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 128}},
               ["request_id", "project_context_witness", "shader", "base"]),
     _tool_def("shader_import_bundle", "Use to import a .hexshader file as a new Shader. Pass request_id, project_context_witness "
                                       "(freshness token, from get_live_context(view=\"shader\")), input_path (absolute) and "
