@@ -6265,7 +6265,7 @@ class Client:
         title_ok = "title" not in args or (type(args["title"]) is str and bool(args["title"].strip())
                                           and len(args["title"]) <= 256)
         folder_ok = "folder_id" not in args or args["folder_id"] is None or (
-            type(args["folder_id"]) is str and bool(args["folder_id"]))
+            type(args["folder_id"]) is str and bool(args["folder_id"]) and len(args["folder_id"]) <= 128)
         valid = valid and title_ok and folder_ok
         if not valid:
             problems = []
