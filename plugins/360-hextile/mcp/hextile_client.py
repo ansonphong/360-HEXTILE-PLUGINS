@@ -2116,7 +2116,7 @@ _AUDIO_ROWS = {
     "tracks": frozenset({"id", "label", "resource_id", "timeline_start", "in_sample", "out_sample", "monitor_gain",
                          "monitor_mute", "lane", "resource", "signal_ids"}),
     "signals": frozenset({"id", "track_id", "measurement", "gain", "attack", "release", "normalization",
-                          "offset_ms", "readiness", "modulators"}),
+                          "offset_ms", "window_s", "readiness", "modulators"}),
 }
 # Native agent_operations._RESOURCE_FIELDS: the source-free projection of a track's resource.
 _AUDIO_TRACK_RESOURCE = frozenset({"kind", "display_name", "original_ext", "sample_rate", "sample_count", "channels",
