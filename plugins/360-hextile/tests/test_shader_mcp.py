@@ -4170,6 +4170,27 @@ def test_audio_prepare_signal_schema_admits_closed_spectrum_measurement() -> Non
         assert not _admits(schema, {**call, "signal_spec": _audio_spec(measurement=bad)}), bad
 
 
+def test_audio_prepare_signal_defaults_omitted_normalization_by_measurement(monkeypatch) -> None:
+    posted = []
+    server, _client = _audio_server(monkeypatch, lambda method, path, body=None, **kwargs: (
+        posted.append(body), _audio_receipt("signal", _AUDIO_REQUEST, state="pending"))[1])
+    call = {"request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "demand_id": _AUDIO_DEMAND}
+    assert _admits(_audio_tool("audio_prepare_signal")["inputSchema"],
+                   {**call, "signal_spec": {k: v for k, v in _audio_spec().items() if k != "normalization"}})
+    band = {"kind": "band", "profile_id": "hann2048-hop512/1", "low_hz": 40, "high_hz": 120}
+    for measurement, explicit, expected in (
+            ({"kind": "rms", "profile_id": "hann2048-hop512/1"}, None, "track"), (band, None, "track"),
+            (_spectrum_measurement(), None, "fixed_full_scale"),
+            ({"kind": "rms", "profile_id": "hann2048-hop512/1"}, "fixed_full_scale", "fixed_full_scale"),
+            (band, "rolling", "rolling")):
+        spec = {k: v for k, v in _audio_spec(measurement=measurement).items() if k != "normalization"}
+        if explicit is not None:
+            spec["normalization"] = explicit
+        result = server.call_tool("audio_prepare_signal", {**call, "signal_spec": spec})
+        assert result["isError"] is False, result
+        assert posted[-1]["signal_spec"]["normalization"] == expected, (measurement, explicit)
+
+
 def test_shader_edit_audio_schema_admits_spectrum_history_lengths_only_where_shaping_exists() -> None:
     schema = _audio_tool("shader_edit_audio")["inputSchema"]
     signal, modulator = "signal_" + "3" * 24, "mod_" + "4" * 24
