@@ -541,6 +541,8 @@ Enter binds `blast_press` (a gate whose default is 0) to the `BLAST` envelope (`
 
 Attack and release are seconds from 0 to 60. Curves are `linear`, `ease_in`, `ease_out` or `ease_in_out`. This example uses a 0.02 linear attack and a 0.4 ease-out release with exponent 2. Envelopes use interaction time. They do not follow scene pause or the clock BPM.
 
+**Beat pulse (no key, follows the clock):** `create ["modulators","mod_<24 hex>"]` with `{"kind":"beat","alias":"PULSE","label":"Pulse","enabled":true,"period":1,"length":0.08,"attack":0.005,"release":0.3,"attack_curve":{"shape":"linear","exponent":1},"release_curve":{"shape":"ease_out","exponent":2},"output_min":0,"output_max":1}`. `period` is in beats; `length` (0.001 to 60), `attack` and `release` are seconds. Every `period` beats a gate opens for `length`, then release runs. It needs `clock` and no `controls`; on a Shader with no clock, send `set ["clock","bpm"]`, `["clock","speed"]` and `["clock","anchor"]` (`{"beats":0,"seconds":0,"time":[0,1]}`) first in the same batch. It renders in sequences. Change one field with `set ["modulators","<id>","length"]`. Shader only.
+
 An envelope input must be an existing gate whose default is 0. A modulator or channel alias the code still names cannot be renamed or removed; such an edit comes back skipped. Change the code in the same batch to drop the name.
 
 Report an Enter shortcut conflict and propose an explicit remap. Control authoring never arms Interact, presses keys, changes live pose or writes Project presets. Read merge. Watch compile. Compilation is not physical input or visual proof.
