@@ -34,7 +34,7 @@ description: "Connect to the open Shader and inspect it, or edit a My Library Sh
 15. Render a sequence → `preflight_shader_sequence` then `render_shader_sequence` (below).
 16. Edit a Built-in → `shader_edit` by its id when `writable` is true (dev mode); a `read_only` reply means duplicate it and edit the copy.
 17. New Shader from pasted GLSL → `shader_create_asset {"request_id":U,"project_context_witness":W,"action":"paste","title":"..","source":"<glsl>"}`. To create a named blank, use `"action":"new","template_id":"hx_starter","title":".."`. Omit `title` for `Untitled Shader`. Recover a lost reply with the original request ID and `scope:"creation"` in `shader_get_operation`.
-18. Clock or timeline → `["clock","bpm"|"speed"]`; first timeline edit sets `["timeline","start"]`, `["timeline","end"]` and `["timeline","loop"]` in one call.
+18. Clock or timeline → `["clock","bpm"|"speed"]`; first timeline edit sets `["timeline","start"]`, `["timeline","end"]` and `["timeline","loop"]` in one call; `["timeline","fps"]` `[num,den]` is optional (absent = 60).
 19. Generate a 360 from a prompt → `validate_config` then `run_workflow` and `get_status` (hub skill).
 20. Change a Fractal value or play its timeline → `fractal` skill; `get_fractal_context` fails until a Fractal scene is open.
 
