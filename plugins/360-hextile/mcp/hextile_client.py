@@ -28,7 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Collection, Mapping, Optional
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT_S = 30.0
@@ -3257,6 +3257,7 @@ _PREFERENCE_BOOLS = (
     "create_shader_enabled",
     "edit_sd15_enabled",
     "edit_sd21_enabled",
+    "edit_sdxl_enabled",
     "edit_reframe_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
@@ -3345,14 +3346,14 @@ def _preference_changes(value: Any) -> dict[str, Any]:
     return {key: _preference_value(key, item, write=True) for key, item in value.items()}
 
 
-def _project_preferences(payload: Any, *, require_reframe: bool = False) -> dict[str, Any]:
+def _project_preferences(payload: Any, *, required_fields: Collection[str] = ()) -> dict[str, Any]:
     if type(payload) is not dict or "error" in payload:
         raise _discovery_malformed("Preferences are malformed")
     projected = {}
     for key in _PREFERENCE_UPDATE_FIELDS:
-        if key == "edit_reframe_enabled" and not require_reframe and key not in payload:
-            continue  # Older APP peers still expose the existing preferences.
         if key not in payload:
+            if key in {"edit_reframe_enabled", "edit_sdxl_enabled"} and key not in required_fields:
+                continue  # Older APP peers still expose the existing preferences.
             raise _discovery_malformed("Preferences are malformed")
         try:
             projected[key] = _preference_value(key, payload[key], write=False)
@@ -4604,7 +4605,7 @@ class Client:
         body = _preference_changes(changes)
         return self._write_status(
             "PATCH", "/api/settings", body,
-            lambda result: _project_preferences(result, require_reframe="edit_reframe_enabled" in body),
+            lambda result: _project_preferences(result, required_fields=body.keys()),
             unknown_message=_SETTINGS_UNKNOWN, unknown_kind="settings_outcome_unknown",
         )
 
