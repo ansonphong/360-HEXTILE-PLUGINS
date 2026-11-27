@@ -3251,6 +3251,7 @@ _PREFERENCE_BOOLS = (
     "create_fractal_enabled",
     "create_shader_enabled",
     "edit_sd15_enabled",
+    "edit_sd21_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
     "export_sequential_naming",

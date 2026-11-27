@@ -67,7 +67,7 @@ All writes copy the `witness` block from `get_fractal_context` unchanged and add
 - To list renders → `list_runs {}` returns 20 rows; pass `data.next_cursor` as `cursor` (and `limit` up to 100) for more; prompts → `search_library_prompts {"query":"neon"}`; sequences → `list_sequences {}`.
 - To rename, favorite, duplicate or trash a render → `call_hextile_api {"method":"PATCH","path":"/api/renders/<id>/name","body":{"name":".."}}`, `POST /api/renders/<id>/favorite`, `POST /api/renders/<id>/duplicate`, `DELETE /api/renders/<id>` (schema only).
 - To export to Unreal → `get_unreal_export_catalog`, `preflight_unreal_export`, `export_to_unreal_project`.
-- To read app preferences → `get_app_preferences {}`; change → `update_app_preferences {"changes":{..}}`; MCP status → `get_local_access_status {}`.
+- To read app preferences → `get_app_preferences {}`; change → `update_app_preferences {"changes":{..}}`; MCP status → `get_local_access_status {}`. `edit_sd21_enabled` (like `edit_sd15_enabled`) gates new Stable Diffusion 2.1 (1.5) jobs only: accepted jobs, downloads and saved renders stay available, and omitting the key keeps its current value.
 - To list hotkeys → `list_hotkeys {}`; write → `set_hotkey_bindings {"id":..,"bindings":[..],"revision":N}` after a fresh read.
 - To see storage, cache, GPU, models, license → `get_storage_summary`, `get_cache_buckets`, `get_gpu_diagnostics` (slow, ~30 s), `get_model_readiness`, `list_installed_models {"pipeline_id":"flux"}`, `get_license_status`.
 - To read a guide or the docs → `get_guide {"name":"recipes"}` (names: `workflow-schema`, `best-practices`, `website-index`, `recipes`, `recipes-detail`, `shader-cookbook`, `index`); `search_docs {"query":".."}` then `read_doc`.

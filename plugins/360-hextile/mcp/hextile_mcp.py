@@ -1264,6 +1264,7 @@ _PREFERENCE_CHANGES = {
         "create_fractal_enabled": _PREFERENCE_BOOL,
         "create_shader_enabled": _PREFERENCE_BOOL,
         "edit_sd15_enabled": _PREFERENCE_BOOL,
+        "edit_sd21_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
         "shader_revision_thumbnails": _PREFERENCE_BOOL,

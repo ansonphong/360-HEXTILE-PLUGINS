@@ -248,6 +248,48 @@ def test_preference_roundtrip_preserves_false_bools_and_strips_private_fields() 
     assert _native(calls) == [{"method": "GET", "path": "/api/settings", "query": "", "body": None}] * 2
 
 
+def test_edit_sd21_enablement_roundtrips_and_omission_preserves() -> None:
+    changes = _tool("update_app_preferences")["inputSchema"]["properties"]["changes"]["properties"]
+    assert changes["edit_sd21_enabled"] == {"anyOf": [{"type": "boolean"}, {"type": "null"}]}
+
+    enabled = _preferences(edit_sd21_enabled=True)
+    server, client, _calls = _server({
+        ("GET", "/api/settings"): (200, json.dumps(enabled).encode()),
+    })
+    assert client.get_app_preferences()["edit_sd21_enabled"] is True
+    assert _payload(server.call_tool("get_app_preferences", {}))["edit_sd21_enabled"] is True
+
+    disabled = _preferences(edit_sd21_enabled=False)
+    off_server, _client, off_calls = _server({
+        ("PATCH", "/api/settings"): (200, json.dumps(disabled).encode()),
+    })
+    off = _payload(off_server.call_tool("update_app_preferences", {"changes": {"edit_sd21_enabled": False}}))
+    assert off["edit_sd21_enabled"] is False
+    assert _native(off_calls) == [{
+        "method": "PATCH", "path": "/api/settings", "query": "", "body": {"edit_sd21_enabled": False},
+    }]
+
+    on_server, _client, on_calls = _server({
+        ("PATCH", "/api/settings"): (200, json.dumps(enabled).encode()),
+    })
+    on = _payload(on_server.call_tool("update_app_preferences", {"changes": {"edit_sd21_enabled": True}}))
+    assert on["edit_sd21_enabled"] is True
+    assert _native(on_calls) == [{
+        "method": "PATCH", "path": "/api/settings", "query": "", "body": {"edit_sd21_enabled": True},
+    }]
+
+    omitted_server, _client, omitted_calls = _server({
+        ("PATCH", "/api/settings"): (200, json.dumps(enabled).encode()),
+    })
+    omitted = _payload(omitted_server.call_tool(
+        "update_app_preferences", {"changes": {"show_chat_icon": False}},
+    ))
+    assert omitted["edit_sd21_enabled"] is True
+    assert _native(omitted_calls) == [{
+        "method": "PATCH", "path": "/api/settings", "query": "", "body": {"show_chat_icon": False},
+    }]
+
+
 @pytest.mark.parametrize("changes", [
     {"vision_mode": "resident"},
     {"navigate_to_render_on_start": "render_details"},
@@ -287,6 +329,8 @@ def test_preference_update_sends_only_the_partial_object(changes: dict[str, Any]
     {"audio_monitor_latency_ms": True},
     {"mcp_enabled": 0},
     {"mcp_enabled": "false"},
+    {"edit_sd21_enabled": 1},
+    {"edit_sd21_enabled": "true"},
     {"vision_mode": "always"},
     {"vision_mode": ["resident"]},
     {"vision_mode": {"mode": "resident"}},
