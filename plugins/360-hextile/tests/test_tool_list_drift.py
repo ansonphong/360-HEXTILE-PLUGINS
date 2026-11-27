@@ -142,6 +142,10 @@ EXPECTED_TOOLS = (
     "export_to_unreal_project",
     "preflight_file_export",
     "export_render_file",
+    "capture_reframe_shot",
+    "list_reframe_shots",
+    "read_reframe_shot",
+    "delete_reframe_shot",
     "get_layer_draft",
     "generate_layer",
     "get_layer_generation",
@@ -419,7 +423,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 129 and len(SHADER_EXTENSION_TOOLS) == 54
+    assert len(TOOLS) == 133 and len(SHADER_EXTENSION_TOOLS) == 54
 
 
 def test_trusted_local_file_contract() -> None:

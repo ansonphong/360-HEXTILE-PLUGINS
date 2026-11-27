@@ -180,6 +180,10 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `export_to_unreal_project` | Export HDR (+ optional masters) into a paired Unreal project. Requires APP Unreal-project sink and actual M1 state. 300s, one attempt | **yes** |
 | `preflight_file_export` | Check exact source revision and proposed ordinary file destinations before export | no |
 | `export_render_file` | Export an ordinary render file after native preflight; create-only, 300s, one attempt | **yes** |
+| `capture_reframe_shot` | Save a Quick Shot for an explicit render, source node, and camera pose | **yes** |
+| `list_reframe_shots` | List saved Quick Shots newest first with a bounded page and continuation cursor | no |
+| `read_reframe_shot` | Read one shot's saved pose or bounded JPEG preview | no |
+| `delete_reframe_shot` | Delete one explicitly confirmed Quick Shot by render and shot id | **yes** |
 | `get_layer_draft` | Inspect exact saved HEAD, draft, revision, active layer source pairs and take fingerprints | no |
 | `generate_layer` | Start one Generate Layer job on a saved render with stable request_id; no automatic land/commit | **yes** |
 | `get_layer_generation` | Poll an exact layer job, including ready or released terminal state | no |

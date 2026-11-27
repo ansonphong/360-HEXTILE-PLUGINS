@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 183 tools
+### `hextile` MCP server — 187 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -361,6 +361,10 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `export_to_unreal_project` | Export one render into a paired Unreal project via POST /api/renders/{id}/export. |
 | `preflight_file_export` | Read-only check of an exact graph-node export into a selected folder. |
 | `export_render_file` | Create-only ordinary render export. |
+| `capture_reframe_shot` | Save one Quick Shot with the specified source node and camera pose. |
+| `list_reframe_shots` | List saved shots for a render with a bounded page and continuation cursor. |
+| `read_reframe_shot` | Read a saved shot's camera pose or bounded JPEG preview. |
+| `delete_reframe_shot` | Delete one explicitly confirmed saved shot. |
 
 </details>
 
