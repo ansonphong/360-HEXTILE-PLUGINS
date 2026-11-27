@@ -51,6 +51,16 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 
 - Read the frame preview → `shader_request_preview`, `shader_get_preview`, `shader_release_preview` (schema only). GPU Doctor → `request_shader_doctor {"request_id":U,"origin":"user","shader_id":"<id>","project_context_witness":W,"studio_surface_id":"<sid>"}` (flat, no `shader` object) then `get_shader_doctor`.
 
+## Reframe capture, recovery, and file export
+
+1. Use `get_plugin_catalog {}` to inspect `hextile.reframe#tool` and its capture availability or refusal reason. `get_live_context {}` can identify the active desktop tool. For explicit-pose capture and export an open viewer is optional. Spotlight, Track, applying a pose to the viewer, and revealing a shot in the OS remain desktop actions.
+2. Call `capture_reframe_shot` with the exact `render_id`, `source_node_id`, `projection`, `width`, `height`, `fov`, `pan`, `tilt`, `roll`, and `encoding`. The FOV is horizontal in degrees. Use `gnomonic` or `stereographic`, and `png` or `jpg` with optional `jpeg_quality` from 1 to 100. The call returns a saved shot record or a native refusal in one response. Capture leaves the render graph and HEAD unchanged.
+3. Use `list_reframe_shots {"render_id":..,"limit":50}` for the newest page. Use its `next_after_shot_id` as `after_shot_id` for the next page. Start a fresh first page after `stale_cursor`. Use `read_reframe_shot` with the same render and exact shot id for the saved pose, source and dimensions. Set `variant` to `preview` for a JPEG with a long edge of up to 512 pixels. Use explicit confirmation before `delete_reframe_shot`. Saved-shot access remains available when fresh capture is disabled.
+4. For `reframe_shot_outcome_unknown` after capture, compare the saved records and their timestamps with the original render, source and pose. Use only fields present in the record. Concurrent identical shots can be ambiguous. Report that ambiguity before a new attempt. There is no capture job ID or cancellation call. For uncertain deletion, read the exact shot before any further write.
+5. For a full framed file, pass the saved source and pose to `preflight_file_export` with `render_id`, `folder_path`, `output_name`, projection, encoding, width, height, horizontal `fov`, pan, tilt, and roll. Map `gnomonic` to `rectilinear`. Use `stereographic` for the other projection. The output name includes the extension, and the destination folder already exists. After approval, pass the same arguments plus `source_revision` and `output_fingerprint` from preflight to `export_render_file`. Verify the resulting file at the expected destination. If the response is lost, inspect the preflight destination before any retry.
+
+Use `get_app_preferences {}` to read `edit_reframe_enabled`. With approval, change it through `update_app_preferences {"changes":{"edit_reframe_enabled":false}}` and reread `get_plugin_catalog {}` for effective availability.
+
 ## Fractal (open Fractal first)
 
 All writes copy the `witness` block from `get_fractal_context` unchanged and add a `client_request_id`. `get_fractal_context` replies `Fractal workshop is not mounted.` (503) until a Fractal scene is open; ask the user to open one.

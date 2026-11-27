@@ -96,6 +96,14 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Shader export status → read `shader_get_output_job` with the original export request ID and profile, or `get_shader_sequence` with the preflight sequence ID and compare the request hash. Pass `wait_s:25` while active instead of calling again. Use the reported phase, verified output and next action. Preflight reports qualified routes and codec options for the chosen output. A missing reply or record leaves the outcome unknown.
 - Stop → `control_shader_sequence {"sequence_id":"seq_..","action":"stop","run_id":"<render_observation.run_id from get_shader_sequence>"}`; resume needs no `run_id`. More: recipes-detail.
 
+## Reframe Quick Shots
+
+- Find Reframe availability → `get_plugin_catalog {}` for `hextile.reframe#tool`. Use `get_live_context {}` for the active desktop tool and `get_app_preferences {}` for `edit_reframe_enabled`.
+- Save a shot → `capture_reframe_shot {"render_id":..,"source_node_id":..,"projection":"gnomonic","width":1920,"height":1080,"fov":90,"pan":0,"tilt":0,"roll":0,"encoding":"png"}`. Use `stereographic` for that projection. The record stores the horizontal FOV and source node. It adds no graph node.
+- Recover or inspect → `list_reframe_shots {"render_id":..,"limit":50}`, then `read_reframe_shot {"render_id":..,"shot_id":..}` or add `"variant":"preview"`. After a lost reply, check the list and report any ambiguity before retrying.
+- Delete a confirmed shot → `delete_reframe_shot {"render_id":..,"shot_id":..}`.
+- Export a full framed file → `preflight_file_export` then `export_render_file`. Use `rectilinear` for a gnomonic shot or `stereographic` as-is. Pass the preflight revision and fingerprint and verify the destination.
+
 ## Studio workflows
 
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.

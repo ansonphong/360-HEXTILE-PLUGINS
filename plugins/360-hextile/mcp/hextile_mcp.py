@@ -149,6 +149,10 @@ TOOL_NAMES = (
     "export_to_unreal_project",
     "preflight_file_export",
     "export_render_file",
+    "capture_reframe_shot",
+    "list_reframe_shots",
+    "read_reframe_shot",
+    "delete_reframe_shot",
     "get_layer_draft",
     "generate_layer",
     "get_layer_generation",
@@ -245,6 +249,8 @@ _READ_ONLY = frozenset(
         "get_unreal_export_catalog",
         "preflight_unreal_export",
         "preflight_file_export",
+        "list_reframe_shots",
+        "read_reframe_shot",
         "get_layer_draft",
         "get_layer_generation",
         "preflight_spot_clone",
@@ -309,6 +315,8 @@ _MUTATING = frozenset(
         "import_batch_outputs",
         "export_to_unreal_project",
         "export_render_file",
+        "capture_reframe_shot",
+        "delete_reframe_shot",
         "generate_layer",
         "cancel_layer_generation",
         "rematte_layer",
@@ -353,6 +361,7 @@ _BATCH_TOOLS = frozenset(
 )
 _DESTRUCTIVE = frozenset(
     {
+        "delete_reframe_shot",
         "call_hextile_api",
         "clear_disposable_cache",
         "remove_hotkey_binding",
@@ -546,6 +555,40 @@ def _tool_def(
         "inputSchema": schema,
         "annotations": _annotations(name),
     }
+
+
+_REFRAME_RENDER_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,128}$"}
+_REFRAME_SHOT_ID = {"type": "string", "pattern": r"^[0-9a-f]{12}$"}
+_REFRAME_DIMENSION = {"type": "integer", "minimum": 1, "maximum": 16384}
+_REFRAME_ANGLE = {"type": "number", "minimum": -100000, "maximum": 100000}
+_REFRAME_CAPTURE_PROPERTIES = {
+    "render_id": _REFRAME_RENDER_ID,
+    "source_node_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "projection": {"type": "string", "enum": ["gnomonic", "stereographic"]},
+    "width": _REFRAME_DIMENSION,
+    "height": _REFRAME_DIMENSION,
+    "fov": {"type": "number", "exclusiveMinimum": 0, "maximum": 360,
+            "description": "Horizontal field of view in degrees"},
+    "pan": _REFRAME_ANGLE,
+    "tilt": _REFRAME_ANGLE,
+    "roll": _REFRAME_ANGLE,
+    "encoding": {"type": "string", "enum": ["jpg", "png"]},
+    "jpeg_quality": {"type": "integer", "minimum": 1, "maximum": 100},
+}
+_REFRAME_OWNER_PROPERTIES = {"render_id": _REFRAME_RENDER_ID, "shot_id": _REFRAME_SHOT_ID}
+_REFRAME_PROPERTIES = {
+    "capture_reframe_shot": _REFRAME_CAPTURE_PROPERTIES,
+    "list_reframe_shots": {
+        "render_id": _REFRAME_RENDER_ID,
+        "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
+        "after_shot_id": _REFRAME_SHOT_ID,
+    },
+    "read_reframe_shot": {
+        **_REFRAME_OWNER_PROPERTIES,
+        "variant": {"type": "string", "enum": ["metadata", "preview"], "default": "metadata"},
+    },
+    "delete_reframe_shot": _REFRAME_OWNER_PROPERTIES,
+}
 
 
 _FILE_EXPORT_PROPERTIES: dict[str, Any] = {
@@ -1265,6 +1308,7 @@ _PREFERENCE_CHANGES = {
         "create_shader_enabled": _PREFERENCE_BOOL,
         "edit_sd15_enabled": _PREFERENCE_BOOL,
         "edit_sd21_enabled": _PREFERENCE_BOOL,
+        "edit_reframe_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
         "shader_revision_thumbnails": _PREFERENCE_BOOL,
@@ -2406,6 +2450,35 @@ TOOLS: list[dict[str, Any]] = [
             "output_fingerprint": {"type": "string"},
         },
         required=[*_FILE_EXPORT_REQUIRED, "source_revision", "output_fingerprint"],
+    ),
+    _tool_def(
+        "capture_reframe_shot",
+        "Save a Quick Shot for one render and explicit source node and pose. Returns the saved shot "
+        "record. It leaves the render graph unchanged and needs no open viewer. After a lost reply, "
+        "list and read saved shots before trying again.",
+        _REFRAME_PROPERTIES["capture_reframe_shot"],
+        required=[key for key in _REFRAME_CAPTURE_PROPERTIES if key != "jpeg_quality"],
+    ),
+    _tool_def(
+        "list_reframe_shots",
+        "List saved Quick Shots newest first for one render. Limit defaults to 50 (range 1–100). "
+        "Continue with next_after_shot_id. A stale cursor requires a fresh first page.",
+        _REFRAME_PROPERTIES["list_reframe_shots"],
+        required=["render_id"],
+    ),
+    _tool_def(
+        "read_reframe_shot",
+        "Read saved Quick Shot metadata by render and shot id. Set variant to preview for the native "
+        "JPEG display image, at most 512 pixels on the long edge.",
+        _REFRAME_PROPERTIES["read_reframe_shot"],
+        required=list(_REFRAME_OWNER_PROPERTIES),
+    ),
+    _tool_def(
+        "delete_reframe_shot",
+        "Delete one saved Quick Shot by render and shot id. Confirm the exact shot with the user "
+        "before deleting it. After a lost reply, read the same shot before trying again.",
+        _REFRAME_PROPERTIES["delete_reframe_shot"],
+        required=list(_REFRAME_OWNER_PROPERTIES),
     ),
     _tool_def(
         "get_layer_draft",
@@ -4007,7 +4080,8 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
         if not isinstance(shader, Mapping) and isinstance(witness, Mapping):
             shader = witness.get("shader")
         kind, value = "shader", shader.get("shaderId") if isinstance(shader, Mapping) else args.get("shader_id")
-    elif name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in {"export_render_file", "export_to_unreal_project"}:
+    elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _REFRAME_PROPERTIES
+          or name in {"export_render_file", "export_to_unreal_project"}):
         kind, value = "render", args.get("render_id")
     if type(value) is str and _ACTIVITY_ID.fullmatch(value):
         return {"kind": kind, "id": value}
@@ -4146,6 +4220,7 @@ _DISCOVERY_ARGUMENT_KEYS = {
 }
 _CLOSED_ARGUMENT_KEYS = {
     **_DISCOVERY_ARGUMENT_KEYS,
+    **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     "inspect_sequence_upscale": frozenset({"source_id"}),
     "upscale_sequence": frozenset({"source_id", "request_id", "project", "scope_witness", "scale_factor", "name"}),
     "get_sequence_upscale_request": frozenset({"request_id"}),
@@ -4161,6 +4236,28 @@ _CLOSED_ARGUMENT_KEYS = {
 
 
 _TOOL_REQUIRED = {tool["name"]: frozenset(tool["inputSchema"].get("required", ())) for tool in TOOLS}
+
+
+def _validate_reframe_args(name: str, args: dict[str, Any]) -> None:
+    invalid = sorted(_TOOL_REQUIRED[name] - args.keys())
+    for field, value in args.items():
+        spec = _REFRAME_PROPERTIES[name][field]
+        if spec["type"] == "string":
+            valid = (type(value) is str
+                     and spec.get("minLength", 0) <= len(value) <= spec.get("maxLength", 128)
+                     and ("enum" not in spec or value in spec["enum"])
+                     and ("pattern" not in spec or re.fullmatch(spec["pattern"], value) is not None))
+        else:
+            valid = (type(value) in ((int,) if spec["type"] == "integer" else (int, float))
+                     and spec.get("minimum", 0) <= value <= spec["maximum"]
+                     and ("exclusiveMinimum" not in spec or value > spec["exclusiveMinimum"]))
+        if not valid:
+            invalid.append(field)
+    if not invalid and name == "capture_reframe_shot" and args["width"] * args["height"] > 16384 * 8192:
+        invalid.extend(("width", "height"))
+    if invalid:
+        raise HextileClientError(f"Invalid Reframe arguments: {', '.join(invalid)}", kind="other",
+                                 status_code=422, code="invalid_arguments")
 
 
 def _closed_tool_args(args: Any, allowed: frozenset[str], required: frozenset[str] = frozenset()) -> dict[str, Any]:
@@ -4296,6 +4393,10 @@ class HextileMcpServer:
             "export_to_unreal_project": self._export_to_unreal_project,
             "preflight_file_export": self._preflight_file_export,
             "export_render_file": self._export_render_file,
+            "capture_reframe_shot": self._capture_reframe_shot,
+            "list_reframe_shots": self._list_reframe_shots,
+            "read_reframe_shot": self._read_reframe_shot,
+            "delete_reframe_shot": self._delete_reframe_shot,
             "get_layer_draft": self._get_layer_draft,
             "generate_layer": self._generate_layer,
             "get_layer_generation": self._get_layer_generation,
@@ -4549,6 +4650,8 @@ class HextileMcpServer:
         if name in _CLOSED_ARGUMENT_KEYS:
             try:
                 _closed_tool_args(arguments, _CLOSED_ARGUMENT_KEYS[name], _TOOL_REQUIRED.get(name, frozenset()))
+                if name in _REFRAME_PROPERTIES:
+                    _validate_reframe_args(name, arguments)
             except HextileClientError as exc:
                 return _err_result(error_payload(exc))
             args = dict(arguments)
@@ -5082,6 +5185,25 @@ class HextileMcpServer:
         return self.client.export_render_file(
             args["render_id"], self._file_export_body(args, export=True)
         )
+
+    def _capture_reframe_shot(self, args: dict[str, Any]) -> Any:
+        return self.client.capture_reframe_shot(args["render_id"], {
+            key: value for key, value in args.items() if key != "render_id"
+        })
+
+    def _list_reframe_shots(self, args: dict[str, Any]) -> Any:
+        return self.client.list_reframe_shots(args["render_id"], args.get("limit", 50),
+                                              args.get("after_shot_id"))
+
+    def _read_reframe_shot(self, args: dict[str, Any]) -> Any:
+        data = self.client.read_reframe_shot(args["render_id"], args["shot_id"],
+                                             args.get("variant", "metadata"))
+        if isinstance(data, bytes):
+            return _McpImage(data, "image/jpeg", "Reframe shot preview, up to 512 pixels on the long edge.")
+        return data
+
+    def _delete_reframe_shot(self, args: dict[str, Any]) -> Any:
+        return self.client.delete_reframe_shot(args["render_id"], args["shot_id"])
 
     def _layer_saved_or_live(self, name: str, args: dict[str, Any], keys: frozenset[str]) -> Any:
         target = args.get("target")

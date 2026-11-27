@@ -2372,6 +2372,11 @@ def _layer_transport_unknown(exc: BaseException) -> bool:
     )
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class HextileClientError(RuntimeError):
     """HTTP or transport failure talking to the local backend."""
 
@@ -3252,6 +3257,7 @@ _PREFERENCE_BOOLS = (
     "create_shader_enabled",
     "edit_sd15_enabled",
     "edit_sd21_enabled",
+    "edit_reframe_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
     "export_sequential_naming",
@@ -3339,11 +3345,13 @@ def _preference_changes(value: Any) -> dict[str, Any]:
     return {key: _preference_value(key, item, write=True) for key, item in value.items()}
 
 
-def _project_preferences(payload: Any) -> dict[str, Any]:
+def _project_preferences(payload: Any, *, require_reframe: bool = False) -> dict[str, Any]:
     if type(payload) is not dict or "error" in payload:
         raise _discovery_malformed("Preferences are malformed")
     projected = {}
     for key in _PREFERENCE_UPDATE_FIELDS:
+        if key == "edit_reframe_enabled" and not require_reframe and key not in payload:
+            continue  # Older APP peers still expose the existing preferences.
         if key not in payload:
             raise _discovery_malformed("Preferences are malformed")
         try:
@@ -4016,6 +4024,7 @@ class Client:
         headers: Optional[Mapping[str, str]] = None,
         max_bytes: Optional[int] = None,
         too_large_code: str = "schema_too_large",
+        follow_redirects: bool = True,
     ) -> Any:
         """HTTP JSON request. Raises HextileClientError on failure."""
         url = self._url(path)
@@ -4044,6 +4053,8 @@ class Client:
         try:
             if self._opener is not None:
                 resp_cm = self._opener(req, timeout=to)
+            elif not follow_redirects:
+                resp_cm = urllib.request.build_opener(_NoRedirect()).open(req, timeout=to)
             elif self.keep_alive:
                 resp_cm = self._open_kept(req, to)
             else:
@@ -4592,7 +4603,8 @@ class Client:
         """PATCH /api/settings with one closed partial object. Never replay an uncertain write."""
         body = _preference_changes(changes)
         return self._write_status(
-            "PATCH", "/api/settings", body, _project_preferences,
+            "PATCH", "/api/settings", body,
+            lambda result: _project_preferences(result, require_reframe="edit_reframe_enabled" in body),
             unknown_message=_SETTINGS_UNKNOWN, unknown_kind="settings_outcome_unknown",
         )
 
@@ -4711,6 +4723,107 @@ class Client:
         return self.post_json(
             "/api/prompts/describe-source", body, timeout=LONG_OPERATION_TIMEOUT_S
         )
+
+    def _reframe_path(self, render_id: str, shot_id: str | None = None) -> str:
+        path = f"/api/renders/{urllib.parse.quote(render_id, safe='')}/reframes"
+        return f"{path}/{urllib.parse.quote(shot_id, safe='')}" if shot_id is not None else path
+
+    @staticmethod
+    def _reframe_refusal(exc: HextileClientError) -> HextileClientError:
+        if exc.kind != "http" or not exc.body:
+            return exc
+        try:
+            detail = json.loads(exc.body).get("detail")
+        except (ValueError, AttributeError):
+            return exc
+        if detail is None:
+            return exc
+        code = detail.get("code") if isinstance(detail, dict) else None
+        message = detail if isinstance(detail, str) else "Native Reframe operation refused."
+        return HextileClientError(message, status_code=exc.status_code, kind=exc.kind,
+                                  body=exc.body, code=code if isinstance(code, str) else None,
+                                  receipt={"detail": detail})
+
+    def _reframe_write(self, method: str, path: str, body: Mapping[str, Any] | None,
+                       *, render_id: str, shot_id: str | None = None) -> Any:
+        next_step = ("Read the same shot to check whether deletion completed before trying again."
+                     if shot_id is not None else
+                     "Use list_reframe_shots for this render, then read_reframe_shot to confirm a match. "
+                     "Report ambiguity before trying again.")
+        try:
+            result = self.request_json(method, path, body, timeout=LONG_OPERATION_TIMEOUT_S,
+                                       follow_redirects=False)
+            if shot_id is not None:
+                valid = (isinstance(result, dict) and result.get("success") is True
+                         and result.get("data") == {"render_id": render_id, "shot_id": shot_id})
+            else:
+                valid = (isinstance(result, dict) and isinstance(result.get("id"), str)
+                         and re.fullmatch(r"[0-9a-f]{12}", result["id"]) is not None
+                         and result.get("source_node_id") == body["source_node_id"]
+                         and {"file", "created_at", "projection", "fov", "pan", "tilt", "roll",
+                              "width", "height", "encoding"} <= result.keys())
+            if valid:
+                return result
+        except HextileClientError as exc:
+            malformed_success = exc.kind == "other" and 200 <= (exc.status_code or 0) < 300
+            if exc.kind != "app_down" and not malformed_success:
+                raise self._reframe_refusal(exc)
+        except http.client.HTTPException:
+            pass
+        raise HextileClientError("Reframe shot outcome unknown.", kind="reframe_shot_outcome_unknown",
+                                 next_step=next_step)
+
+    def capture_reframe_shot(self, render_id: str, body: Mapping[str, Any]) -> Any:
+        return self._reframe_write("POST", self._reframe_path(render_id), body, render_id=render_id)
+
+    def list_reframe_shots(self, render_id: str, limit: int = 50,
+                           after_shot_id: str | None = None) -> Any:
+        try:
+            page = self.get_json(self._reframe_path(render_id),
+                                 params={"limit": limit, "after_shot_id": after_shot_id},
+                                 max_bytes=256 * 1024, too_large_code="reframe_page_too_large")
+        except HextileClientError as exc:
+            raise self._reframe_refusal(exc)
+        if isinstance(page, dict) and isinstance(page.get("shots"), list) and "next_after_shot_id" not in page:
+            raise HextileClientError("Update the APP to use bounded Reframe shot listing.", status_code=501,
+                                     kind="other", code="reframe_update_required")
+        if (not isinstance(page, dict) or not isinstance(page.get("shots"), list)
+                or len(page["shots"]) > limit):
+            raise HextileClientError("Invalid bounded Reframe shot page.", status_code=502, kind="other")
+        return page
+
+    def read_reframe_shot(self, render_id: str, shot_id: str, variant: str = "metadata") -> Any:
+        path = self._reframe_path(render_id, shot_id)
+        try:
+            if variant == "metadata":
+                return self.get_json(path, max_bytes=16 * 1024, too_large_code="reframe_shot_too_large")
+            if variant != "preview":
+                raise HextileClientError("Expected metadata or preview.", status_code=422, kind="other")
+            headers = {**_REQUEST_HEADERS.get(), "X-Hextile-Agent": "mcp", "Accept": "image/jpeg"}
+            request = urllib.request.Request(self._url(path + "/image?variant=preview"), headers=headers)
+            opener = self._opener or urllib.request.urlopen
+            cap = 1024 * 1024
+            with opener(request, timeout=self.timeout) as response:
+                data = response.read(cap + 1)
+                if len(data) > cap:
+                    raise HextileClientError("Reframe preview exceeds bounded output.", status_code=413,
+                                             kind="other")
+                if (response.headers.get("Content-Type", "").split(";", 1)[0].lower() != "image/jpeg"
+                        or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9")):
+                    raise HextileClientError("Invalid Reframe preview.", status_code=502, kind="other")
+                return data
+        except HextileClientError as exc:
+            raise self._reframe_refusal(exc)
+        except urllib.error.HTTPError as exc:
+            failure = HextileClientError("Native Reframe preview refused.", status_code=exc.code, kind="http",
+                                         body=(exc.read(_ERROR_BODY_SNIPPET) or b"").decode("utf-8", "replace"))
+            raise self._reframe_refusal(failure) from exc
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+            raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
+
+    def delete_reframe_shot(self, render_id: str, shot_id: str) -> Any:
+        return self._reframe_write("DELETE", self._reframe_path(render_id, shot_id), None,
+                                   render_id=render_id, shot_id=shot_id)
 
     def get_unreal_export_catalog(self) -> Any:
         return self.get_json("/api/renders/unreal-export/catalog")
