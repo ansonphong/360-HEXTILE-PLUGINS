@@ -3068,6 +3068,10 @@ def _native_sequence_fields(data: Mapping[str, Any]) -> dict[str, Any]:
             if ("raster_execution" in data and _valid_raster_evidence({
                     "raster_policy": policy, "raster_execution": data["raster_execution"]}, format)):
                 out["raster_execution"] = data["raster_execution"]
+        # The admitted MP4 intent in request form, so the original request can be rebuilt.
+        video = settings.get("video")
+        if data.get("producer") == "shader" and _shader_video_intent(video, {"format": format}, None):
+            safe_settings["video"] = json.loads(json.dumps(video))
         out["accepted_settings"] = safe_settings
     return out
 

@@ -1001,6 +1001,23 @@ def test_get_shader_sequence_reframe_projects_video_fields() -> None:
     assert detail["diagnostic"]["cause"] == "video_encode_failed"
 
 
+def test_get_shader_sequence_accepted_settings_keep_the_request_shaped_video_intent() -> None:
+    """accepted_settings.video survives closed, so the original MP4 request can be rebuilt."""
+    sid = "seq_" + "e" * 32
+    intent = {"codec": None, "encoder": "auto", "rate_control": "quality", "quality": {"preset": "high", "value": None},
+              "loops": 2, "advanced": {"depth": "8bit", "speed": "balanced", "keyframe_interval_s": 1,
+                                       "audio_kbps": 256, "soundtrack_limiter": True},
+              "format": "MP4", "keep_frames": False, "include_soundtrack": None}
+    payload = {"sequence_id": sid, "producer": "shader", "status": "completed",
+               "folder_export": {"format": "JPG", "quality_if_jpg": 100},
+               "accepted_settings": {"width": 1080, "height": 1920, "video": intent}}
+    detail = _client({}, payload).get_shader_sequence(sid)
+    assert detail["accepted_settings"]["video"] == intent
+    for bad in ({**intent, "encoder_name": "libx264"}, {**intent, "format": "MOV"}):
+        payload["accepted_settings"]["video"] = bad
+        assert "video" not in _client({}, payload).get_shader_sequence(sid)["accepted_settings"]
+
+
 @pytest.mark.parametrize("bad", [
     {"missing": "receipt_revision"},
     {"closure_sha256": "not-hex"},
