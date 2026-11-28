@@ -449,6 +449,107 @@ def _valid_raster_evidence(value: Mapping[str, Any], format: str | None) -> bool
 def _valid_shader_scale(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value) and value >= 1
 
+
+# Static Shader Reframe (shader-reframe/1). The camera pose lives in the saved
+# document; a request names the camera and the output choices only.
+_REFRAME_PROFILE = "shader-reframe/1"
+_REFRAME_CAMERA_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+_REFRAME_FITS = frozenset({"keep_fov", "match_width", "match_height"})
+_REFRAME_PROJECTIONS = frozenset({"gnomonic", "stereographic"})
+_REFRAME_BLOCK = frozenset({"profile", "camera_id", "camera_name", "width", "height", "fit", "pose",
+                            "output_fov", "source", "softness"})
+_REFRAME_SUMMARY = frozenset({"camera_id", "camera_name", "width", "height", "fit", "first_pose",
+                              "output_fov_range", "source", "softness"})
+_REFRAME_CAMERA = frozenset({"name", "pan", "tilt", "roll", "fov", "projection", "frame"})
+
+
+def _reframe_side(value: Any) -> bool:
+    return type(value) is int and 2 <= value <= 16384 and value % 2 == 0
+
+
+def _reframe_camera_id(value: Any) -> bool:
+    return type(value) is str and _REFRAME_CAMERA_ID.fullmatch(value) is not None
+
+
+def _valid_reframe_intent(output: Any, extra: frozenset | set = frozenset()) -> bool:
+    """Request shape: camera id plus output size and fit. Pose fields are refused."""
+    return (type(output) is dict and output.get("projection") == "reframe"
+            and {"projection", "camera_id", "width", "height"} <= output.keys()
+            and not set(output) - {"projection", "camera_id", "width", "height", "fit"} - set(extra)
+            and _reframe_camera_id(output["camera_id"])
+            and _reframe_side(output["width"]) and _reframe_side(output["height"])
+            and output.get("fit", "keep_fov") in _REFRAME_FITS)
+
+
+def _reframe_pose(pose: Any) -> bool:
+    return (type(pose) is dict and set(pose) == {"pan", "tilt", "roll", "fov", "projection", "frame"}
+            and pose["projection"] in _REFRAME_PROJECTIONS
+            and all(type(pose[key]) in (int, float) and math.isfinite(pose[key]) for key in ("pan", "tilt", "roll", "fov"))
+            and type(pose["frame"]) is dict and set(pose["frame"]) == {"width", "height"}
+            and _reframe_side(pose["frame"]["width"]) and _reframe_side(pose["frame"]["height"]))
+
+
+def _reframe_source(source: Any, softness: Any) -> bool:
+    if (type(source) is not dict or set(source) != {"width", "height"}
+            or any(type(source[key]) is not int or source[key] < 2 for key in source)):
+        return False
+    return softness is None or (type(softness) is dict and softness == {
+        "source_width": source["width"], "source_height": source["height"]})
+
+
+def _valid_reframe_block(block: Any, *, ss: bool = False) -> bool:
+    """The closed frozen block admission resolved; ``ss`` adds the preview's scale."""
+    if type(block) is not dict or set(block) != (_REFRAME_BLOCK | ({"ss"} if ss else set())):
+        return False
+    return (block["profile"] == _REFRAME_PROFILE and _reframe_camera_id(block["camera_id"])
+            and type(block["camera_name"]) is str and 1 <= len(block["camera_name"]) <= 64
+            and _reframe_side(block["width"]) and _reframe_side(block["height"])
+            and block["fit"] in _REFRAME_FITS and _reframe_pose(block["pose"])
+            and type(block["output_fov"]) in (int, float) and math.isfinite(block["output_fov"]) and block["output_fov"] > 0
+            and _reframe_source(block["source"], block["softness"])
+            and (not ss or _valid_shader_scale(block["ss"])))
+
+
+def _valid_reframe_summary(summary: Any) -> bool:
+    """Bounded preflight/inspect echo: first pose, constant FOV range, source and softness."""
+    if type(summary) is not dict or set(summary) != _REFRAME_SUMMARY:
+        return False
+    fovs = summary["output_fov_range"]
+    return (_reframe_camera_id(summary["camera_id"]) and type(summary["camera_name"]) is str
+            and 1 <= len(summary["camera_name"]) <= 64
+            and _reframe_side(summary["width"]) and _reframe_side(summary["height"])
+            and summary["fit"] in _REFRAME_FITS and _reframe_pose(summary["first_pose"])
+            and type(fovs) is list and len(fovs) == 2
+            and all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in fovs)
+            and _reframe_source(summary["source"], summary["softness"]))
+
+
+def _valid_reframe_cameras(rows: Any) -> bool:
+    """Ordered saved cameras from shader_get_asset_state: at most 16, unique ids."""
+    if type(rows) is not list or not 1 <= len(rows) <= 16:
+        return False
+    seen = set()
+    for row in rows:
+        if (type(row) is not dict or set(row) != _REFRAME_CAMERA | {"id"} or not _reframe_camera_id(row["id"])
+                or row["id"] in seen or type(row["name"]) is not str or not 1 <= len(row["name"]) <= 64
+                or not _reframe_pose({key: row[key] for key in _REFRAME_CAMERA - {"name"}})):
+            return False
+        seen.add(row["id"])
+    return True
+
+
+def _valid_reframe_job_output(output: Any, *, raster: bool) -> bool:
+    """A still job's frozen block plus its native encoding/file evidence."""
+    if type(output) is not dict:
+        return False
+    block = {key: value for key, value in output.items() if key not in {"encoding", "file"}}
+    if not raster and {"encoding", "file"} & output.keys():
+        return False
+    encoding = output.get("encoding", "png")
+    return (_valid_reframe_block(block) and encoding in {"png", "jpg"}
+            and ("file" not in output or _safe_output_leaf(output["file"],
+                 {".png"} if encoding == "png" else {".jpg", ".jpeg"})))
+
 def _valid_raster_still_output(output: Mapping[str, Any]) -> bool:
     if 'supersampling' in output:
         if not _valid_shader_scale(output['supersampling']):
@@ -464,6 +565,8 @@ def _valid_raster_still_output(output: Mapping[str, Any]) -> bool:
     if not _safe_task_output_path(output["output_path"],
                                   {".png"} if output["encoding"] == "png" else {".jpg", ".jpeg"}):
         return False
+    if output["projection"] == "reframe":
+        return _valid_reframe_intent(output, {"encoding", "output_path"})
     if output["projection"] == "equirectangular":
         return (set(output) == {"projection", "encoding", "output_path", "width", "height"}
                 and type(output["width"]) is int and output["width"] >= 2
@@ -481,6 +584,9 @@ def _valid_linear_exr_output(output: Mapping[str, Any]) -> bool:
         if not _valid_shader_scale(output['supersampling']):
             return False
         output = {key: value for key, value in output.items() if key != 'supersampling'}
+    if output.get("projection") == "reframe":
+        return (_valid_reframe_intent(output, {"output_path"})
+                and _safe_task_output_path(output.get("output_path"), {".exr"}))
     if (not {"width", "height"} <= set(output)
             or set(output) - {"width", "height", "projection", "fov_deg", "pan", "tilt", "roll", "output_path", "preserve_360", "preserve_360_profile"}
             or type(output["width"]) is not int or type(output["height"]) is not int):
@@ -508,6 +614,8 @@ def _valid_dome_job_output(output: Any, *, raster: bool) -> bool:
         if not _valid_raster_evidence(output, str(output.get("encoding", "png")).upper()):
             return False
         output = {key: value for key, value in output.items() if key not in {"raster_policy", "raster_execution"}}
+    if type(output) is dict and output.get("profile") == _REFRAME_PROFILE:
+        return _valid_reframe_job_output(output, raster=raster)
     if type(output) is not dict or output.get("projection") not in {
             "equirectangular", "fulldome", "fulldome_angular"}:
         return False
@@ -587,6 +695,9 @@ def _valid_preview_selection(args: Mapping[str, Any]) -> bool:
     if not _valid_shader_scale(scale):
         return False
     projection = output.get("projection")
+    if projection == "reframe":
+        return (_valid_reframe_intent(output, {"supersampling"})
+                and width == output["width"] and height == output["height"])
     fields = {"projection", "pan", "tilt", "roll", "supersampling"}
     if projection == "equirectangular":
         return (fields - {"supersampling"} <= output.keys() and not set(output) - fields
@@ -658,6 +769,10 @@ def _valid_display_processing(value: Any, *, width=None, height=None) -> bool:
 
 def _valid_preview_receipt(result: dict) -> bool:
     common = {"request_id", "state", "status", "progress", "error"}
+    if "reframe" in result:
+        if not _valid_reframe_block(result["reframe"], ss=True):
+            return False
+        common.add("reframe")
     if 'display_processing' in result:
         if not _valid_display_processing(result['display_processing'], width=result.get('width'), height=result.get('height')):
             return False
@@ -718,7 +833,12 @@ def _valid_preview_receipt(result: dict) -> bool:
             or type(result["time"]) is not str or re.fullmatch(r"[0-9]{1,64}/[1-9][0-9]{0,63}", result["time"]) is None):
         return False
     physical_height = math.ceil(result["height"] * result["supersampling"])
-    if (result["physical_height"] != physical_height or result["physical_width"] !=
+    if result["output"]["projection"] == "reframe":
+        # Reframe is rectangular: ceil(W*s) x ceil(H*s), never the 2:1 or square recipe.
+        if (result["physical_height"] != physical_height
+                or result["physical_width"] != math.ceil(result["width"] * result["supersampling"])):
+            return False
+    elif (result["physical_height"] != physical_height or result["physical_width"] !=
             (physical_height * 2 if result["output"]["projection"] == "equirectangular" else physical_height)):
         return False
     if timing is not None and timing["history_frame_count"] > result["index"]:
@@ -1127,8 +1247,13 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
 
         if operation in {"preview", "preflight", "sequence_input"}:
             if operation == "preflight":
-                keys -= {"checks", "route_discovery"}
-                result = {key: result[key] for key in keys} | _shader_preflight_guidance(result)
+                # Reframe preflight echoes the resolver's frozen block (pose, output_fov, source, softness).
+                frozen = result.get("reframe")
+                if "reframe" in result and not _valid_reframe_block(frozen):
+                    raise invalid()
+                keys -= {"checks", "route_discovery", "reframe"}
+                result = ({key: result[key] for key in keys} | _shader_preflight_guidance(result)
+                          | ({"reframe": frozen} if frozen is not None else {}))
             full = {"schema", "request_id", "operation", "state", "shader",
                     "project_context_witness"}
             if ((keys != {"request_id", "state"} and
@@ -1255,6 +1380,8 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
                             or {"raster_policy", "raster_execution"} & settings["output"].keys()
                             or not (_valid_linear_exr_output(settings["output"])
                                     if settings["output"].get("projection") == "equirectangular"
+                                    else _valid_reframe_block(settings["output"])
+                                    if settings["output"].get("profile") == _REFRAME_PROFILE
                                     else _valid_dome_job_output(settings["output"], raster=False))):
                         raise invalid()
                 job_id = job["job_id"]
@@ -1865,7 +1992,8 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                   "capability", "working_digest", "owner_generation", "title", "tags",
                   "document_schema", "draft_state", "writable", "save_state", "reasons",
                   "saved_values", "unaccepted_values", "mounted_values",
-                  "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters"},
+                  "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters",
+                  "reframe_cameras"},
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
         "history": {"schema", "shader", "project_context_witness", "kind", "current",
                     "inventory_generation", "entries", "next_cursor", "total"},
@@ -1897,6 +2025,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                 or "source_omitted" in data and type(data["source_omitted"]) is not str)) or
             set(data) - allowed or required - set(data) or
             (kind == "state" and "inputs" in data and not _valid_compact_inputs(data.get("inputs"))) or
+            (kind == "state" and "reframe_cameras" in data and not _valid_reframe_cameras(data["reframe_cameras"])) or
             (kind == "state" and (data.get("status") not in {"saved", "unaccepted", "incomplete"}
                                   or data.get("provenance") not in {"saved", "mounted", "unaccepted", "incomplete"}
                                   or type(data.get("writable")) is not bool
@@ -2899,7 +3028,10 @@ def _native_sequence_fields(data: Mapping[str, Any]) -> dict[str, Any]:
                     type(value[part]) is str and re.fullmatch(r"[0-9]{1,32}", value[part]) for part in value):
                 safe_settings[key] = dict(value)
         output = settings.get("output")
-        if type(output) is dict and output.get("projection") in {"equirectangular", "fulldome", "fulldome_angular"}:
+        if _valid_reframe_block(output):
+            # The admitted frozen camera block; recovery never re-reads the document.
+            safe_settings["output"] = json.loads(json.dumps(output))
+        elif type(output) is dict and output.get("projection") in {"equirectangular", "fulldome", "fulldome_angular"}:
             projected = {"projection": output["projection"]}
             for key in ("diameter", "fov_deg", "pan", "tilt", "roll"):
                 value = output.get(key)
@@ -2986,7 +3118,8 @@ def _shader_setting_difference(field: str, value: Any) -> Any:
         return None
     keys = {
         'shader_ref': {'origin', 'id'}, 'frame_rate': {'num', 'den'},
-        'output': {'projection', 'diameter', 'fov_deg', 'pan', 'tilt', 'roll', 'preserve_360', 'preserve_360_profile'},
+        'output': {'projection', 'diameter', 'fov_deg', 'pan', 'tilt', 'roll', 'preserve_360', 'preserve_360_profile',
+                   'camera_id', 'width', 'height', 'fit'},
         'encoding': {'format', 'quality_if_jpg'},
         'raster_policy': {'profile', 'processing', 'png_compress_level'},
         'render_route': {'profile', 'route', 'browser_codec'},
@@ -2998,7 +3131,11 @@ def _shader_setting_difference(field: str, value: Any) -> Any:
         raise ValueError('invalid Shader identity')
     if field == 'frame_rate' and (set(value) != keys[field] or any(type(item) is not int or item <= 0 for item in value.values())):
         raise ValueError('invalid frame rate')
-    if field == 'output' and (value.get('projection') not in {'equirectangular', 'fulldome', 'fulldome_angular'}
+    if field == 'output' and value.get('projection') == 'reframe':
+        if not _valid_reframe_intent(value):
+            raise ValueError('invalid output geometry')
+    elif field == 'output' and (value.get('projection') not in {'equirectangular', 'fulldome', 'fulldome_angular'}
+            or {'camera_id', 'width', 'height', 'fit'} & value.keys()
             or not _valid_preservation(value) or any(type(item) not in (int, float) for key, item in value.items()
                 if key not in {'projection', 'preserve_360', 'preserve_360_profile'})):
         raise ValueError('invalid output geometry')
@@ -3102,6 +3239,8 @@ def _native_inspection_result(data: Any, producer: str) -> dict[str, Any]:
         result.update(project_shader_sequence_recovery(data))
     if type(data.get("code")) is str and re.fullmatch(r"[a-z][a-z0-9_]{0,127}", data["code"]):
         result["code"] = data["code"]
+    if producer == "shader" and _valid_reframe_summary(data.get("reframe")):
+        result["reframe"] = data["reframe"]
     if data["status"] in {"new", "unavailable"} or data["status"] == "conflict" and "sequence_id" not in data:
         return result
     required = ("sequence_id", "producer", "render_identity", "recipe_hash", "destination_folder",
@@ -3200,8 +3339,10 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
             or (mode == "deferred") != (folder is None)
             or (folder is not None and not _shader_folder_intent(folder))):
         refuse()
-    if body.get("video") is not None and not _shader_video_intent(body["video"], folder, mode):
-        refuse()
+    output = body.get("output")
+    reframe = type(output) is dict and output.get("projection") == "reframe"
+    if body.get("video") is not None and (reframe or not _shader_video_intent(body["video"], folder, mode)):
+        refuse()  # Reframe has no MP4 yet (reframe_video_pending).
     if "raster_policy" in body and (mode == "deferred" or folder is None
             or not _valid_raster_policy(body["raster_policy"], folder["format"])):
         refuse()
@@ -3253,14 +3394,18 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
     if (not 0 <= start < end <= 86400
             or not integer(body["frame_count"], 1, 2**53 - 1)
             or body["frame_count"] != expected_count or not integer(body["seed"], 0, 2**32 - 1)
-            or not integer(body["width"], 4, 2**53 - 1)
+            # Reframe admits a 2-pixel width; equirect and Dome keep their minimum.
+            or not integer(body["width"], 2 if reframe else 4, 2**53 - 1)
             or not integer(body["height"], 2, 2**53 - 1)):
         refuse()
-    output = body["output"]
     if type(output) is not dict or "projection" not in output:
         refuse()
     projection = output["projection"]
-    if projection == "equirectangular":
+    if reframe:
+        if (not _valid_reframe_intent(output)
+                or body["width"] != output["width"] or body["height"] != output["height"]):
+            refuse()
+    elif projection == "equirectangular":
         if (set(output) != {"projection", "pan", "tilt", "roll"}
                 or any(type(output[key]) not in (int, float) or output[key] != 0 for key in ("pan", "tilt", "roll"))
                 or body["width"] != 2 * body["height"] or body["height"] % 2):
@@ -3357,7 +3502,7 @@ def _valid_shader_connection(result: Any) -> bool:
     """The v2 live Shader description. Unknown shapes never become compact success."""
     required = {"view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled"}
     optional = {"title", "writable", "project_context_witness", "studio_surface_id", "agent_open",
-                "saved_base", "next", "preview"}
+                "saved_base", "next", "preview", "reframe_active_camera_id"}
     if (type(result) is not dict or not required <= set(result) <= required | optional
             or result["view"] != "shader" or result["stack"] not in {"v1", "v2"}
             or type(result["connected"]) is not bool or type(result["mcp_enabled"]) is not bool):
@@ -3367,6 +3512,9 @@ def _valid_shader_connection(result: Any) -> bool:
             or len(result["title"]) > 256):
         return False
     if "writable" in result and type(result["writable"]) is not bool:
+        return False
+    if "reframe_active_camera_id" in result and (result.get("shader") is None
+            or not _reframe_camera_id(result["reframe_active_camera_id"])):
         return False
     if "next" in result and (type(result["next"]) is not str or not 0 < len(result["next"]) <= 300):
         return False
@@ -4979,7 +5127,8 @@ class Client:
                                sequence_inputs: bool = False, preview_inspector: bool = False,
                                shader_recovery: bool = False,
                                preservation: bool = False, raster_policy: bool = False,
-                               render_route: Mapping[str, Any] | None = None) -> None:
+                               render_route: Mapping[str, Any] | None = None,
+                               reframe: bool = False) -> None:
         """New native semantics require an explicitly advertised peer contract."""
         try:
             capabilities = self.get_capabilities()
@@ -5000,6 +5149,8 @@ class Client:
                 or still_profile is not None and still_profile not in native["stills"]
                 or raster_policy and (type(native.get("shader_raster_policy")) is not dict
                     or native["shader_raster_policy"].get("profile") != "shader-raster-policy/1")
+                or reframe and (type(native.get("shader_reframe_output")) is not dict
+                    or native["shader_reframe_output"].get("profile") != _REFRAME_PROFILE)
                 or preservation and (type(native.get("shader_dome_preservation")) is not dict
                     or native["shader_dome_preservation"].get("field") != "preserve_360"
                     or type(native["shader_dome_preservation"].get("profiles")) is not list
@@ -5527,6 +5678,8 @@ class Client:
             raise HextileClientError("Invalid Shader sequence receipt", kind="other")
         if preflight:
             result.update(_shader_preflight_guidance(data))
+            if _valid_reframe_summary(data.get("reframe")):
+                result["reframe"] = data["reframe"]
             video = _shader_video_plan(data.get("video"))
             if video is not None:
                 result["video"] = video
@@ -5539,10 +5692,11 @@ class Client:
         body = _flat_sequence_base(body)
         validate_shader_sequence_request(body)
         route = body.get("render_route") if isinstance(body.get("render_route"), Mapping) else None
+        reframe = body["output"].get("projection") == "reframe"
         if (body.get("publication_mode") != "deferred" or body.get("supersampling", 1) != 1
                 or 'input_capture_id' in body or 'preserve_360' in body.get('output', {})
-                or route is not None or 'saved_sequence' in body):
-            self._require_native_render(shader_recovery='saved_sequence' in body, sequence_inputs='input_capture_id' in body, preservation='preserve_360' in body.get('output', {}), raster_policy='raster_policy' in body, render_route=route)
+                or route is not None or 'saved_sequence' in body or reframe):
+            self._require_native_render(shader_recovery='saved_sequence' in body, sequence_inputs='input_capture_id' in body, preservation='preserve_360' in body.get('output', {}), raster_policy='raster_policy' in body, render_route=route, reframe=reframe)
         path = "/api/shaders/sequences/preflight" if preflight else "/api/shaders/sequences"
         try:
             data = self.post_json(path, dict(body),
@@ -5564,7 +5718,8 @@ class Client:
         validate_shader_sequence_request(request)
         if request.get("folder_export") is None:
             raise HextileClientError("Inspection needs a selected Shader destination", kind="other", status_code=422)
-        self._require_native_render(shader_recovery='saved_sequence' in request, sequence_inputs='input_capture_id' in request, preservation='preserve_360' in request.get('output', {}), raster_policy='raster_policy' in request)
+        self._require_native_render(shader_recovery='saved_sequence' in request, sequence_inputs='input_capture_id' in request, preservation='preserve_360' in request.get('output', {}), raster_policy='raster_policy' in request,
+                                    reframe=request["output"].get("projection") == "reframe")
         try:
             data = self.post_json("/api/shaders/sequences/inspect", {"request": dict(request)},
                                   headers={"X-Hextile-Project-Witness": request["project_context_witness"]},
@@ -5633,7 +5788,11 @@ class Client:
         if companions is not None:
             result["companions"] = companions
         output = data.get("output")
-        if isinstance(output, Mapping) and output.get("projection") in ("equirectangular", "fulldome", "fulldome_angular"):
+        reframe = isinstance(output, Mapping) and output.get("projection") == "reframe"
+        if reframe and _valid_reframe_intent(dict(output)):
+            result["output"] = {key: output[key] for key in ("projection", "camera_id", "width", "height", "fit")
+                                if key in output}
+        elif isinstance(output, Mapping) and output.get("projection") in ("equirectangular", "fulldome", "fulldome_angular"):
             projected = {"projection": output["projection"]}
             for key in ("diameter", "fov_deg", "pan", "tilt", "roll"):
                 value = output.get(key)
@@ -5672,13 +5831,14 @@ class Client:
                                               if isinstance(item, Mapping)]
         result.update(_native_sequence_fields(data))
         # MP4 work is a separate recorded outcome from the frames (design §5).
-        video = _shader_video_output(data.get("video_output"))
+        # Reframe has no MP4 yet, so its status projects no video fields.
+        video = None if reframe else _shader_video_output(data.get("video_output"))
         if video is not None:
             result["video_output"] = video
-        if type(data.get("cancel_allowed")) is bool:
+        if not reframe and type(data.get("cancel_allowed")) is bool:
             result["cancel_allowed"] = data["cancel_allowed"]
         diagnostic = _shader_render_diagnostic(data.get("diagnostic"), sequence_id=sequence_id)
-        if diagnostic is not None:
+        if diagnostic is not None and not (reframe and diagnostic.get("cause") == "video_encode_failed"):
             result["diagnostic"] = diagnostic
         return result
 
@@ -8818,7 +8978,8 @@ class Client:
     def _shader_output_post(self, operation: str, args: Mapping[str, Any], path: str) -> dict:
         _shader_output_args(operation, args)
         route = args.get("render_route") if isinstance(args.get("render_route"), Mapping) else None
-        if ((operation in {"preflight", "still"} and args.get("profile") == "shader-raster-still/1")
+        reframe = operation == "preflight" and args["output"].get("projection") == "reframe"
+        if (reframe or (operation in {"preflight", "still"} and args.get("profile") == "shader-raster-still/1")
                 or operation == "preflight" and (args.get("allow_unpreviewed_revision") is True
                     or args.get("profile") == "shader-linear-rgba-exr/1"
                     and args["output"].get("projection", "equirectangular") != "equirectangular")
@@ -8827,7 +8988,7 @@ class Client:
             self._require_native_render(still_profile=args.get("profile") if operation in {"preflight", "still"} else None,
                 preservation="preserve_360" in args.get("output", {}),
                 raster_policy="raster_policy" in args.get("output", {}),
-                render_route=route)
+                render_route=route, reframe=reframe)
         try:
             options = {"headers": _SHADER_DIAGNOSTICS_HEADERS} if operation in {"preflight", "still"} else {}
             result = self._shader_request("POST", path, dict(args), timeout=LONG_OPERATION_TIMEOUT_S, **options)
@@ -8845,7 +9006,8 @@ class Client:
         self._require_native_render(preview_inspector=True, shader_recovery='saved_sequence' in args,
             preservation="preserve_360" in args.get("output", {}),
             raster_policy="raster_policy" in args.get("output", {}),
-            render_route=args.get("render_route") if isinstance(args.get("render_route"), Mapping) else None)
+            render_route=args.get("render_route") if isinstance(args.get("render_route"), Mapping) else None,
+            reframe=args["output"].get("projection") == "reframe")
         return self._shader_output_post("preview", args, "/api/shaders/agent-operations/output/preview")
 
     def capture_shader_sequence_input(self, args: Mapping[str, Any]) -> dict:

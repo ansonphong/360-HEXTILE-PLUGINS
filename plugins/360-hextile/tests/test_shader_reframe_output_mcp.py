@@ -1,0 +1,357 @@
+"""Static Shader Reframe MCP contract: schemas, client bounds, peer gate and bounded projections.
+
+No live APP: the APP side is a fake reply. The render-tool Reframe lives in test_reframe_mcp.py.
+"""
+from copy import deepcopy
+from pathlib import Path
+import sys
+
+import jsonschema
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mcp"))
+import hextile_client as client  # noqa: E402
+import hextile_mcp as server  # noqa: E402
+
+DIGEST = "sha256:" + "a" * 64
+REQUEST_ID = "550e8400-e29b-41d4-a716-446655440000"
+SHADER = dict(origin="user", shaderId="saved")
+BASE = dict(kind="saved", working_revision=1, document_hash=DIGEST, source_hash=DIGEST)
+INTENT = dict(projection="reframe", camera_id="cam-b", width=1080, height=1920, fit="keep_fov")
+POSE = dict(pan=-30.0, tilt=10.0, roll=0.0, fov=8.0, projection="gnomonic", frame=dict(width=1920, height=1080))
+BLOCK = dict(profile="shader-reframe/1", camera_id="cam-b", camera_name="Camera B", width=1080, height=1920,
+             fit="keep_fov", pose=POSE, output_fov=4.5, source=dict(width=16384, height=8192),
+             softness=dict(source_width=16384, source_height=8192))
+SUMMARY = dict(camera_id="cam-b", camera_name="Camera B", width=1080, height=1920, fit="keep_fov",
+               first_pose=POSE, output_fov_range=[4.5, 4.5], source=BLOCK["source"], softness=BLOCK["softness"])
+REFRAME_PEER = dict(contract="native-render/1", sequences={}, stills={"shader-raster-still/1": {},
+                    "shader-linear-rgba-exr/1": {}}, shader_preview=dict(profile="shader-export-preview/2"),
+                    shader_reframe_output=dict(profile="shader-reframe/1"))
+
+
+def _tool(name):
+    return next(tool for tool in server.SHADER_EXTENSION_TOOLS + server.TOOLS if tool["name"] == name)
+
+
+def _still_args(output, profile="shader-raster-still/1"):
+    return dict(shader=SHADER, project_context_witness="w", request_id=REQUEST_ID, studio_surface_id="surface",
+                base=BASE, profile=profile, output=output)
+
+
+def _raster(**patch):
+    return {**INTENT, "encoding": "png", "output_path": "D:/reframe.png", **patch}
+
+
+def _exr(**patch):
+    return {**INTENT, "output_path": "D:/reframe.exr", **patch}
+
+
+def _sequence(**patch):
+    body = dict(shader_ref=dict(origin="user", id="saved"), project_context_witness="w",
+                working_revision=1, document_hash=DIGEST, source_hash=DIGEST, idempotency_key="original",
+                name="Reframe", frame_rate=dict(num=30, den=1), frame_count=30,
+                start_time=dict(num="0", den="1"), end_time=dict(num="1", den="1"),
+                width=1080, height=1920, seed=0, output=dict(INTENT),
+                folder_export=dict(destination_folder="D:/frames", format="PNG", quality_if_jpg=None))
+    body.update(patch)
+    return body
+
+
+def _api(monkeypatch, reply, native=REFRAME_PEER):
+    api = client.Client()
+    sent = []
+    monkeypatch.setattr(api, "get_capabilities", lambda: dict(native_render=native))
+
+    def request(method, path, body=None, **kwargs):
+        sent.append((method, path, body))
+        return reply(body) if callable(reply) else reply
+    monkeypatch.setattr(api, "request_json", request)
+    monkeypatch.setattr(api, "post_json", lambda path, body, **kwargs: request("POST", path, body))
+    monkeypatch.setattr(api, "get_json", lambda path, **kwargs: request("GET", path, None))
+    return api, sent
+
+
+# ── Request shapes: explicit camera, missing camera, pose and video refusals ───────────────────
+
+@pytest.mark.parametrize("profile,output", [("shader-raster-still/1", _raster()),
+                                            ("shader-linear-rgba-exr/1", _exr())])
+def test_still_explicit_camera_passes_schema_and_client(profile, output):
+    jsonschema.validate(_still_args(output, profile), _tool("shader_preflight_still_export")["inputSchema"])
+    valid = client._valid_raster_still_output if profile == "shader-raster-still/1" else client._valid_linear_exr_output
+    assert valid(output)
+    assert valid({**output, "supersampling": 1.5})
+    assert valid({key: value for key, value in output.items() if key != "fit"})
+
+
+@pytest.mark.parametrize("patch", [
+    dict(camera_id=None), dict(pan=10), dict(fov_deg=90), dict(tilt=0), dict(preserve_360=False),
+    dict(width=1081), dict(height=0), dict(width=16386), dict(fit="cover"), dict(camera_id="-bad"),
+])
+def test_still_missing_camera_pose_and_bad_sizes_refused(patch):
+    output = {key: value for key, value in {**_raster(), **patch}.items() if value is not None}
+    schema = _tool("shader_preflight_still_export")["inputSchema"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(_still_args(output), schema)
+    assert not client._valid_raster_still_output(output)
+    exr = {key: value for key, value in {**_exr(), **patch}.items() if value is not None}
+    assert not client._valid_linear_exr_output(exr)
+
+
+def test_reframe_two_pixel_width_and_existing_minimums():
+    tiny = _sequence(width=2, height=4, output={**INTENT, "width": 2, "height": 4})
+    jsonschema.validate(tiny, server._SHADER_SEQUENCE_REQUEST)
+    client.validate_shader_sequence_request(tiny)
+    # Equirectangular keeps its 4-pixel minimum on both sides of the boundary.
+    equirect = _sequence(width=2, height=1, output=dict(projection="equirectangular", pan=0, tilt=0, roll=0))
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(equirect, server._SHADER_SEQUENCE_REQUEST)
+    with pytest.raises(client.HextileClientError):
+        client.validate_shader_sequence_request(equirect)
+    conflict = _sequence(width=1080, height=1080)
+    with pytest.raises(client.HextileClientError):
+        client.validate_shader_sequence_request(conflict)
+
+
+@pytest.mark.parametrize("patch", [dict(pan=0), dict(diameter=1080), dict(camera_id=None)])
+def test_sequence_pose_or_missing_camera_refused(patch):
+    output = {key: value for key, value in {**INTENT, **patch}.items() if value is not None}
+    body = _sequence(output=output)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(body, server._SHADER_SEQUENCE_REQUEST)
+    with pytest.raises(client.HextileClientError):
+        client.validate_shader_sequence_request(body)
+
+
+def test_reframe_with_video_intent_is_refused_by_schema_and_client():
+    video = dict(format="MP4")
+    body = _sequence(video=video)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(body, server._SHADER_SEQUENCE_REQUEST)
+    with pytest.raises(client.HextileClientError):
+        client.validate_shader_sequence_request(body)
+    # Null video changes nothing, and equirect MP4 stays admitted.
+    jsonschema.validate(_sequence(video=None), server._SHADER_SEQUENCE_REQUEST)
+    client.validate_shader_sequence_request(_sequence(video=None))
+    equirect = _sequence(width=2048, height=1024, output=dict(projection="equirectangular", pan=0, tilt=0, roll=0),
+                         video=video)
+    jsonschema.validate(equirect, server._SHADER_SEQUENCE_REQUEST)
+
+
+def test_sequence_accepts_reframe_exr_direct_and_deferred_png_jpg_frame_export():
+    for format in ("EXR", "PNG", "JPG"):
+        folder = dict(destination_folder="D:/frames", format=format, quality_if_jpg=95 if format == "JPG" else None)
+        body = _sequence(folder_export=folder, render_route=dict(profile="shader-render-route/1", route="webgl-raw-float"))
+        jsonschema.validate(body, server._SHADER_SEQUENCE_REQUEST)
+        client.validate_shader_sequence_request(body)
+    deferred = _sequence(folder_export=None, publication_mode="deferred")
+    jsonschema.validate(deferred, server._SHADER_SEQUENCE_REQUEST)
+    client.validate_shader_sequence_request(deferred)
+    sid = "seq_" + "a" * 32
+    export = _tool("preflight_shader_sequence_export")["inputSchema"]
+    for format, quality in (("PNG", None), ("JPG", 90)):
+        args = dict(sequence_id=sid, destination_folder="D:/out", format=format, quality_if_jpg=quality)
+        jsonschema.validate(args, export)
+        assert client.Client._shader_export_args(args, submit=False)[1]["format"] == format
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(dict(sequence_id=sid, destination_folder="D:/out", format="EXR", quality_if_jpg=None), export)
+
+
+def test_preview_schema_and_selection():
+    schema = _tool("shader_request_preview")["inputSchema"]
+    args = dict(shader=SHADER, project_context_witness="w", request_id=REQUEST_ID, studio_surface_id="surface",
+                base=BASE, mode="still", width=1080, height=1920, output={**INTENT, "supersampling": 1.5})
+    jsonschema.validate(args, schema)
+    assert client._valid_preview_selection(args)
+    assert not client._valid_preview_selection({**args, "width": 1920})
+    assert not client._valid_preview_selection({**args, "output": {**INTENT, "pan": 0}})
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({**args, "output": {**INTENT, "pan": 0}}, schema)
+
+
+# ── Peer gate ─────────────────────────────────────────────────────────────────────────────────
+
+def test_client_gate_refuses_when_peer_omits_shader_reframe_output(monkeypatch):
+    native = {key: value for key, value in REFRAME_PEER.items() if key != "shader_reframe_output"}
+    api, sent = _api(monkeypatch, dict(request_id=REQUEST_ID, state="applied"), native=native)
+    calls = [lambda: api.preflight_shader_still(_still_args(_raster())),
+             lambda: api.request_shader_preview(dict(shader=SHADER, project_context_witness="w",
+                 request_id=REQUEST_ID, studio_surface_id="surface", base=BASE, mode="still",
+                 width=1080, height=1920, output=INTENT)),
+             lambda: api.preflight_shader_sequence(_sequence()),
+             lambda: api.inspect_shader_sequence_output(dict(request=_sequence()))]
+    for call in calls:
+        with pytest.raises(client.HextileClientError) as error:
+            call()
+        assert error.value.status_code == 501
+    assert sent == []
+
+
+# ── Preflight: frozen block and softness notice ──────────────────────────────────────────────
+
+def test_still_preflight_projects_frozen_block_with_softness(monkeypatch):
+    api, sent = _api(monkeypatch, dict(request_id=REQUEST_ID, state="applied", reframe=BLOCK))
+    receipt = api.preflight_shader_still(_still_args(_raster()))
+    assert sent[0][2]["output"] == _raster()
+    assert receipt["reframe"] == BLOCK and receipt["reframe"]["softness"] == {"source_width": 16384, "source_height": 8192}
+    # An uncapped camera carries softness null.
+    sharp = {**BLOCK, "softness": None, "source": dict(width=6032, height=3016)}
+    api, _ = _api(monkeypatch, dict(request_id=REQUEST_ID, state="applied", reframe=sharp))
+    assert api.preflight_shader_still(_still_args(_raster()))["reframe"]["softness"] is None
+    # A malformed block never becomes a verified receipt.
+    api, _ = _api(monkeypatch, dict(request_id=REQUEST_ID, state="applied", reframe={**BLOCK, "pan": 1}))
+    with pytest.raises(client.HextileClientError):
+        api.preflight_shader_still(_still_args(_raster()))
+
+
+def test_sequence_preflight_and_inspect_echo_bounded_summary_with_softness(monkeypatch):
+    sid = "seq_" + "b" * 32
+    api, _ = _api(monkeypatch, dict(sequence_id=sid, status="ready", request_hash=DIGEST, reframe=SUMMARY))
+    receipt = api.preflight_shader_sequence(_sequence())
+    assert receipt["reframe"] == SUMMARY and receipt["reframe"]["softness"] is not None
+    api, _ = _api(monkeypatch, dict(status="new", reframe=SUMMARY))
+    assert api.inspect_shader_sequence_output(dict(request=_sequence()))["reframe"] == SUMMARY
+
+
+def test_stale_preflight_export_refusal_is_not_outcome_unknown(monkeypatch):
+    api = client.Client()
+    monkeypatch.setattr(api, "get_capabilities", lambda: dict(native_render=REFRAME_PEER))
+
+    def stale(*_args, **_kwargs):
+        raise client.HextileClientError("The still preflight no longer matches this request.", status_code=409,
+                                        kind="http", code="output_preflight_changed")
+    monkeypatch.setattr(api, "request_json", stale)
+    args = {key: value for key, value in _still_args(_raster()).items() if key != "output"}
+    args.update(preflight_request_id=REQUEST_ID, request_id="650e8400-e29b-41d4-a716-446655440000")
+    with pytest.raises(client.HextileClientError) as error:
+        api.export_shader_still(args)
+    assert error.value.status_code == 409 and error.value.kind != "shader_output_outcome_unknown"
+
+
+# ── Preview, status, cancel and recovery ─────────────────────────────────────────────────────
+
+def test_reframe_preview_request_forwards_and_ready_receipt_is_rectangular(monkeypatch):
+    preview = dict(shader=SHADER, project_context_witness="w", request_id=REQUEST_ID, studio_surface_id="surface",
+                   base=BASE, mode="still", width=1080, height=1920, output=INTENT)
+    api, sent = _api(monkeypatch, dict(request_id=REQUEST_ID, state="pending"))
+    assert api.request_shader_preview(preview)["state"] == "pending"
+    assert sent[0][2]["output"] == INTENT
+    ready = dict(request_id=REQUEST_ID, state="ready", status="completed", progress=None, error=None,
+                 reframe={**BLOCK, "ss": 1.5}, width=1080, height=1920, stride=3240, size=3240 * 1920,
+                 sha256=DIGEST, format="rgb8-srgb-top-origin", profile="shader-export-preview/2", mode="still",
+                 supersampling=1.5, physical_width=1620, physical_height=2880, index=0, time="0/1",
+                 frame_rate=dict(num=30, den=1), sample=None, output=INTENT,
+                 document_hash=DIGEST, source_hash=DIGEST, resource_manifest_hash=None)
+    assert client._valid_preview_receipt(dict(ready))
+    assert not client._valid_preview_receipt({**ready, "physical_width": 2880 * 2})  # never the 2:1 recipe
+    assert not client._valid_preview_receipt({**ready, "reframe": BLOCK})  # the preview block carries ss
+
+
+def _job_receipt(profile, job):
+    return dict(request_id=REQUEST_ID, profile=profile, job=job, publication="completed", state="completed")
+
+
+def test_frozen_block_in_still_status_survives_camera_deletion_and_stop(monkeypatch):
+    raster = _job_receipt("shader-raster-still/1", dict(job_id="b" * 32, state="completed", progress=1,
+        idempotency_key=REQUEST_ID, output={**BLOCK, "encoding": "png", "supersampling": 1.5, "file": "reframe.png"}))
+    exr = _job_receipt("shader-linear-rgba-exr/1", dict(job_id="c" * 32, state="completed", progress=1,
+        profile="shader-linear-rgba-exr/1", output="reframe.exr",
+        accepted_settings=dict(output=BLOCK, supersampling=1.5)))
+    for receipt in (raster, exr):
+        args = dict(request_id=REQUEST_ID, profile=receipt["profile"], shader=SHADER, project_context_witness="w")
+        # The block is self-contained: a camera deleted after admission still recovers by request id.
+        assert client._shader_output_receipt("get_job", args, deepcopy(receipt)) == receipt
+    stopped = deepcopy(raster)
+    stopped["job"].update(state="stopped", progress=0.5)
+    stopped["job"]["output"].pop("file")
+    stopped.update(state="stopped", publication="stopped")
+    api, sent = _api(monkeypatch, stopped)
+    result = api.stop_shader_output_job(dict(request_id=REQUEST_ID, profile="shader-raster-still/1",
+                                             shader=SHADER, project_context_witness="w"))
+    assert sent[0][1].endswith(REQUEST_ID + "/stop") and result["job"]["output"]["camera_id"] == "cam-b"
+    bad = deepcopy(raster)
+    bad["job"]["output"]["pan"] = 0
+    with pytest.raises(client.HextileClientError):
+        client._shader_output_receipt("get_job", dict(request_id=REQUEST_ID, profile="shader-raster-still/1"), bad)
+
+
+def test_request_id_reused_with_a_changed_camera_conflicts(monkeypatch):
+    api = client.Client()
+    monkeypatch.setattr(api, "get_capabilities", lambda: dict(native_render=REFRAME_PEER))
+    seen = []
+
+    def native(method, path, body=None, **kwargs):
+        prior = seen[0] if seen else None
+        seen.append(body["output"])
+        if prior is not None and prior != body["output"]:
+            raise client.HextileClientError("request_conflict", status_code=409, kind="http", code="request_conflict")
+        return dict(request_id=REQUEST_ID, state="applied", reframe=BLOCK)
+    monkeypatch.setattr(api, "request_json", native)
+    assert api.preflight_shader_still(_still_args(_raster()))["reframe"] == BLOCK
+    assert api.preflight_shader_still(_still_args(_raster()))["state"] == "applied"  # same identity replays
+    for changed in (_raster(camera_id="cam-a"), _raster(fit="match_width")):
+        with pytest.raises(client.HextileClientError) as error:
+            api.preflight_shader_still(_still_args(changed))
+        assert error.value.status_code == 409
+
+
+def test_sequence_status_and_saved_settings_keep_reframe(monkeypatch):
+    sid = "seq_" + "d" * 32
+    status = dict(sequence_id=sid, producer="shader", status="processing", width=1080, height=1920,
+                  output=INTENT, accepted_settings=dict(width=1080, height=1920, frame_count=30, output=BLOCK))
+    api, _ = _api(monkeypatch, status)
+    detail = api.get_shader_sequence(sid)
+    assert detail["output"] == INTENT
+    assert detail["accepted_settings"]["output"] == BLOCK
+    recovery = client.project_shader_sequence_recovery(dict(
+        saved_settings={**_sequence(), "saved_sequence": dict(sequence_id=sid, recipe_hash=DIGEST),
+                        "supersampling": 1.0},
+        differences=[dict(field="output", saved=INTENT, current={**INTENT, "camera_id": "cam-a"})]))
+    assert recovery["saved_settings"]["output"] == INTENT
+    assert recovery["differences"][0]["saved"] == INTENT
+
+
+# ── Bounded reads and older clients ──────────────────────────────────────────────────────────
+
+CAMERAS = [dict(id="cam-a", name="Camera A", **{key: value for key, value in POSE.items()}),
+           dict(id="cam-b", name="Camera B", **{**POSE, "pan": 90.0})]
+STATE = dict(schema=1, shader=SHADER, project_context_witness="w", status="saved", provenance="saved",
+             base=BASE, capability={}, writable=True, save_state="saved", saved_values={})
+# The pre-change closed allowlists (state, Shader live context, sequence status outer keys).
+OLD_STATE_KEYS = {"schema", "shader", "project_context_witness", "status", "provenance", "base",
+                  "capability", "working_digest", "owner_generation", "title", "tags",
+                  "document_schema", "draft_state", "writable", "save_state", "reasons",
+                  "saved_values", "unaccepted_values", "mounted_values",
+                  "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters"}
+OLD_LIVE_KEYS = {"view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled",
+                 "title", "writable", "project_context_witness", "studio_surface_id", "agent_open",
+                 "saved_base", "next", "preview"}
+LIVE = dict(view="shader", stack="v2", connected=True, shader=dict(origin="user", shader_id="saved", shaderId="saved"),
+            lease=None, commit=3, revision=2, mcp_enabled=True, project_context_witness="w",
+            studio_surface_id="surface")
+
+
+def test_no_camera_reads_are_unchanged_for_older_clients_and_widened_client_reads_cameras():
+    assert set(STATE) <= OLD_STATE_KEYS and client._native_read_result(deepcopy(STATE), kind="state") == STATE
+    assert set(LIVE) <= OLD_LIVE_KEYS and client._valid_shader_connection(dict(LIVE))
+    equirect = dict(sequence_id="seq_" + "e" * 32, status="completed",
+                    output=dict(projection="equirectangular", pan=0, tilt=0, roll=0))
+    projected = client.Client.__new__(client.Client)
+    projected.get_json = lambda *args, **kwargs: dict(equirect)
+    assert client.Client.get_shader_sequence(projected, equirect["sequence_id"])["output"] == equirect["output"]
+    widened = {**STATE, "reframe_cameras": CAMERAS}
+    assert client._native_read_result(deepcopy(widened), kind="state")["reframe_cameras"] == CAMERAS
+    for bad in ([], CAMERAS * 9, [{**CAMERAS[0], "extra": 1}], [CAMERAS[0], CAMERAS[0]]):
+        with pytest.raises(client.HextileClientError):
+            client._native_read_result({**STATE, "reframe_cameras": bad}, kind="state")
+    assert client._valid_shader_connection({**LIVE, "reframe_active_camera_id": "cam-b"})
+    assert not client._valid_shader_connection({**LIVE, "reframe_active_camera_id": "../x"})
+    assert not client._valid_shader_connection({**LIVE, "shader": None, "lease": None, "commit": None,
+                                                "revision": None, "reframe_active_camera_id": "cam-b"})
+
+
+def test_tool_descriptions_name_the_camera_id_flow():
+    assert '["reframe","<id>"]' in _tool("shader_edit")["description"].replace("\\", "")
+    assert '["order","reframe"]' in _tool("shader_edit")["description"].replace("\\", "")
+    for name in ("shader_preflight_still_export", "shader_request_preview", "preflight_shader_sequence"):
+        assert "camera_id" in _tool(name)["description"]
+    assert "reframe_cameras" in _tool("shader_get_asset_state")["description"]

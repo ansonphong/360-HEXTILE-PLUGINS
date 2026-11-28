@@ -830,7 +830,19 @@ _SHADER_RASTER_PROCESSING = _shader_closed({
 _SHADER_RASTER_PNG = _shader_closed({
     **_SHADER_RASTER_PROCESSING["properties"], "png_compress_level": {"type": "integer", "enum": [0, 6]}})
 _SHADER_RASTER_POLICY = {"oneOf": [_SHADER_RASTER_PROCESSING, _SHADER_RASTER_PNG]}
+# Static Reframe (shader-reframe/1): a saved camera by id plus output size and fit.
+# Pose fields are not declared, so the closed shapes refuse them.
+_REFRAME_SIDE = {"type": "integer", "minimum": 2, "maximum": 16384, "multipleOf": 2}
+_REFRAME_FIELDS = {
+    "projection": {"const": "reframe"},
+    "camera_id": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                  "description": "A camera id from shader_get_asset_state reframe_cameras."},
+    "width": _REFRAME_SIDE, "height": _REFRAME_SIDE,
+    "fit": {"enum": ["keep_fov", "match_width", "match_height"], "default": "keep_fov"},
+}
+_SHADER_REFRAME_OUTPUT = _shader_closed(dict(_REFRAME_FIELDS), ("fit",))
 _SHADER_SEQUENCE_OUTPUT = {"oneOf": [
+    _SHADER_REFRAME_OUTPUT,
     _shader_closed({"projection": {"const": "equirectangular"},
                     "pan": {"const": 0}, "tilt": {"const": 0}, "roll": {"const": 0}}),
     _shader_dome({"projection": {"enum": ["fulldome", "fulldome_angular"]},
@@ -945,7 +957,8 @@ _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "frame_count": {"type": "integer", "minimum": 1, "maximum": 9007199254740991,
                     "description": "Exact frames from start_time, end_time and frame_rate. Counts are safe integers, not a total-job cap."},
     "start_time": _SHADER_RATIONAL, "end_time": _SHADER_RATIONAL,
-    "width": {"type": "integer", "minimum": 4, "maximum": 9007199254740991},
+    "width": {"type": "integer", "minimum": 2, "maximum": 9007199254740991,
+              "description": "At least 4 for equirectangular and Dome; Reframe admits 2."},
     "height": {"type": "integer", "minimum": 2, "maximum": 9007199254740991},
     "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295, "description": "Required for a Sequence render."},
     "supersampling": {"type": "number", "minimum": 1},
@@ -959,6 +972,12 @@ _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "base", "working_revision", "document_hash", "source_hash"))
 _SHADER_SEQUENCE_REQUEST["allOf"] = [
     {"anyOf": [{"required": ["base"]}, {"required": ["working_revision", "document_hash", "source_hash"]}]},
+    # Reframe has no MP4 yet (reframe_video_pending) and admits a 2-pixel width;
+    # equirectangular and Dome keep their 4-pixel minimum.
+    {"if": {"required": ["output"], "properties": {"output": {
+        "required": ["projection"], "properties": {"projection": {"const": "reframe"}}}}},
+     "then": {"properties": {"video": {"type": "null"}}},
+     "else": {"properties": {"width": {"minimum": 4}}}},
     # MP4 needs a direct JPG/PNG destination: no deferred render and no EXR
     # intermediates (design §3). Absent or null `video` changes nothing.
     {"if": {"required": ["video"], "properties": {"video": {"not": {"type": "null"}}}},
@@ -2688,7 +2707,12 @@ TOOLS: list[dict[str, Any]] = [
         "parameter the code still reads returns 400 parameter_in_use. A lost_to_human row means the "
         "human's value was kept and gives the new number; resend with it only if you still mean it. A bad "
         "[\"code\"] edit returns prepare_failed with file:line:col and saves nothing; fix and send again. "
-        "Cannot write provenance.json (credits: use shader_propose_credits).",
+        "Cannot write provenance.json (credits: use shader_propose_credits). Reframe cameras: one request per camera "
+        "action. Add create [\"reframe\",\"<id>\"] with value {name, pan, tilt, roll, fov, projection "
+        "gnomonic|stereographic, frame {width, height}} plus set [\"order\",\"reframe\"] to the full id list; "
+        "change one field with set [\"reframe\",\"<id>\",\"<field>\"]; reorder with set [\"order\",\"reframe\"]; "
+        "delete [\"reframe\",\"<id>\"] plus the shortened order (delete [\"order\",\"reframe\"] with the last camera). "
+        "At most 16 cameras.",
         {"shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,
          "edits": {"type": "array", "minItems": 1, "maxItems": 64, "items": _PACKAGE_EDIT},
          "lease": _LEASE, "seen": _SEEN},
@@ -2703,7 +2727,11 @@ TOOLS: list[dict[str, Any]] = [
                     "recover a lost render reply. PNG/JPG/EXR direct output uses folder_export (destination_folder is "
                     "the sequence folder); deferred output keeps a managed master. supersampling is at least 1 "
                     "(window presets 1, 1.5, 2). Viewer - High precision sequences are EXR. Absent render_route is "
-                    "native. Reports native CPU source checks and the host-qualified route and codec choices for this request. Queues nothing.",
+                    "native. Reports native CPU source checks and the host-qualified route and codec choices for this request. "
+                    "Reframe output {projection:\"reframe\", camera_id (from shader_get_asset_state reframe_cameras), "
+                    "width, height (even, 2-16384, equal to the outer width/height), fit} reports reframe "
+                    "(first_pose, output_fov_range, source, softness: set when the source was capped and the frames are softer); "
+                    "Reframe has no MP4 yet, so video must be absent or null. Queues nothing.",
      "inputSchema": _SHADER_SEQUENCE_REQUEST,
      "annotations": _annotations("preflight_shader_sequence")},
     {"name": "inspect_shader_sequence_output",
@@ -2724,6 +2752,7 @@ TOOLS: list[dict[str, Any]] = [
         "reply compare request_hash from the preflight; a missing id does not prove the render failed. A "
         "diagnostic reports the last confirmed phase, output verification, known reason and next action. "
         "Stop polling a stopped attempt. Inspect existing output before Continue, using the original request and inspection fingerprint. Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. "
+        "Reframe reports its frozen camera block in accepted_settings.output and has no video fields. "
         "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id.",
         {"sequence_id": {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"},
          "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 0}},
@@ -2746,7 +2775,7 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "preflight_shader_sequence_export",
      "description": "Use to check publishing finished Shader sequence frames to an existing local folder. Pass "
                     "sequence_id, destination_folder (the user must have authorized it) and format (PNG, or JPG with "
-                    "quality_if_jpg 1-100). Deferred PNG masters cannot export EXR. Returns transaction_fingerprint "
+                    "quality_if_jpg 1-100). Deferred PNG masters (including Reframe) export PNG or JPG; EXR is direct only. Returns transaction_fingerprint "
                     "and attempt_id for export_shader_sequence. Returns no paths.",
      "inputSchema": _SHADER_FOLDER_EXPORT,
      "annotations": _annotations("preflight_shader_sequence_export")},
@@ -3017,6 +3046,8 @@ _OUTPUT_OWNER_REQUIRED = [*_MOUNTED_SHADER_REQUIRED, "base"]
 _OUTPUT_PROFILE = {"enum": ["png-master/1", "shader-linear-rgba-exr/1", "dome-png/1",
                             "shader-raster-still/1"]}
 _PREVIEW_OUTPUT = {"oneOf": [
+    _shader_closed({**_REFRAME_FIELDS, "supersampling": {"type": "number", "minimum": 1}},
+                   ("fit", "supersampling")),
     _shader_closed({"projection": {"const": "equirectangular"}, "pan": {"const": 0},
                     "tilt": {"const": 0}, "roll": {"const": 0},
                     "supersampling": {"type": "number", "minimum": 1}},
@@ -3084,6 +3115,17 @@ for _shape in _STILL_OUTPUT["anyOf"][2:4]:
         "if": {"properties": {"encoding": {"const": "png"}}},
         "then": {"properties": {"raster_policy": _SHADER_RASTER_PNG}},
         "else": {"properties": {"raster_policy": _SHADER_RASTER_PROCESSING}}})
+# Reframe still: raster (encoding png/jpg) or linear EXR (no encoding). The pose
+# comes from the saved camera, so pose and Preserve 360° fields are refused.
+_STILL_OUTPUT["anyOf"].append(_shader_closed({
+    **_REFRAME_FIELDS, "encoding": {"enum": ["png", "jpg"]},
+    "supersampling": {"type": "number", "minimum": 1}, "raster_policy": _SHADER_RASTER_POLICY,
+    "output_path": _ABS_PATH}, ("fit", "encoding", "supersampling", "raster_policy")))
+_STILL_OUTPUT["anyOf"][-1]["allOf"] = [
+    {"if": {"required": ["raster_policy"]}, "then": {"required": ["encoding"]}},
+    {"if": {"properties": {"encoding": {"const": "png"}}, "required": ["encoding"]},
+     "then": {"properties": {"raster_policy": _SHADER_RASTER_PNG}},
+     "else": {"properties": {"raster_policy": _SHADER_RASTER_PROCESSING}}}]
 # ── Audio (T8g.1): closed schemas over the native Audio preparation/edit doors ────────────────
 # Sampling, bounds and references are native; these schemas only state the finite wire shape.
 _AUDIO_ID = {"type": "string", "pattern": r"^[a-z]+_[0-9a-f]{24}$"}
@@ -3231,7 +3273,8 @@ SHADER_EXTENSION_TOOLS = [
                                         "omitted, a native shader_list_assets read supplies it). Any shelf, open or not "
                                         "(Built-ins too). include [\"parameters\"] adds every parameter definition (label, help, group, "
                                         "range, options); include [\"source\"] adds the saved GLSL as {\"source.glsl\": text, "
-                                        "\"modules/x.glsl\": text} (up to 192 KB).",
+                                        "\"modules/x.glsl\": text} (up to 192 KB). reframe_cameras lists the saved Reframe cameras in order "
+                                        "(only when the Shader has any).",
               {**_NATIVE_SHADER_TARGET, "include": {"type": "array", "uniqueItems": True, "maxItems": 2,
                                                     "items": {"enum": ["source", "parameters"]}}},
               ["shader"]),
@@ -3240,7 +3283,8 @@ SHADER_EXTENSION_TOOLS = [
                                         "studio_surface_id, a fresh request_id, base, mode (\"still\" or \"sequence\"), width, height and "
                                         "output (an object). Uses the saved revision, not unsaved edits. A 512x256 frame took about 12 s: poll shader_get_preview, then shader_release_preview. Read the result with shader_get_preview "
                                         "using the same request_id; never repost under a new id. Absent render_route means native "
-                                        "rendering; this tool does not produce WebGL frames.",
+                                        "rendering; this tool does not produce WebGL frames. Reframe output is {projection:\"reframe\", camera_id, "
+                                        "width, height, fit}; width/height equal its size. shader_get_preview then reports the frozen reframe block.",
               {**_OUTPUT_OWNER, "output": _PREVIEW_OUTPUT, "mode": {"enum": ["still", "sequence"]},
                "width": {"type": "integer", "minimum": 2},
                "height": {"type": "integer", "minimum": 1},
@@ -3276,7 +3320,10 @@ SHADER_EXTENSION_TOOLS = [
                                                "also need browser_codec png, jpeg with jpeg_quality 0.50-1.00, or exr). EXR uses profile "
                                                "shader-linear-rgba-exr/1 and no projection. Supersampling is at least 1. studio_surface_id is "
                                                "from get_live_context(view=\"shader\"). Reports native CPU source checks and host-qualified "
-                                               "route and codec choices for the requested output. No GPU is started.",
+                                               "route and codec choices for the requested output. Reframe: output {projection:\"reframe\", "
+                                               "camera_id (from shader_get_asset_state reframe_cameras), width, height (even, 2-16384), fit, "
+                                               "output_path} with encoding png|jpg for shader-raster-still/1, none for EXR; no pan/tilt/roll/fov. "
+                                               "The reply's reframe block is the frozen pose, output_fov, source and softness the export will use. No GPU is started.",
               {**_OUTPUT_OWNER, "profile": _OUTPUT_PROFILE, "output": _STILL_OUTPUT,
                "allow_unpreviewed_revision": {"type": "boolean"}, "render_route": _RENDER_ROUTE},
               _OUTPUT_OWNER_REQUIRED + ["profile", "output"]),
