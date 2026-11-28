@@ -959,6 +959,29 @@ def test_sequence_refusal_codes_stay_out_of_render_diagnostic_causes() -> None:
     assert _shader_render_diagnostic({**diagnostic, "cause": "companion_collision"}) is None
 
 
+def test_get_shader_sequence_video_encode_failure_guides_retry_encode() -> None:
+    """A failed MP4 after complete frames is a video encode failure, not a publish failure."""
+    sid = "seq_" + "e" * 32
+    payload = {
+        "sequence_id": sid, "status": "completed",
+        "video_output": {"status": "failed", "encode_id": "enc_" + "c" * 32,
+                         "reason": "soundtrack_sync_mismatch"},
+        "diagnostic": {"cause": "video_encode_failed", "phase": "publishing",
+                       "terminal": True,
+                       "output": {"published": None, "verified": None, "basis": "unknown"},
+                       "message": "native", "next_action": {}},
+    }
+    detail = _client({}, payload).get_shader_sequence(sid)
+    assert detail["video_output"]["status"] == "failed"
+    diagnostic = detail["diagnostic"]
+    assert diagnostic["cause"] == "video_encode_failed"
+    assert diagnostic["message"] == "Frames complete · MP4 not created"
+    assert diagnostic["next_action"]["kind"] == "retry_encode"
+    assert "control_shader_sequence" in diagnostic["next_action"]["message"]
+    assert "retry_encode" in diagnostic["next_action"]["message"]
+    assert "frames are kept" in diagnostic["next_action"]["message"]
+
+
 @pytest.mark.parametrize("bad", [
     {"missing": "receipt_revision"},
     {"closure_sha256": "not-hex"},

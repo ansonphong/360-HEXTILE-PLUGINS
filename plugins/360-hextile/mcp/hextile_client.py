@@ -790,6 +790,8 @@ _SHADER_FAILURE_GUIDANCE = {
                         "Inspect the existing output before deciding whether to continue."),
     "output_owner_changed": ("refresh_context", "The mounted Shader owner changed.",
                               "Refresh live context and match the requested Shader before trying again."),
+    "video_encode_failed": ("retry_encode", "Frames complete · MP4 not created",
+                            "Retry encode with control_shader_sequence (action retry_encode); the frames are kept."),
     "unknown_failure": ("check_diagnostic_log", "The Shader export failed without a confirmed cause.",
                         "Find the diagnostic ID in the local backend log."),
 }
