@@ -1225,7 +1225,8 @@ def test_mcp_tools_list_rpc() -> None:
     assert set(registered["required"]) == {"shader_id", "request_id", "digest", "lease"}
     assert set(registered["properties"]) == {"shader_id", "request_id", "digest", "lease", "seen"}
     assert set(edited["required"]) == {"shader_id", "request_id", "edits"}
-    assert set(edited["properties"]) == {"shader_id", "request_id", "edits", "lease", "seen"}
+    assert set(edited["properties"]) == {"shader_id", "request_id", "edits", "lease", "seen",
+                                         "expected_working_digest"}
     jsonschema.validate(package, opened)
     jsonschema.validate(package, got)
     jsonschema.validate({**package, "digest": digest, "lease": lease}, registered)

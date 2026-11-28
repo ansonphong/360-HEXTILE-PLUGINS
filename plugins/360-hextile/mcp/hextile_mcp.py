@@ -2712,10 +2712,14 @@ TOOLS: list[dict[str, Any]] = [
         "gnomonic|stereographic, frame {width, height}} plus set [\"order\",\"reframe\"] to the full id list; "
         "change one field with set [\"reframe\",\"<id>\",\"<field>\"]; reorder with set [\"order\",\"reframe\"]; "
         "delete [\"reframe\",\"<id>\"] plus the shortened order (delete [\"order\",\"reframe\"] with the last camera). "
-        "At most 16 cameras.",
+        "At most 16 cameras. A batch with any camera row needs expected_working_digest (base.document_hash from the "
+        "last write reply or shader_get_asset_state); it saves whole or not at all, and a moved Shader returns "
+        "working_digest_changed: read again and rebuild the camera batch.",
         {"shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,
          "edits": {"type": "array", "minItems": 1, "maxItems": 64, "items": _PACKAGE_EDIT},
-         "lease": _LEASE, "seen": _SEEN},
+         "lease": _LEASE, "seen": _SEEN,
+         "expected_working_digest": {**_SHADER_DIGEST, "description": "Required with camera rows: "
+                                     "base.document_hash the batch was built from."}},
         ["shader_id", "request_id", "edits"]),
     {"name": "preflight_shader_sequence",
      "description": "Use to check a Shader video render (sequence) before queueing it. Pass the saved Shader "

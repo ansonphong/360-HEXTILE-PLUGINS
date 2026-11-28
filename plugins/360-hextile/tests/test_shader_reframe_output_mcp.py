@@ -355,3 +355,49 @@ def test_tool_descriptions_name_the_camera_id_flow():
     for name in ("shader_preflight_still_export", "shader_request_preview", "preflight_shader_sequence"):
         assert "camera_id" in _tool(name)["description"]
     assert "reframe_cameras" in _tool("shader_get_asset_state")["description"]
+
+
+# ── shader_edit camera batches carry the working digest (STATIC-REFRAME T2.1) ─────────────────
+
+REORDER = [{"op": "set", "address": ["order", "reframe"], "value": ["cam-b", "cam-a"]}]
+
+
+def _edit_args(edits, **extra):
+    return dict(shader_id="saved", request_id="reorder", edits=deepcopy(edits), **extra)
+
+
+def test_shader_edit_schema_and_client_forward_the_working_digest(monkeypatch):
+    schema = _tool("shader_edit")["inputSchema"]
+    jsonschema.validate(_edit_args(REORDER, expected_working_digest=DIGEST), schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(_edit_args(REORDER, expected_working_digest="stale"), schema)
+    assert "expected_working_digest" in _tool("shader_edit")["description"]
+    api, sent = client.Client(), []
+
+    class Posted(Exception):
+        pass
+
+    def post(method, path, body=None, **kwargs):
+        sent.append((method, path, body))
+        raise Posted
+    monkeypatch.setattr(api, "_shader_workspace_request", post)
+    with pytest.raises(Posted):
+        api.shader_edit(_edit_args(REORDER, expected_working_digest=DIGEST))
+    assert sent == [("POST", "/api/shaders/saved/agent/edits",
+                     {"request_id": "reorder", "edits": REORDER, "expected_working_digest": DIGEST})]
+    # A non-camera batch still needs no digest.
+    with pytest.raises(Posted):
+        api.shader_edit(_edit_args([{"op": "set", "address": ["values", "gain"], "value": 0.5}]))
+    assert "expected_working_digest" not in sent[-1][2]
+
+
+@pytest.mark.parametrize("edits", [REORDER, [{"op": "set", "address": ["values", "gain"], "value": 0.5},
+                                             {"op": "set", "address": ["reframe", "cam-a", "fov"], "value": 60}]])
+def test_shader_edit_client_refuses_camera_rows_without_a_digest(monkeypatch, edits):
+    api = client.Client()
+    monkeypatch.setattr(api, "_shader_workspace_request", lambda *args, **kwargs: pytest.fail("must not post"))
+    with pytest.raises(client.HextileClientError) as refused:
+        api.shader_edit(_edit_args(edits))
+    assert "expected_working_digest" in str(refused.value)
+    with pytest.raises(client.HextileClientError):
+        api.shader_edit(_edit_args(edits, expected_working_digest="sha256:short"))

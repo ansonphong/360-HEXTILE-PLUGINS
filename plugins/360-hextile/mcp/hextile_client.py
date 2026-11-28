@@ -2517,12 +2517,20 @@ def validate_shader_workspace(operation: str, args: Mapping[str, Any]) -> None:
         return
     if operation == "edit":
         edits = args.get("edits")
-        if (set(args) - {"shader_id", "request_id", "edits", "lease", "seen"}
+        if (set(args) - {"shader_id", "request_id", "edits", "lease", "seen", "expected_working_digest"}
                 or type(edits) is not list or not 1 <= len(edits) <= 64
                 or any(not _shader_package_edit(row) for row in edits)):
-            refuse("shader_edit takes shader_id, request_id, 1 to 64 edits, and optional lease and seen")
+            refuse("shader_edit takes shader_id, request_id, 1 to 64 edits, and optional lease, seen "
+                   "and expected_working_digest")
         if "lease" in args and not _shader_lease(args["lease"]):
             refuse("Malformed code lease")
+        digest = args.get("expected_working_digest")
+        if "expected_working_digest" in args and (type(digest) is not str or _WORKSPACE_DIGEST.fullmatch(digest) is None):
+            refuse("Expected a sha256 expected_working_digest")
+        if digest is None and any(row["address"][:1] == ["reframe"] or row["address"][:2] == ["order", "reframe"]
+                                  for row in edits):
+            refuse("Camera edits need expected_working_digest: send base.document_hash from the last "
+                   "write reply or shader_get_asset_state")
         if "seen" in args and not _shader_seen(args["seen"]):
             refuse("Malformed seen evidence")
         return
@@ -7220,7 +7228,7 @@ class Client:
         validate_shader_workspace("edit", args)
         shader_id = urllib.parse.quote(args["shader_id"], safe="")
         body = {key: args[key] for key in ("request_id", "edits")}
-        for key in ("lease", "seen"):
+        for key in ("lease", "seen", "expected_working_digest"):
             if key in args:
                 body[key] = args[key]
         result = _edit_result(self._shader_workspace_request(
