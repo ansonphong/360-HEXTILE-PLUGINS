@@ -1377,6 +1377,7 @@ _PREFERENCE_CHANGES = {
         "edit_sd15_enabled": _PREFERENCE_BOOL,
         "edit_sd21_enabled": _PREFERENCE_BOOL,
         "edit_sdxl_enabled": _PREFERENCE_BOOL,
+        "edit_qwen_image_enabled": _PREFERENCE_BOOL,
         "edit_reframe_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
