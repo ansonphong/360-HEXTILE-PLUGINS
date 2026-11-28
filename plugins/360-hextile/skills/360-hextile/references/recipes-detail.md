@@ -183,6 +183,83 @@ inspection fingerprint. Keep the accepted continuation receipt after a lost
 reply and reconcile that original run; previous terminal status alone cannot
 prove the new Continue was rejected. Stop uses the current observed run ID.
 
+### MP4 video with Loops
+
+MP4 is one extra closed `video` object on the same direct request; `FolderExport`
+keeps its JPG/PNG/EXR image format because the frames are still real images.
+Use `folder_export` JPG with `quality_if_jpg` 100 (PNG is supported; EXR is
+refused) and a destination the user owns. `export_shader_sequence` is
+unchanged: it publishes frames only. Deferred renders (`publication_mode:
+"deferred"`, no `folder_export`) use the existing library video export instead.
+
+```json
+{"shader_ref":{"origin":"project","id":"aurora"},"project_context_witness":"project-witness","working_revision":2,"document_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","idempotency_key":"aurora-mp4-001","name":"Aurora MP4","frame_rate":{"num":24,"den":1},"frame_count":48,"start_time":{"num":"0","den":"1"},"end_time":{"num":"2","den":"1"},"width":2048,"height":1024,"seed":7,"output":{"projection":"equirectangular","pan":0,"tilt":0,"roll":0},"folder_export":{"destination_folder":"D:\\Renders\\Aurora","format":"JPG","quality_if_jpg":100},"video":{"format":"MP4","codec":null,"encoder":"auto","rate_control":"quality","quality":{"preset":"high"},"loops":4,"keep_frames":false,"include_soundtrack":null,"advanced":{"depth":"8bit","speed":"balanced","keyframe_interval_s":1,"audio_kbps":256,"soundtrack_limiter":true}}}
+```
+
+`video` fields: `format` is always `"MP4"`. `codec` is `"h264"`, `"hevc"` or
+null (auto: H.264, or HEVC when the frame size or 10-bit needs it). `encoder`
+is `auto`, `gpu` or `cpu`. `rate_control` is `quality` (default: `quality.preset`
+`standard`/`high`/`max`, and an optional `quality.value` CRF/CQ 10–40) or
+`bitrate` (`bitrate.target_mbps` 1–400, default 50, and `bitrate.max_mbps` up to
+800 and at least the target). Send only the branch that matches `rate_control`.
+`advanced`: `depth` `8bit`/`10bit` (10-bit is HEVC only), `speed`
+`fast`/`balanced`/`slow`, `keyframe_interval_s` 0.5–10, `audio_kbps`
+192/256/320, and `soundtrack_limiter` (default true). `keep_frames` keeps the
+intermediate JPG/PNG frames after the MP4 is verified; otherwise all frames
+except the first (poster) are removed. `include_soundtrack` null is auto (on
+when audio tracks exist); false makes a silent MP4.
+
+Preflight returns the resolved `video` block: the chosen `encoder`/`codec`,
+per-size `options` for `h264`/`hevc` × `gpu`/`cpu` × `8bit`/`10bit` with a
+closed `reason` on every unusable leaf, the `soundtrack` state with its track
+count, `loops`, and the size/disk estimate (`frames_bytes`,
+`video_bytes_estimate`, `video_bytes_bound`, `estimate_kind` `bitrate` or
+`heuristic`, `peak_bytes`, `final_bytes`). Disable choices from `options`; a
+`video_encoder_unavailable`, `video_size_unsupported` or
+`video_depth_unsupported` refusal explains itself. `get_capabilities` is
+unchanged: availability depends on the frame size, so the preflight block is
+the discovery point.
+
+`loops` (1–100, default 1) plays the rendered frames and their soundtrack L
+times in the one MP4; the frames render once. L ≥ 2 needs an exact loop
+length: a whole number of 48 kHz samples per loop and, with an authored
+interval, `end − start` equal to `frame_count × den / num` exactly. Otherwise
+preflight, inspect and admission refuse `video_loop_inexact` with
+`loop_fit: {shorter?, longer?}` in the refusal detail — each entry is
+`{frame_count, duration: {num, den}, seconds}` using exact rational time. Set
+the render length to one of those lengths and preflight again, or use loops 1.
+A loop over 10 minutes refuses `video_params_invalid`. Each loop is encoded,
+so encode time and the estimate scale with L.
+
+Every audio track that publishes a soundtrack companion is mixed at unity —
+including tracks muted while listening; mute and monitor gain never change the
+MP4. Companion `alimiter` keeps the sum below −1 dBFS, and `offset_ms` in a
+signal edit is already part of the rendered frames, so it never moves the
+audio. After the frames and companions are published the app encodes, verifies
+and publishes the MP4 itself; every frame is kept until verification finishes.
+
+Poll `get_shader_sequence` with `wait_s:25`; `video_output` reports `status`
+(`pending`, `queued`, `encoding`, `verifying`, `completed`, `failed`,
+`cancelled`, `interrupted`), `encode_id`, `frames_encoded`/`total_frames`
+(`total_frames = loops × frame count`), `loops`, `codec`, `encoder`,
+`rate_control`, `depth`, `file`, `soundtrack`, `soundtrack_tracks`
+`{mixed, dropped}`, `frames_removal` and a closed `reason`. `cancel_allowed` is
+true only while the attempt is queued, encoding or verifying and publishing has
+not started. A stopped or failed render keeps `video_output: pending` for a
+later Resume; a completed sequence whose pending MP4 has no live owner is idle
+and retryable. `control_shader_sequence {"sequence_id":..,"action":"cancel_encode","encode_id":"<video_output.encode_id>"}`
+stops the attempt and keeps the frames; `retry_encode` with the same observed
+`encode_id` starts a fresh attempt from the frozen video intent (auto may fall
+back to CPU). If the control reply is lost, GET the known `sequence_id` and
+compare `encode_id`; never blindly repost. `video_publish_in_progress` means the
+file is already being published. A failed soundtrack states
+`soundtrack_incomplete` or a `soundtrack_digest_mismatch` /
+`soundtrack_sync_mismatch`: run `retry_companions`, then `retry_encode`.
+
+No MCP tool streams MP4 bytes: the file is local and reported by name; check it
+with `local_file_stat`. `extract_sequence_video` already turns a video back into
+frames.
+
 ### Explicit deferred Shader masters and publication
 
 After the expression or timeline edit, read merge and compile, then read the saved revision. An uncertain edit must be reconciled by its original request ID and confirmed saved revision. Read `shader_get_asset_state` for the **new saved** `shader`, `project_context_witness`, and `base` (`working_revision`, `document_hash`, `source_hash`). Use those actual returned values in place of the sample identities below. The same exact JSON request goes to `preflight_shader_sequence` and `render_shader_sequence`; keep the caller-chosen `idempotency_key` unchanged. The example is 24 FPS over [0,2) seconds, so `frame_count` is 48. This deferred example has no `folder_export` (publication is a separate step below); do not infer a destination or live Dome pose.

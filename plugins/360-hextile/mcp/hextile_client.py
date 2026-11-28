@@ -812,9 +812,31 @@ _SHADER_FAILURE_MESSAGE = {
     "worker_protocol_error": "The Shader worker returned an invalid response.",
 }
 
+# Owner-neutral sequence guidance (design §8): the shared T1.1 encode core and the
+# sequence lifecycle. Every owner's sequence guidance map includes this one.
+_CORE_SEQUENCE_REFUSAL_GUIDANCE = {
+    "video_unavailable": ("MP4 video output is unavailable on this install.",
+                          "Install or configure FFmpeg, or render frames without video, then preflight again."),
+    "video_size_unsupported": ("No installed encoder can write this frame size as video.",
+                               "Choose a smaller frame size or render PNG/JPG frames without video."),
+    "video_depth_unsupported": ("10-bit video needs HEVC.",
+                                "Select 8-bit depth or HEVC, then preflight again."),
+    "video_encoder_unavailable": ("The requested video encoder is unavailable.",
+                                  "Choose encoder auto or cpu (or another codec), then preflight again."),
+    "video_params_invalid": ("The video settings are invalid.",
+                             "Fix the reported video field and preflight again."),
+    "video_loop_inexact": ("Loops need an exact loop length.",
+                           "Set the render length to one of loop_fit, or use loops 1."),
+    "video_publish_in_progress": ("The MP4 is being published and cannot be cancelled.",
+                                  "Wait for the publish to finish, then read get_shader_sequence again."),
+    "sequence_frames_removed": ("The frames were removed after the MP4 was verified.",
+                                "Use the MP4, or render the frames again to export them."),
+}
+
 # Code-only native sequence refusals (Audio readiness, frozen Audio, soundtrack companions; T8g.2).
 # Consulted only for refusal text; render-diagnostic causes stay closed to the native set above.
 _SHADER_SEQUENCE_REFUSAL_GUIDANCE = {
+    **_CORE_SEQUENCE_REFUSAL_GUIDANCE,
     "provider_unavailable": ("Audio is unavailable, so its curves cannot be frozen.",
                              "Check the Audio provider, then preflight the sequence again."),
     "audio_curve_not_ready": ("An Audio curve is not ready; the render was not admitted.",
@@ -867,6 +889,16 @@ _SHADER_SEQUENCE_REFUSAL_GUIDANCE = {
                         "Read get_shader_sequence again; use start_over to render with the current Audio."),
     "shader_sequence_recipe_corrupt": ("This job's saved render recipe is damaged.",
                                        "Saved frames are unaffected; use start_over to render again."),
+    "video_intermediate_unsupported": ("MP4 output needs JPG or PNG intermediate frames.",
+                                       "Choose JPG or PNG frames, then preflight again."),
+    "video_route_unsupported": ("This render route cannot write MP4.",
+                                "Choose the native route or a WebGL display/browser route with JPG or PNG frames."),
+    "soundtrack_incomplete": ("The soundtrack files are not ready.",
+                              "run retry_companions, then retry_encode."),
+    "soundtrack_digest_mismatch": ("The soundtrack files do not match this render.",
+                                   "run retry_companions, then retry_encode."),
+    "soundtrack_sync_mismatch": ("The soundtrack timing does not match the rendered frames.",
+                                 "run retry_companions, then retry_encode; if it persists, render the sequence again."),
 }
 
 
@@ -2407,7 +2439,7 @@ _SHADER_SEQUENCE_REQUIRED = {
 }
 _SHADER_SEQUENCE_OPTIONAL = {"resource_manifest_hash", "selected_resource_frames",
                              "supersampling", "folder_export", "publication_mode", "input_capture_id", "raster_policy",
-                             "render_route", "saved_sequence"}
+                             "render_route", "saved_sequence", "video"}
 _RENDER_ROUTE_NAMES = {
     "native", "webgl-raw-float", "webgl-display-native-encode",
     "webgl-browser-encode-desktop", "webgl-browser-encode-backend",
@@ -2448,6 +2480,269 @@ def _shader_folder_intent(value: Any) -> bool:
             and encoding in {"PNG", "JPG", "EXR"}
             and ((encoding == "JPG" and type(quality) is int and 1 <= quality <= 100)
                  or (encoding in {"PNG", "EXR"} and quality is None)))
+
+
+_VIDEO_INTENT_KEYS = frozenset({"format", "codec", "encoder", "rate_control", "quality", "bitrate",
+                                "loops", "keep_frames", "include_soundtrack", "advanced"})
+_VIDEO_ADVANCED_KEYS = frozenset({"depth", "speed", "keyframe_interval_s", "audio_kbps", "soundtrack_limiter"})
+_V1_VIDEO_ENCODERS = frozenset({"h264_nvenc", "hevc_nvenc", "libx264", "libx265"})
+_VIDEO_PIXEL_FORMATS = frozenset({"yuv420p", "yuv420p10le", "p010le"})
+_VIDEO_OPTION_REASONS = frozenset({"video_unavailable", "video_size_unsupported",
+                                   "video_depth_unsupported", "video_encoder_unavailable"})
+_VIDEO_OUTPUT_STATUSES = frozenset({"pending", "queued", "encoding", "verifying",
+                                    "completed", "failed", "cancelled", "interrupted"})
+_ENCODE_ID = re.compile(r"enc_[0-9a-f]{32}")
+
+
+def _shader_number(value: Any, lo: float, hi: float) -> bool:
+    return (type(value) in (int, float) and math.isfinite(value) and lo <= value <= hi)
+
+
+def _shader_video_intent(value: Any, folder: Any, mode: Any) -> bool:
+    """The closed design §3 MP4 intent plus the direct JPG/PNG destination rule."""
+    if type(value) is not dict or value.get("format") != "MP4" or set(value) - _VIDEO_INTENT_KEYS:
+        return False
+    if mode == "deferred" or type(folder) is not dict or folder.get("format") not in {"PNG", "JPG"}:
+        return False
+    codec = value.get("codec")
+    if codec not in (None, "h264", "hevc") or value.get("encoder", "auto") not in {"auto", "gpu", "cpu"}:
+        return False
+    rate_control = value.get("rate_control", "quality")
+    if rate_control not in {"quality", "bitrate"}:
+        return False
+    quality, bitrate = value.get("quality"), value.get("bitrate")
+    if quality is not None:
+        if (type(quality) is not dict or set(quality) - {"preset", "value"}
+                or quality.get("preset", "high") not in {"standard", "high", "max"}):
+            return False
+        item = quality.get("value")
+        if item is not None and (type(item) is not int or not 10 <= item <= 40):
+            return False
+    if bitrate is not None:
+        if type(bitrate) is not dict or set(bitrate) - {"target_mbps", "max_mbps"}:
+            return False
+        for key, hi in (("target_mbps", 400), ("max_mbps", 800)):
+            if key in bitrate and not _shader_number(bitrate[key], 1, hi):
+                return False
+        target = bitrate.get("target_mbps", 50)
+        maximum = bitrate.get("max_mbps", target * 1.5)
+        if maximum < target:  # design §3: max_mbps >= target_mbps (client-checked)
+            return False
+    # The inactive rate-control branch never travels (design §3).
+    if rate_control == "quality" and bitrate is not None:
+        return False
+    if rate_control == "bitrate" and quality is not None:
+        return False
+    loops = value.get("loops", 1)
+    if type(loops) is not int or not 1 <= loops <= 100:
+        return False
+    if "keep_frames" in value and type(value["keep_frames"]) is not bool:
+        return False
+    if "include_soundtrack" in value and value["include_soundtrack"] is not None \
+            and type(value["include_soundtrack"]) is not bool:
+        return False
+    advanced = value.get("advanced")
+    if advanced is not None:
+        if type(advanced) is not dict or set(advanced) - _VIDEO_ADVANCED_KEYS:
+            return False
+        if advanced.get("depth", "8bit") not in {"8bit", "10bit"}:
+            return False
+        if advanced.get("speed", "balanced") not in {"fast", "balanced", "slow"}:
+            return False
+        if "keyframe_interval_s" in advanced and not _shader_number(advanced["keyframe_interval_s"], 0.5, 10):
+            return False
+        audio_kbps = advanced.get("audio_kbps", 256)
+        if type(audio_kbps) is bool or audio_kbps not in {192, 256, 320}:
+            return False
+        if "soundtrack_limiter" in advanced and type(advanced["soundtrack_limiter"]) is not bool:
+            return False
+        # An explicit H.264 request cannot carry 10-bit (auto switches to HEVC).
+        if codec == "h264" and advanced.get("depth", "8bit") == "10bit":
+            return False
+    return True
+
+
+def _shader_video_options(value: Any) -> dict[str, Any] | None:
+    """The per-size ``{codec} × {class} × {depth}`` availability block (design §4)."""
+    if type(value) is not dict or set(value) != {"h264", "hevc"}:
+        return None
+    out: dict[str, Any] = {}
+    for codec in ("h264", "hevc"):
+        classes = value[codec]
+        if type(classes) is not dict or set(classes) != {"gpu", "cpu"}:
+            return None
+        row: dict[str, Any] = {}
+        for class_name in ("gpu", "cpu"):
+            leaves = classes[class_name]
+            if type(leaves) is not dict or set(leaves) != {"8bit", "10bit"}:
+                return None
+            safe: dict[str, Any] = {}
+            for depth in ("8bit", "10bit"):
+                leaf = leaves[depth]
+                if (type(leaf) is dict and leaf.get("available") is True
+                        and set(leaf) == {"available", "encoder"} and leaf["encoder"] in _V1_VIDEO_ENCODERS):
+                    safe[depth] = {"available": True, "encoder": leaf["encoder"]}
+                elif (type(leaf) is dict and leaf.get("available") is False
+                        and set(leaf) == {"available", "reason"} and leaf["reason"] in _VIDEO_OPTION_REASONS):
+                    safe[depth] = {"available": False, "reason": leaf["reason"]}
+                else:
+                    return None
+            row[class_name] = safe
+        out[codec] = row
+    return out
+
+
+def _shader_video_plan(value: Any) -> dict[str, Any] | None:
+    """The bounded preflight/inspect ``video`` block (design §4, §8)."""
+    required = {"format", "codec", "encoder", "encoder_class", "is_gpu", "pixel_format",
+                "rate_control", "depth", "speed", "keyframe_interval_s", "audio_kbps",
+                "soundtrack_limiter", "loops", "keep_frames", "include_soundtrack",
+                "soundtrack", "soundtrack_tracks", "options", "frames_bytes",
+                "video_bytes_estimate", "video_bytes_bound", "estimate_kind",
+                "peak_bytes", "final_bytes"}
+    if type(value) is not dict or not required <= set(value):
+        return None
+    if (value["format"] != "MP4" or value["codec"] not in {"h264", "hevc"}
+            or value["encoder"] not in _V1_VIDEO_ENCODERS
+            or value["encoder_class"] not in {"auto", "gpu", "cpu"}
+            or type(value["is_gpu"]) is not bool
+            or value["pixel_format"] not in _VIDEO_PIXEL_FORMATS
+            or value["rate_control"] not in {"quality", "bitrate"}
+            or value["depth"] not in {"8bit", "10bit"}
+            or value["speed"] not in {"fast", "balanced", "slow"}
+            or not _shader_number(value["keyframe_interval_s"], 0.5, 10)
+            or type(value["audio_kbps"]) is not int or value["audio_kbps"] not in {192, 256, 320}
+            or type(value["soundtrack_limiter"]) is not bool
+            or type(value["loops"]) is not int or not 1 <= value["loops"] <= 100
+            or type(value["keep_frames"]) is not bool
+            or value["include_soundtrack"] is not None and type(value["include_soundtrack"]) is not bool
+            or value["soundtrack"] not in {"none", "included"}
+            or type(value["soundtrack_tracks"]) is not int or value["soundtrack_tracks"] < 0
+            or value["estimate_kind"] not in {"bitrate", "heuristic"}):
+        return None
+    for key in ("frames_bytes", "video_bytes_estimate", "video_bytes_bound", "peak_bytes", "final_bytes"):
+        if type(value[key]) is not int or value[key] < 0:
+            return None
+    options = _shader_video_options(value["options"])
+    if options is None:
+        return None
+    out: dict[str, Any] = {
+        "format": "MP4", "codec": value["codec"], "encoder": value["encoder"],
+        "encoder_class": value["encoder_class"], "is_gpu": value["is_gpu"],
+        "pixel_format": value["pixel_format"], "rate_control": value["rate_control"],
+        "depth": value["depth"], "speed": value["speed"],
+        "keyframe_interval_s": value["keyframe_interval_s"],
+        "audio_kbps": value["audio_kbps"], "soundtrack_limiter": value["soundtrack_limiter"],
+        "loops": value["loops"], "keep_frames": value["keep_frames"],
+        "include_soundtrack": value["include_soundtrack"], "soundtrack": value["soundtrack"],
+        "soundtrack_tracks": value["soundtrack_tracks"], "options": options,
+        "frames_bytes": value["frames_bytes"], "video_bytes_estimate": value["video_bytes_estimate"],
+        "video_bytes_bound": value["video_bytes_bound"], "estimate_kind": value["estimate_kind"],
+        "peak_bytes": value["peak_bytes"], "final_bytes": value["final_bytes"],
+    }
+    if value["rate_control"] == "quality":
+        quality = value.get("quality")
+        if (type(quality) is not dict or set(quality) - {"preset", "value"}
+                or quality.get("preset", "high") not in {"standard", "high", "max"}):
+            return None
+        item = quality.get("value")
+        if item is not None and (type(item) is not int or not 10 <= item <= 40):
+            return None
+        out["quality"] = {"preset": quality.get("preset", "high"), "value": item}
+    else:
+        bitrate = value.get("bitrate")
+        if (type(bitrate) is not dict or set(bitrate) != {"target_mbps", "max_mbps"}
+                or not _shader_number(bitrate["target_mbps"], 1, 400)
+                or not _shader_number(bitrate["max_mbps"], 1, 800)):
+            return None
+        out["bitrate"] = {"target_mbps": bitrate["target_mbps"], "max_mbps": bitrate["max_mbps"]}
+    return out
+
+
+def _shader_video_output(value: Any) -> dict[str, Any] | None:
+    """Closed status projection of the Shader ``video_output`` record (design §5, §8)."""
+    if type(value) is not dict or value.get("status") not in _VIDEO_OUTPUT_STATUSES:
+        return None
+    out: dict[str, Any] = {"status": value["status"]}
+    if "encode_id" in value:
+        if type(value["encode_id"]) is not str or _ENCODE_ID.fullmatch(value["encode_id"]) is None:
+            return None
+        out["encode_id"] = value["encode_id"]
+    for key in ("frames_encoded", "total_frames"):
+        if key in value:
+            item = value[key]
+            if type(item) is not int or not 0 <= item <= 2**53 - 1:
+                return None
+            out[key] = item
+    if "loops" in value:
+        if type(value["loops"]) is not int or not 1 <= value["loops"] <= 100:
+            return None
+        out["loops"] = value["loops"]
+    if "codec" in value:
+        if value["codec"] is not None and value["codec"] not in {"h264", "hevc"}:
+            return None
+        out["codec"] = value["codec"]
+    if "encoder" in value:
+        if value["encoder"] is not None and value["encoder"] not in _V1_VIDEO_ENCODERS:
+            return None
+        out["encoder"] = value["encoder"]
+    for key, allowed in (("rate_control", {"quality", "bitrate"}), ("depth", {"8bit", "10bit"}),
+                         ("soundtrack", {"none", "included"}),
+                         ("frames_removal", {"none", "in_progress", "done"})):
+        if key in value:
+            if value[key] not in allowed:
+                return None
+            out[key] = value[key]
+    if "file" in value:
+        name = value["file"]
+        if type(name) is not str or re.fullmatch(r"[A-Za-z0-9._ -]+\.mp4", name) is None or len(name) > 124:
+            return None
+        out["file"] = name
+    tracks = value.get("soundtrack_tracks")
+    if tracks is not None:
+        if (type(tracks) is not dict or set(tracks) != {"mixed", "dropped"}
+                or type(tracks["mixed"]) is not int or tracks["mixed"] < 0
+                or type(tracks["dropped"]) is not int or tracks["dropped"] < 0):
+            return None
+        out["soundtrack_tracks"] = {"mixed": tracks["mixed"], "dropped": tracks["dropped"]}
+    elif "soundtrack" in out and type(value.get("soundtrack_track_count")) is int \
+            and value["soundtrack_track_count"] >= 0:
+        # Older records carry the plan's track count only, so every listed track
+        # is projected as mixed.
+        out["soundtrack_tracks"] = {"mixed": value["soundtrack_track_count"], "dropped": 0}
+    reason = value.get("reason", value.get("error_code"))
+    if reason is not None:
+        if type(reason) is not str or re.fullmatch(r"[a-z][a-z0-9_]{0,63}", reason) is None:
+            return None
+        out["reason"] = reason
+    return out
+
+
+def _shader_loop_fit(value: Any) -> dict[str, Any] | None:
+    """The exact-loop alternatives in a ``video_loop_inexact`` refusal detail (design §5b)."""
+    if type(value) is not dict or not value or set(value) - {"shorter", "longer"}:
+        return None
+    out: dict[str, Any] = {}
+    for slot in ("shorter", "longer"):
+        if slot not in value:
+            continue
+        row = value[slot]
+        if (type(row) is not dict or set(row) != {"frame_count", "duration", "seconds"}
+                or type(row["frame_count"]) is not int or not 1 <= row["frame_count"] <= 2**53 - 1):
+            return None
+        duration = row["duration"]
+        if (type(duration) is not dict or set(duration) != {"num", "den"}
+                or any(type(duration[part]) is not str
+                       or re.fullmatch(r"[1-9][0-9]{0,31}", duration[part]) is None
+                       for part in ("num", "den"))):
+            return None
+        seconds = row["seconds"]
+        if (type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds <= 0):
+            return None
+        out[slot] = {"frame_count": row["frame_count"],
+                     "duration": {"num": duration["num"], "den": duration["den"]},
+                     "seconds": seconds}
+    return out or None
 
 
 def _native_folder_intent(value: Any) -> bool:
@@ -2790,6 +3085,9 @@ def project_shader_sequence_recovery(data: Mapping[str, Any]) -> dict[str, Any]:
                 continue
         if _valid_saved_sequence(safe.get("saved_sequence")):
             out["saved_settings"] = safe
+    video = _shader_video_plan(data.get("video"))
+    if video is not None:
+        out["video"] = video
     return out
 
 
@@ -2899,6 +3197,8 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
     if (mode not in (None, "deferred")
             or (mode == "deferred") != (folder is None)
             or (folder is not None and not _shader_folder_intent(folder))):
+        refuse()
+    if body.get("video") is not None and not _shader_video_intent(body["video"], folder, mode):
         refuse()
     if "raster_policy" in body and (mode == "deferred" or folder is None
             or not _valid_raster_policy(body["raster_policy"], folder["format"])):
@@ -5200,6 +5500,10 @@ class Client:
             receipt["message"] = message
         if next_step:
             receipt["next_step"] = next_step
+        loop_fit = _shader_loop_fit(detail.get("loop_fit")) if isinstance(detail, Mapping) else None
+        if loop_fit is not None:
+            # Preflight, inspect and admission carry the exact alternatives (§5b).
+            receipt["loop_fit"] = loop_fit
         text = message or source_messages.get(code, "Shader sequence refused or unavailable")
         if next_step:
             text = text + " " + next_step
@@ -5221,6 +5525,9 @@ class Client:
             raise HextileClientError("Invalid Shader sequence receipt", kind="other")
         if preflight:
             result.update(_shader_preflight_guidance(data))
+            video = _shader_video_plan(data.get("video"))
+            if video is not None:
+                result["video"] = video
             if "checks" in result:
                 result["recovery_if_unconfirmed"] = {"tool": "get_shader_sequence",
                     "arguments": {"sequence_id": result["sequence_id"]}}
@@ -5362,6 +5669,12 @@ class Client:
             result["publication_attempts"] = [attempt(item) for item in data["publication_attempts"][:8]
                                               if isinstance(item, Mapping)]
         result.update(_native_sequence_fields(data))
+        # MP4 work is a separate recorded outcome from the frames (design §5).
+        video = _shader_video_output(data.get("video_output"))
+        if video is not None:
+            result["video_output"] = video
+        if type(data.get("cancel_allowed")) is bool:
+            result["cancel_allowed"] = data["cancel_allowed"]
         diagnostic = _shader_render_diagnostic(data.get("diagnostic"), sequence_id=sequence_id)
         if diagnostic is not None:
             result["diagnostic"] = diagnostic
@@ -5490,6 +5803,11 @@ class Client:
             if type(attempt) is not str or re.fullmatch(r"attempt_[0-9a-f]{32}", attempt) is None:
                 raise HextileClientError("Invalid Shader export attempt", kind="other", status_code=422)
             suffix, body = {"cancel_export": "export/cancel", "retry_export": "export/retry"}[action], {"attempt_id": attempt}
+        elif action in {"cancel_encode", "retry_encode"} and set(args) == {"sequence_id", "action", "encode_id"}:
+            encode_id = args["encode_id"]
+            if type(encode_id) is not str or _ENCODE_ID.fullmatch(encode_id) is None:
+                raise HextileClientError("Encode control needs the observed encode_id", kind="other", status_code=422)
+            suffix, body = {"cancel_encode": "video/cancel", "retry_encode": "video/retry"}[action], {"encode_id": encode_id}
         elif action == "retry_companions":
             # Same closed body as the native CompanionRetry: exact frozen closure, owned receipt
             # revision, observed attempt and pinned destination. Never starts rendering.
@@ -5537,6 +5855,21 @@ class Client:
                 if (not isinstance(folder, Mapping) or folder.get("attempt_id") != args["attempt_id"]
                         or folder.get("status") != data["status"]):
                     raise HextileClientError("Invalid Shader export control acknowledgement", kind="other", status_code=202)
+            if action in {"cancel_encode", "retry_encode"}:
+                video = _shader_video_output(data.get("video_output"))
+                # Cancel must answer for the observed attempt; retry reports the
+                # attempt it started (a new encode_id) or the adopted final.
+                if video is None or (action == "cancel_encode"
+                                     and video.get("encode_id") != args["encode_id"]):
+                    raise HextileClientError("Invalid Shader encode control acknowledgement",
+                                             kind="other", status_code=202)
+                result = {"sequence_id": sid, "action": action, "status": data["status"],
+                          "video_output": video}
+                if "encode_id" in video:
+                    result["encode_id"] = video["encode_id"]
+                if type(data.get("cancel_allowed")) is bool:
+                    result["cancel_allowed"] = data["cancel_allowed"]
+                return result
             result = {"sequence_id": sid, "action": action, "status": data["status"]}
             if action in {"cancel_export", "retry_export"}:
                 result["attempt_id"] = args["attempt_id"]
@@ -5562,6 +5895,13 @@ class Client:
                         receipt={"status": "unknown", "sequence_id": sid, "action": action,
                                  "inspection_fingerprint": args["inspection_fingerprint"],
                                  "idempotency_key": args["request"]["idempotency_key"]}) from exc
+                if action in {"cancel_encode", "retry_encode"}:
+                    raise HextileClientError(
+                        "Shader encode control POST outcome unknown. GET the known sequence_id and compare "
+                        "encode_id; never blindly repost.",
+                        status_code=exc.status_code, kind="shader_sequence_outcome_unknown",
+                        receipt={"status": "unknown", "sequence_id": sid,
+                                 "encode_id": args["encode_id"], "action": action}) from exc
                 raise HextileClientError(
                     "Shader control POST outcome unknown. GET the known sequence_id and original run/attempt/inspection receipt before another action.",
                     status_code=exc.status_code, kind="shader_sequence_outcome_unknown",
@@ -5583,6 +5923,13 @@ class Client:
                     kind="shader_sequence_outcome_unknown", receipt={"status": "unknown", "sequence_id": sid,
                         "action": action, "inspection_fingerprint": args["inspection_fingerprint"],
                         "idempotency_key": args["request"]["idempotency_key"]}) from exc
+            if action in {"cancel_encode", "retry_encode"}:
+                raise HextileClientError(
+                    "Shader encode control POST outcome unknown. GET the known sequence_id and compare "
+                    "encode_id; never blindly repost.",
+                    kind="shader_sequence_outcome_unknown",
+                    receipt={"status": "unknown", "sequence_id": sid,
+                             "encode_id": args["encode_id"], "action": action}) from exc
             raise HextileClientError(
                 "Shader control POST outcome unknown. GET the known sequence_id and original intent before another action.",
                 kind="shader_sequence_outcome_unknown", receipt={"status": "unknown", "sequence_id": sid}) from exc

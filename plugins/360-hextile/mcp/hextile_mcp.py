@@ -54,7 +54,7 @@ CHILD_TOKEN_ENV = "HEXTILE_MCP_CHILD_TOKEN"
 MCP_STATUS_TTL_S = 5.0
 ACTIVITY_FLUSH_TIMEOUT_S = 5.0
 _RENDER_ACTIVE_STATUSES = frozenset({"queued", "running", "processing"})
-_SHADER_SEQUENCE_ACTIVE_STATUSES = frozenset({"queued", "processing", "publishing"})
+_SHADER_SEQUENCE_ACTIVE_STATUSES = frozenset({"queued", "processing", "publishing", "video"})
 _SHADER_OUTPUT_ACTIVE_STATES = frozenset({"queued", "processing", "stop_requested", "recovered", "publishing"})
 
 
@@ -881,6 +881,45 @@ _SHADER_SAVED_SEQUENCE = _shader_closed({
     "sequence_id": {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"},
     "recipe_hash": _SHADER_DIGEST,
 })
+# Design §3 MP4 intent, closed at every level with the active rate-control
+# branch (`quality` only in quality mode, `bitrate` only in bitrate mode).
+_SHADER_VIDEO_QUALITY = _shader_closed({
+    "preset": {"enum": ["standard", "high", "max"], "default": "high"},
+    "value": {"oneOf": [{"type": "integer", "minimum": 10, "maximum": 40},
+                        {"type": "null"}], "default": None},
+}, ("preset", "value"))
+_SHADER_VIDEO_BITRATE = _shader_closed({
+    "target_mbps": {"type": "number", "minimum": 1, "maximum": 400, "default": 50},
+    "max_mbps": {"type": "number", "minimum": 1, "maximum": 800},
+}, ("target_mbps", "max_mbps"))
+_SHADER_VIDEO_ADVANCED = _shader_closed({
+    "depth": {"enum": ["8bit", "10bit"], "default": "8bit"},
+    "speed": {"enum": ["fast", "balanced", "slow"], "default": "balanced"},
+    "keyframe_interval_s": {"type": "number", "minimum": 0.5, "maximum": 10, "default": 1},
+    "audio_kbps": {"enum": [192, 256, 320], "default": 256},
+    "soundtrack_limiter": {"type": "boolean", "default": True},
+}, ("depth", "speed", "keyframe_interval_s", "audio_kbps", "soundtrack_limiter"))
+_SHADER_VIDEO_INTENT = _shader_closed({
+    "format": {"const": "MP4"},
+    "codec": {"enum": ["h264", "hevc", None], "default": None},
+    "encoder": {"enum": ["auto", "gpu", "cpu"], "default": "auto"},
+    "rate_control": {"enum": ["quality", "bitrate"], "default": "quality"},
+    "quality": {"oneOf": [{"type": "null"}, _SHADER_VIDEO_QUALITY]},
+    "bitrate": {"oneOf": [{"type": "null"}, _SHADER_VIDEO_BITRATE]},
+    "loops": {"type": "integer", "minimum": 1, "maximum": 100, "default": 1},
+    "keep_frames": {"type": "boolean", "default": False},
+    "include_soundtrack": {"oneOf": [{"type": "boolean"}, {"type": "null"}], "default": None},
+    "advanced": {"oneOf": [{"type": "null"}, _SHADER_VIDEO_ADVANCED]},
+}, ("codec", "encoder", "rate_control", "quality", "bitrate", "loops", "keep_frames",
+    "include_soundtrack", "advanced"))
+_SHADER_VIDEO_INTENT["allOf"] = [
+    {"if": {"required": ["rate_control"], "properties": {"rate_control": {"const": "bitrate"}}},
+     "then": {"properties": {"quality": {"type": "null"}}},
+     "else": {"properties": {"bitrate": {"type": "null"}}}},
+    # An explicit H.264 request cannot carry 10-bit; auto switches to HEVC.
+    {"if": {"required": ["codec"], "properties": {"codec": {"const": "h264"}}},
+     "then": {"properties": {"advanced": {"properties": {"depth": {"const": "8bit"}}}}}},
+]
 _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "saved_sequence": _SHADER_SAVED_SEQUENCE,
     "input_capture_id": {"type": "string", "pattern": r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
@@ -915,10 +954,18 @@ _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "folder_export": {"oneOf": [_SHADER_FOLDER_INTENT, {"type": "null"}]},
     "publication_mode": {"oneOf": [{"const": "deferred"}, {"type": "null"}]},
     "render_route": _RENDER_ROUTE,
-}, ("resource_manifest_hash", "selected_resource_frames", "supersampling", "folder_export", "publication_mode", "input_capture_id", "raster_policy", "render_route", "saved_sequence",
+    "video": {"oneOf": [{"type": "null"}, _SHADER_VIDEO_INTENT]},
+}, ("resource_manifest_hash", "selected_resource_frames", "supersampling", "folder_export", "publication_mode", "input_capture_id", "raster_policy", "render_route", "saved_sequence", "video",
     "base", "working_revision", "document_hash", "source_hash"))
 _SHADER_SEQUENCE_REQUEST["allOf"] = [
     {"anyOf": [{"required": ["base"]}, {"required": ["working_revision", "document_hash", "source_hash"]}]},
+    # MP4 needs a direct JPG/PNG destination: no deferred render and no EXR
+    # intermediates (design §3). Absent or null `video` changes nothing.
+    {"if": {"required": ["video"], "properties": {"video": {"not": {"type": "null"}}}},
+     "then": {"required": ["folder_export"],
+              "properties": {"publication_mode": {"type": "null"},
+                             "folder_export": {"type": "object",
+                                               "properties": {"format": {"enum": ["PNG", "JPG"]}}}}}},
     {"if": {"properties": {"publication_mode": {"const": "deferred"}}, "required": ["publication_mode"]},
      "then": {"properties": {"folder_export": {"type": "null"}}},
      "else": {"required": ["folder_export"], "properties": {"folder_export": _SHADER_FOLDER_INTENT}}},
@@ -953,6 +1000,8 @@ _SHADER_SEQUENCE_CONTROL = {"type": "object", "oneOf": [
                     "confirmed": {"const": True}}),
     _shader_closed({"sequence_id": _SHADER_SEQUENCE_ID, "action": {"enum": ["cancel_export", "retry_export"]},
                     "attempt_id": _SHADER_ATTEMPT_ID}),
+    _shader_closed({"sequence_id": _SHADER_SEQUENCE_ID, "action": {"enum": ["cancel_encode", "retry_encode"]},
+                    "encode_id": {"type": "string", "pattern": r"^enc_[0-9a-f]{32}$"}}),
     _shader_closed({"sequence_id": _SHADER_SEQUENCE_ID, "action": {"const": "retry_companions"},
                     "closure_sha256": {"type": "string", "pattern": r"^[0-9a-f]{64}$"},
                     "receipt_revision": {"type": "integer", "minimum": 0},
@@ -2674,7 +2723,8 @@ TOOLS: list[dict[str, Any]] = [
         "Use to check a Shader sequence by its sequence_id (no source or paths). After a lost render "
         "reply compare request_hash from the preflight; a missing id does not prove the render failed. A "
         "diagnostic reports the last confirmed phase, output verification, known reason and next action. "
-        "Stop polling a stopped attempt. Inspect existing output before Continue, using the original request and inspection fingerprint. Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read.",
+        "Stop polling a stopped attempt. Inspect existing output before Continue, using the original request and inspection fingerprint. Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. "
+        "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id.",
         {"sequence_id": {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"},
          "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 0}},
         required=["sequence_id"]),
@@ -2686,7 +2736,9 @@ TOOLS: list[dict[str, Any]] = [
                     "that will be archived, and returns a new sequence_id. Recover a lost start_over by sending the "
                     "identical original request, or \"recover_start_over\" with the observed new_sequence_id, same "
                     "destination, current witness and confirmed:true. Publication controls need the attempt_id from "
-                    "get_shader_sequence. After a stale Stop, read get_shader_sequence again; never retry blindly. "
+                    "get_shader_sequence. MP4 encode controls need the observed encode_id: \"cancel_encode\" stops the "
+                    "current attempt while frames stay, and \"retry_encode\" starts an attempt from the frozen video "
+                    "intent. After a stale Stop, read get_shader_sequence again; never retry blindly. "
                     "action \"retry_companions\" rewrites only the soundtrack files from the frozen Audio, using the "
                     "companions status fields closure_sha256, receipt_revision, attempt_id and destination.",
      "inputSchema": _SHADER_SEQUENCE_CONTROL,
@@ -4613,7 +4665,7 @@ class HextileMcpServer:
             "get_fractal_request", "get_fractal_sequence", "get_shader_sequence",
             "audio_get_preparation", "audio_release_preparation"} or (
             name in {"control_fractal_sequence", "control_shader_sequence"}
-            and isinstance(arguments, dict) and (arguments.get("action") in ("stop", "cancel_export")
+            and isinstance(arguments, dict) and (arguments.get("action") in ("stop", "cancel_export", "cancel_encode")
                 or name == "control_shader_sequence" and arguments.get("action") in {"start_over", "recover_start_over"})
         )
         if (
@@ -5683,6 +5735,18 @@ class HextileMcpServer:
             # an unowned pending/partial/error receipt awaits retry_companions and ends the wait.
             if _shader_companions_publishing(result):
                 return "publishing"
+            # MP4 work (design §5, §8): wait while the encode/verification runs, and while a
+            # completed sequence's `pending` intent still has a live render/companions owner
+            # responsible for its hand-over. Completed + pending alone is idle (a refused
+            # queued save or failed scheduling); Retry encode is available, so the wait ends.
+            output = result.get("video_output")
+            if isinstance(output, Mapping):
+                video_status = output.get("status")
+                if video_status in {"queued", "encoding", "verifying"}:
+                    return "video"
+                if (video_status == "pending" and result.get("status") == "completed"
+                        and result.get("ownership_live") is True):
+                    return "video"
             return result.get("status")
         return self._wait_read(args, read, state, _SHADER_SEQUENCE_ACTIVE_STATUSES)
 

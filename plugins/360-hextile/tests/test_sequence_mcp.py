@@ -1350,3 +1350,447 @@ def test_shader_saved_recipe_and_replacement_recover_original_request_without_pr
     assert pending['replacement'] == {'sequence_id': old, 'new_sequence_id': new, 'request_hash': digest, 'phase': 'moving'}
     assert pending['capabilities'] == {'recover_start_over': True}
     assert 'private' not in json.dumps(pending)
+
+
+# ── MP4 video intent, encode control and projection (SHADER-VIDEO-OUTPUT T3.1) ──
+
+def _video_request(video: Any = None) -> dict[str, Any]:
+    request = {
+        "shader_ref": {"origin": "project", "id": "aurora"},
+        "project_context_witness": "project-witness", "working_revision": 2,
+        "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64,
+        "idempotency_key": "aurora-mp4-001", "name": "Aurora MP4",
+        "frame_rate": {"num": 24, "den": 1}, "frame_count": 1,
+        "start_time": {"num": "0", "den": "1"}, "end_time": {"num": "1", "den": "24"},
+        "width": 1024, "height": 512, "seed": 1,
+        "output": {"projection": "equirectangular", "pan": 0, "tilt": 0, "roll": 0},
+        "folder_export": {"destination_folder": "C:\\Renders\\Aurora", "format": "JPG",
+                          "quality_if_jpg": 100},
+    }
+    if video is not None:
+        request["video"] = video
+    return request
+
+
+def _video_schemas() -> dict[str, Any]:
+    tools = {tool["name"]: tool for tool in HextileMcpServer(client=Client()).handle_rpc(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})["result"]["tools"]}
+    return tools
+
+
+def _video_plan_block(**overrides: Any) -> dict[str, Any]:
+    leaf = {"available": True, "encoder": "h264_nvenc"}
+    unavailable = {"available": False, "reason": "video_depth_unsupported"}
+    block = {
+        "format": "MP4", "codec": "h264", "encoder": "h264_nvenc", "encoder_class": "auto",
+        "is_gpu": True, "pixel_format": "yuv420p", "rate_control": "quality", "depth": "8bit",
+        "speed": "balanced", "keyframe_interval_s": 1, "audio_kbps": 256,
+        "soundtrack_limiter": True, "loops": 4, "keep_frames": False,
+        "include_soundtrack": None, "soundtrack": "included", "soundtrack_tracks": 2,
+        "options": {"h264": {"gpu": {"8bit": leaf, "10bit": unavailable},
+                             "cpu": {"8bit": {"available": True, "encoder": "libx264"},
+                                     "10bit": unavailable}},
+                    "hevc": {"gpu": {"8bit": leaf, "10bit": leaf},
+                             "cpu": {"8bit": {"available": True, "encoder": "libx265"},
+                                     "10bit": {"available": True, "encoder": "libx265"}}}},
+        "frames_bytes": 500, "video_bytes_estimate": 1000, "video_bytes_bound": 2000,
+        "estimate_kind": "heuristic", "peak_bytes": 2500, "final_bytes": 1000,
+        "quality": {"preset": "high", "value": None},
+    }
+    block.update(overrides)
+    return block
+
+
+def _video_status(**overrides: Any) -> dict[str, Any]:
+    value = {"status": "encoding", "encode_id": "enc_" + "c" * 32, "file": "Aurora MP4.mp4",
+             "codec": "h264", "encoder": "h264_nvenc", "rate_control": "quality", "depth": "8bit",
+             "loops": 4, "keep_frames": False, "soundtrack": "included",
+             "soundtrack_tracks": {"mixed": 2, "dropped": 1}, "frames_removal": "none",
+             "total_frames": 96, "frames_encoded": 12,
+             "progress": {"done": 12, "total": 96}, "export_id": "export-1"}
+    value.update(overrides)
+    return value
+
+
+def test_shader_video_intent_schema_and_client_accept_design_bounds() -> None:
+    from hextile_client import validate_shader_sequence_request
+    tools = _video_schemas()
+    schema = tools["render_shader_sequence"]["inputSchema"]
+    # Defaults-only intent: one JPG-100 destination plus the MP4 object.
+    for request in (_video_request({"format": "MP4"}),
+                    _video_request({"format": "MP4", "quality": {"preset": "max", "value": 40},
+                                    "loops": 100, "keep_frames": True,
+                                    "include_soundtrack": False,
+                                    "advanced": {"depth": "8bit", "speed": "slow",
+                                                 "keyframe_interval_s": 10, "audio_kbps": 320,
+                                                 "soundtrack_limiter": False}}),
+                    _video_request({"format": "MP4", "codec": "hevc", "encoder": "cpu",
+                                    "rate_control": "bitrate",
+                                    "bitrate": {"target_mbps": 400, "max_mbps": 800},
+                                    "advanced": {"depth": "10bit"}})):
+        jsonschema.validate(request, schema)
+        validate_shader_sequence_request(request)
+    assert "video" in schema["properties"]
+    for name in ("preflight_shader_sequence", "render_shader_sequence"):
+        assert "video" in tools[name]["inputSchema"]["properties"]
+    assert "video" in tools["inspect_shader_sequence_output"]["inputSchema"]["properties"]["request"]["properties"]
+
+
+@pytest.mark.parametrize("video", [
+    {"format": "MP4", "encoder": "nvenc"},
+    {"format": "MP4", "codec": "av1"},
+    {"format": "MP4", "rate_control": "vbr"},
+    {"format": "MP4", "quality": {"preset": "best"}},
+    {"format": "MP4", "quality": {"preset": "high", "value": 9}},
+    {"format": "MP4", "quality": {"preset": "high", "value": 41}},
+    {"format": "MP4", "codec": "h264", "advanced": {"depth": "10bit"}},
+    {"format": "MP4", "bitrate": {"target_mbps": 0.5}},
+    {"format": "MP4", "bitrate": {"target_mbps": 401}},
+    {"format": "MP4", "rate_control": "bitrate", "bitrate": {"max_mbps": 801}},
+    {"format": "MP4", "advanced": {"keyframe_interval_s": 0.4}},
+    {"format": "MP4", "advanced": {"keyframe_interval_s": 11}},
+    {"format": "MP4", "advanced": {"audio_kbps": 128}},
+    {"format": "MP4", "advanced": {"speed": "turbo"}},
+    {"format": "MP4", "advanced": {"depth": "12bit"}},
+    {"format": "MP4", "rate_control": "quality", "bitrate": {"target_mbps": 20}},
+    {"format": "MP4", "rate_control": "bitrate", "quality": {"preset": "high"}},
+    {"format": "MP4", "unknown": 1},
+    {"format": "MP4", "quality": {"preset": "high", "unknown": 1}},
+    {"format": "MP4", "advanced": {"unknown": 1}},
+    {"format": "MP4", "loops": 0},
+    {"format": "MP4", "loops": 101},
+    {"format": "MP4", "loops": 2.5},
+    {"format": "MP4", "loops": True},
+    {"format": "MKV"},
+])
+def test_shader_video_intent_schema_and_client_refuse_invalid(video) -> None:
+    from hextile_client import validate_shader_sequence_request
+    schema = _video_schemas()["render_shader_sequence"]["inputSchema"]
+    request = _video_request(video)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(request, schema)
+    with pytest.raises(HextileClientError):
+        validate_shader_sequence_request(request)
+
+
+def test_shader_video_intent_client_checks_max_not_below_target() -> None:
+    from hextile_client import validate_shader_sequence_request
+    schema = _video_schemas()["render_shader_sequence"]["inputSchema"]
+    request = _video_request({"format": "MP4", "rate_control": "bitrate",
+                              "bitrate": {"target_mbps": 80, "max_mbps": 40}})
+    jsonschema.validate(request, schema)  # the pair rule is client-checked (design §3)
+    with pytest.raises(HextileClientError):
+        validate_shader_sequence_request(request)
+    validate_shader_sequence_request(_video_request({
+        "format": "MP4", "rate_control": "bitrate", "bitrate": {"target_mbps": 80, "max_mbps": 80}}))
+
+
+@pytest.mark.parametrize("folder,mode", [
+    ({"destination_folder": "C:\\Renders\\Aurora", "format": "EXR", "quality_if_jpg": None}, None),
+])
+def test_shader_video_intent_refuses_exr_destination(folder, mode) -> None:
+    from hextile_client import validate_shader_sequence_request
+    schema = _video_schemas()["render_shader_sequence"]["inputSchema"]
+    request = {**_video_request({"format": "MP4"}), "folder_export": folder}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(request, schema)
+    with pytest.raises(HextileClientError):
+        validate_shader_sequence_request(request)
+
+
+def test_shader_video_intent_refuses_deferred_render() -> None:
+    from hextile_client import validate_shader_sequence_request
+    schema = _video_schemas()["render_shader_sequence"]["inputSchema"]
+    request = {**_video_request({"format": "MP4"}), "folder_export": None,
+               "publication_mode": "deferred"}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(request, schema)
+    with pytest.raises(HextileClientError):
+        validate_shader_sequence_request(request)
+
+
+def test_export_shader_sequence_stays_frame_only() -> None:
+    tools = _video_schemas()
+    schema = tools["export_shader_sequence"]["inputSchema"]
+    assert "video" not in schema["properties"]
+    assert "MP4" not in schema["properties"]["format"]["enum"]
+    assert tools["preflight_shader_sequence_export"]["inputSchema"]["properties"]["format"]["enum"] == ["PNG", "JPG"]
+
+
+@pytest.mark.parametrize("action,suffix", [("cancel_encode", "video/cancel"),
+                                           ("retry_encode", "video/retry")])
+def test_control_encode_actions_require_and_map_the_observed_encode_id(action, suffix) -> None:
+    sid, encode_id = "seq_" + "f" * 32, "enc_" + "a" * 32
+    seen: dict[str, Any] = {}
+    reply = {"sequence_id": sid, "status": "completed",
+             "video_output": _video_status(status="queued", encode_id=encode_id),
+             "cancel_allowed": True}
+    result = _client(seen, reply).control_shader_sequence(
+        {"sequence_id": sid, "action": action, "encode_id": encode_id})
+    assert seen["method"] == "POST" and seen["url"] == f"{BASE}/api/shaders/sequences/{sid}/{suffix}"
+    assert json.loads(seen["data"]) == {"encode_id": encode_id}
+    assert result["sequence_id"] == sid and result["action"] == action
+    assert result["status"] == "completed" and result["encode_id"] == encode_id
+    video = result["video_output"]
+    assert video["status"] == "queued" and video["encode_id"] == encode_id
+    assert video["loops"] == 4 and video["total_frames"] == 96
+    assert "progress" not in video and "export_id" not in video
+    assert result["cancel_allowed"] is True
+
+
+def test_retry_encode_reports_the_new_attempt_id() -> None:
+    sid = "seq_" + "f" * 32
+    seen: dict[str, Any] = {}
+    new_id = "enc_" + "d" * 32
+    reply = {"sequence_id": sid, "status": "completed",
+             "video_output": _video_status(status="queued", encode_id=new_id),
+             "cancel_allowed": True}
+    result = _client(seen, reply).control_shader_sequence(
+        {"sequence_id": sid, "action": "retry_encode", "encode_id": "enc_" + "a" * 32})
+    assert result["encode_id"] == new_id and result["video_output"]["encode_id"] == new_id
+
+
+def test_cancel_encode_never_answers_for_another_attempt() -> None:
+    sid = "seq_" + "f" * 32
+    reply = {"sequence_id": sid, "status": "completed",
+             "video_output": _video_status(encode_id="enc_" + "d" * 32), "cancel_allowed": True}
+    with pytest.raises(HextileClientError):
+        _client({}, reply).control_shader_sequence(
+            {"sequence_id": sid, "action": "cancel_encode", "encode_id": "enc_" + "a" * 32})
+
+
+@pytest.mark.parametrize("bad", [
+    {"missing": "encode_id"}, {"encode_id": "attempt_" + "a" * 32},
+    {"encode_id": "enc_short"}, {"unknown": True},
+])
+def test_control_encode_bad_arguments_send_nothing(bad) -> None:
+    sid = "seq_" + "a" * 32
+    args = {"sequence_id": sid, "action": "retry_encode", "encode_id": "enc_" + "a" * 32}
+    if "missing" in bad:
+        args.pop(bad["missing"])
+    else:
+        args.update(bad)
+    calls: list[str] = []
+    def opener(req, timeout=None):
+        calls.append(req.full_url)
+        return _Resp()
+    assert HextileMcpServer(client=Client(base_url=BASE, opener=opener)).call_tool(
+        "control_shader_sequence", args)["isError"]
+    assert not any(url.endswith(("/video/cancel", "/video/retry")) for url in calls)
+    tools = _video_schemas()
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(args, tools["control_shader_sequence"]["inputSchema"])
+
+
+def test_cancel_encode_bypasses_the_disabled_mcp_gate() -> None:
+    sid, encode_id = "seq_" + "a" * 32, "enc_" + "b" * 32
+    class DisabledClient:
+        _opener = None
+        def request_json(self, *args, **kwargs):
+            return {"enabled": False}
+        def control_shader_sequence(self, args):
+            return {"sequence_id": sid, "action": args["action"], "status": "completed",
+                    "encode_id": encode_id, "cancel_allowed": False}
+    server = HextileMcpServer(client=DisabledClient())
+    assert not server.call_tool("control_shader_sequence",
+                                {"sequence_id": sid, "action": "cancel_encode",
+                                 "encode_id": encode_id}).get("isError", False)
+    assert server.call_tool("control_shader_sequence",
+                            {"sequence_id": sid, "action": "retry_encode",
+                             "encode_id": encode_id})["isError"]
+
+
+@pytest.mark.parametrize("action,suffix", [("cancel_encode", "video/cancel"),
+                                           ("retry_encode", "video/retry")])
+def test_encode_control_lost_reply_keeps_the_observed_encode_id(action, suffix) -> None:
+    sid, encode_id = "seq_" + "a" * 32, "enc_" + "b" * 32
+    def lost(req, timeout=None):
+        raise urllib.error.URLError("reply lost")
+    with pytest.raises(HextileClientError) as error:
+        Client(base_url=BASE, opener=lost).control_shader_sequence(
+            {"sequence_id": sid, "action": action, "encode_id": encode_id})
+    assert error.value.kind == "shader_sequence_outcome_unknown"
+    assert error.value.receipt == {"status": "unknown", "sequence_id": sid,
+                                   "encode_id": encode_id, "action": action}
+    assert "compare encode_id" in str(error.value) and "blindly repost" in str(error.value)
+
+
+_NATIVE_CAPABILITIES = {"native_render": {"contract": "native-render/1", "sequences": {
+    "shader": {"recovery": {"profile": "shader-sequence-recovery/1"}}}, "stills": {}}}
+
+
+def _capabilities_then_refusal(detail: dict[str, Any]):
+    def opener(req, timeout=None):
+        if req.full_url.endswith("/api/workflows/capabilities"):
+            return _Resp(_NATIVE_CAPABILITIES)
+        raise urllib.error.HTTPError(
+            url=req.full_url, code=422, msg="Unprocessable Entity", hdrs=None,
+            fp=io.BytesIO(json.dumps({"detail": detail}).encode()))
+    return opener
+
+
+def test_video_loop_inexact_preflight_and_render_project_loop_fit() -> None:
+    loop_fit = {"shorter": {"frame_count": 445,
+                            "duration": {"num": "89089", "den": "6000"}, "seconds": 14.848166666666666},
+                "longer": {"frame_count": 450,
+                           "duration": {"num": "3003", "den": "200"}, "seconds": 15.015}}
+    client = Client(base_url=BASE, opener=_capabilities_then_refusal({
+        "code": "video_loop_inexact", "message": "Loops need an exact loop length",
+        "loop_fit": loop_fit, "private": "C:/secret"}))
+    body = _video_request({"format": "MP4", "loops": 3})
+    for call in (client.preflight_shader_sequence, client.render_shader_sequence):
+        with pytest.raises(HextileClientError) as error:
+            call(body)
+        assert error.value.status_code == 422
+        assert error.value.receipt["loop_fit"] == loop_fit
+        assert error.value.receipt["next_step"] == "Set the render length to one of loop_fit, or use loops 1."
+        assert "private" not in json.dumps(error.value.receipt)
+
+
+def test_inspect_video_loop_inexact_project_loop_fit() -> None:
+    loop_fit = {"longer": {"frame_count": 450,
+                           "duration": {"num": "3003", "den": "200"}, "seconds": 15.015}}
+    with pytest.raises(HextileClientError) as error:
+        Client(base_url=BASE, opener=_capabilities_then_refusal({
+            "code": "video_loop_inexact", "loop_fit": loop_fit})).inspect_shader_sequence_output(
+            {"request": _video_request({"format": "MP4", "loops": 3})})
+    assert error.value.receipt["loop_fit"] == loop_fit
+
+
+def test_preflight_and_inspect_project_the_video_plan_block() -> None:
+    sid = "seq_" + "e" * 32
+    block = _video_plan_block()
+    preflight_payload = {"sequence_id": sid, "status": "ready",
+                         "request_hash": "sha256:" + "a" * 64, "video": block}
+    inspect_payload = {"status": "new", "code": None, "counts_verified": False,
+                       "video": {**block, "private": "drop"}}
+    def opener(req, timeout=None):
+        if req.full_url.endswith("/api/workflows/capabilities"):
+            return _Resp(_NATIVE_CAPABILITIES)
+        if req.full_url.endswith("/api/shaders/sequences/preflight"):
+            return _Resp(preflight_payload)
+        if req.full_url.endswith("/api/shaders/sequences/inspect"):
+            return _Resp(inspect_payload)
+        raise AssertionError(req.full_url)
+    client = Client(base_url=BASE, opener=opener)
+    preflight = client.preflight_shader_sequence(_video_request({"format": "MP4", "loops": 4}))
+    assert preflight["video"] == block
+    inspect = client.inspect_shader_sequence_output(
+        {"request": _video_request({"format": "MP4", "loops": 4})})
+    assert inspect["video"] == block
+    assert "private" not in json.dumps(inspect)
+
+
+def test_get_shader_sequence_projects_only_the_closed_video_output() -> None:
+    sid = "seq_" + "e" * 32
+    payload = {"sequence_id": sid, "status": "completed",
+               "video_output": _video_status(),
+               "cancel_allowed": True}
+    detail = _client({}, payload).get_shader_sequence(sid)
+    assert detail["video_output"] == {
+        "status": "encoding", "encode_id": "enc_" + "c" * 32, "file": "Aurora MP4.mp4",
+        "codec": "h264", "encoder": "h264_nvenc", "rate_control": "quality", "depth": "8bit",
+        "loops": 4, "soundtrack": "included",
+        "soundtrack_tracks": {"mixed": 2, "dropped": 1}, "frames_removal": "none",
+        "total_frames": 96, "frames_encoded": 12}
+    # keep_frames, progress and export_id are native-internal: not part of the closed projection.
+    assert "keep_frames" not in detail["video_output"]
+    assert detail["cancel_allowed"] is True
+    # total_frames is the native loops × frame count and `loops` survives.
+    assert detail["video_output"]["total_frames"] == 4 * 24
+    # The older native record carries only the plan's track count.
+    older = _client({}, {"sequence_id": sid, "status": "completed",
+                         "video_output": _video_status(soundtrack_tracks=None,
+                                                       soundtrack_track_count=3)}).get_shader_sequence(sid)
+    assert older["video_output"]["soundtrack_tracks"] == {"mixed": 3, "dropped": 0}
+    # A malformed known field drops the projection instead of exposing it.
+    for patch in ({"status": "future"}, {"encoder": "libsvtav1"}, {"loops": 0},
+                  {"file": "C:/private/x.mp4"}, {"reason": "C:/private"}):
+        assert "video_output" not in _client(
+            {}, {"sequence_id": sid, "status": "completed",
+                 "video_output": {**_video_status(), **patch}}).get_shader_sequence(sid)
+
+
+@pytest.mark.parametrize("payload,waits", [
+    ({"status": "completed", "video_output": {"status": "queued"}}, True),
+    ({"status": "completed", "video_output": {"status": "encoding"}}, True),
+    ({"status": "completed", "video_output": {"status": "verifying"}, "cancel_allowed": False}, True),
+    ({"status": "completed", "video_output": {"status": "pending"}, "ownership_live": True}, True),
+    ({"status": "completed", "video_output": {"status": "pending"}, "ownership_live": False}, False),
+    ({"status": "incomplete", "error": "stop_requested",
+      "video_output": {"status": "pending"}, "ownership_live": False}, False),
+    ({"status": "failed", "video_output": {"status": "pending"}, "ownership_live": False}, False),
+])
+def test_get_shader_sequence_waits_only_for_actual_video_work(monkeypatch, payload, waits) -> None:
+    import hextile_mcp
+    now = [0.0]
+    reads = []
+
+    class Event:
+        def is_set(self):
+            return False
+
+        def wait(self, seconds):
+            now[0] += seconds
+            return False
+
+    class FakeClient:
+        def get_shader_sequence(self, sequence_id, timeout=None):
+            reads.append(sequence_id)
+            if len(reads) == 1:
+                return {"sequence_id": sequence_id, **payload}
+            return {"sequence_id": sequence_id, "status": "completed",
+                    "video_output": {"status": "completed"}, "ownership_live": False}
+
+    server = HextileMcpServer(client=FakeClient())
+    server._wait_shutdown = Event()
+    monkeypatch.setattr(hextile_mcp, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    sid = "seq_" + "d" * 32
+    result = server._get_shader_sequence({"sequence_id": sid, "wait_s": 25})
+    if waits:  # one re-read shows the terminal state, so the wait ends there
+        assert result["video_output"]["status"] == "completed" and result["waited_s"] == 1
+        assert reads == [sid, sid]
+    else:  # a stopped/failed render or an idle completed + pending returns at once
+        assert result["video_output"]["status"] == "pending" and result["waited_s"] == 0
+        assert reads == [sid]
+
+
+@pytest.mark.parametrize("code", [
+    "video_unavailable", "video_size_unsupported", "video_depth_unsupported",
+    "video_encoder_unavailable", "video_params_invalid", "video_loop_inexact",
+    "video_intermediate_unsupported", "video_route_unsupported", "video_publish_in_progress",
+    "sequence_frames_removed", "soundtrack_incomplete", "soundtrack_digest_mismatch",
+    "soundtrack_sync_mismatch",
+])
+def test_every_video_and_soundtrack_refusal_code_carries_next_step_guidance(code) -> None:
+    import hextile_client
+    assert code in hextile_client._SHADER_SEQUENCE_REFUSAL_GUIDANCE
+    error = HextileClientError("refused", status_code=409, kind="http",
+                               body=json.dumps({"detail": {"code": code}}))
+    guided = Client._shader_sequence_error(error)
+    assert guided.receipt["code"] == code and guided.receipt["next_step"]
+    if code == "video_loop_inexact":
+        assert "loop_fit" in guided.receipt["next_step"]
+    if code == "soundtrack_incomplete":
+        assert guided.receipt["next_step"] == "run retry_companions, then retry_encode."
+    if code in hextile_client._CORE_SEQUENCE_REFUSAL_GUIDANCE:
+        assert hextile_client._SHADER_SEQUENCE_REFUSAL_GUIDANCE[code] is \
+            hextile_client._CORE_SEQUENCE_REFUSAL_GUIDANCE[code]
+
+
+@pytest.mark.parametrize("video_status", ["interrupted", "pending"])
+def test_reload_is_retried_from_the_returned_public_encode_id(video_status) -> None:
+    sid = "seq_" + "a" * 32
+    encode_id = "enc_" + "b" * 32
+    status = _client({}, {"sequence_id": sid, "status": "completed", "ownership_live": False,
+                          "video_output": _video_status(status=video_status, encode_id=encode_id),
+                          "cancel_allowed": False}).get_shader_sequence(sid)
+    seen: dict[str, Any] = {}
+    reply = {"sequence_id": sid, "status": "completed",
+             "video_output": _video_status(status="queued", encode_id=encode_id),
+             "cancel_allowed": True}
+    result = _client(seen, reply).control_shader_sequence({
+        "sequence_id": sid, "action": "retry_encode",
+        "encode_id": status["video_output"]["encode_id"]})
+    assert seen["url"] == f"{BASE}/api/shaders/sequences/{sid}/video/retry"
+    assert result["video_output"]["status"] == "queued"
