@@ -972,11 +972,10 @@ _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "base", "working_revision", "document_hash", "source_hash"))
 _SHADER_SEQUENCE_REQUEST["allOf"] = [
     {"anyOf": [{"required": ["base"]}, {"required": ["working_revision", "document_hash", "source_hash"]}]},
-    # Reframe has no MP4 yet (reframe_video_pending) and admits a 2-pixel width;
-    # equirectangular and Dome keep their 4-pixel minimum.
+    # Reframe admits a 2-pixel width; equirectangular and Dome keep their
+    # 4-pixel minimum.
     {"if": {"required": ["output"], "properties": {"output": {
         "required": ["projection"], "properties": {"projection": {"const": "reframe"}}}}},
-     "then": {"properties": {"video": {"type": "null"}}},
      "else": {"properties": {"width": {"minimum": 4}}}},
     # MP4 needs a direct JPG/PNG destination: no deferred render and no EXR
     # intermediates (design §3). Absent or null `video` changes nothing.
@@ -2737,7 +2736,7 @@ TOOLS: list[dict[str, Any]] = [
                     "Reframe output {projection:\"reframe\", camera_id (from shader_get_asset_state reframe_cameras), "
                     "width, height (even, 2-16384, equal to the outer width/height), fit} reports reframe "
                     "(first_pose, output_fov_range, source, softness: set when the source was capped and the frames are softer); "
-                    "Reframe has no MP4 yet, so video must be absent or null. Queues nothing.",
+                    "Reframe can export MP4 like other projections. Queues nothing.",
      "inputSchema": _SHADER_SEQUENCE_REQUEST,
      "annotations": _annotations("preflight_shader_sequence")},
     {"name": "inspect_shader_sequence_output",
@@ -2758,7 +2757,7 @@ TOOLS: list[dict[str, Any]] = [
         "reply compare request_hash from the preflight; a missing id does not prove the render failed. A "
         "diagnostic reports the last confirmed phase, output verification, known reason and next action. "
         "Stop polling a stopped attempt. Inspect existing output before Continue, using the original request and inspection fingerprint. Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. "
-        "Reframe reports its frozen camera block in accepted_settings.output and has no video fields. "
+        "Reframe reports its frozen camera block in accepted_settings.output. "
         "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id.",
         {"sequence_id": {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"},
          "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 0}},

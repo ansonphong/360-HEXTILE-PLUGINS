@@ -982,8 +982,8 @@ def test_get_shader_sequence_video_encode_failure_guides_retry_encode() -> None:
     assert "frames are kept" in diagnostic["next_action"]["message"]
 
 
-def test_get_shader_sequence_reframe_projects_no_video_fields() -> None:
-    """Reframe has no MP4 yet: its status carries no video_output, cancel_allowed or encode diagnostic."""
+def test_get_shader_sequence_reframe_projects_video_fields() -> None:
+    """Reframe MP4 status carries video_output, cancel_allowed and the encode diagnostic like other projections."""
     sid = "seq_" + "f" * 32
     payload = {
         "sequence_id": sid, "status": "completed",
@@ -996,7 +996,9 @@ def test_get_shader_sequence_reframe_projects_no_video_fields() -> None:
     }
     detail = _client({}, payload).get_shader_sequence(sid)
     assert detail["output"] == payload["output"]
-    assert not {"video_output", "cancel_allowed", "diagnostic"} & detail.keys()
+    assert {"video_output", "cancel_allowed", "diagnostic"} <= detail.keys()
+    assert detail["video_output"]["status"] == "failed"
+    assert detail["diagnostic"]["cause"] == "video_encode_failed"
 
 
 @pytest.mark.parametrize("bad", [

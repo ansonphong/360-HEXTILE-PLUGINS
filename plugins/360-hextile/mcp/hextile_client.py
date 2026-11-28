@@ -3349,8 +3349,8 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
         refuse()
     output = body.get("output")
     reframe = type(output) is dict and output.get("projection") == "reframe"
-    if body.get("video") is not None and (reframe or not _shader_video_intent(body["video"], folder, mode)):
-        refuse()  # Reframe has no MP4 yet (reframe_video_pending).
+    if body.get("video") is not None and not _shader_video_intent(body["video"], folder, mode):
+        refuse()
     if "raster_policy" in body and (mode == "deferred" or folder is None
             or not _valid_raster_policy(body["raster_policy"], folder["format"])):
         refuse()
@@ -5847,14 +5847,13 @@ class Client:
                                               if isinstance(item, Mapping)]
         result.update(_native_sequence_fields(data))
         # MP4 work is a separate recorded outcome from the frames (design §5).
-        # Reframe has no MP4 yet, so its status projects no video fields.
-        video = None if reframe else _shader_video_output(data.get("video_output"))
+        video = _shader_video_output(data.get("video_output"))
         if video is not None:
             result["video_output"] = video
-        if not reframe and type(data.get("cancel_allowed")) is bool:
+        if type(data.get("cancel_allowed")) is bool:
             result["cancel_allowed"] = data["cancel_allowed"]
         diagnostic = _shader_render_diagnostic(data.get("diagnostic"), sequence_id=sequence_id)
-        if diagnostic is not None and not (reframe and diagnostic.get("cause") == "video_encode_failed"):
+        if diagnostic is not None:
             result["diagnostic"] = diagnostic
         return result
 

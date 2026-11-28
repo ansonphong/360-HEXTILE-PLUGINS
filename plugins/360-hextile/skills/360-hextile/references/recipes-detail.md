@@ -126,7 +126,7 @@ Audio turns a sound, MIDI, CSV or label file into signals that drive a saved Sha
 
 Recovery: every refusal carries `code`, `message` and `next_step`; `invalid_arguments` names the missing and unknown keys. A lost write reply is `audio_outcome_unknown`: read `audio_get_preparation` with the original `request_id`, or `shader_get_operation {"shader":S,"project_context_witness":W,"scope":"asset","request_id":U}` for an edit, or resend the identical payload with the same `request_id`. Never resend under a new id. `request_expired` means check the current state, then use a new id.
 
-Not available: live or device capture, a mixer, beat detection, MIDI CC or pitch bend, and live capture of video. A rendered Shader sequence with Audio can be encoded to an MP4 with its soundtrack (see MP4 video with Loops); a Reframe sequence has no MP4 yet. In-app Automation reads and edits Audio with `shader_get_audio` and `shader_edit_audio` only; importing and preparing files needs an external MCP host.
+Not available: live or device capture, a mixer, beat detection, MIDI CC or pitch bend, and live capture of video. A rendered Shader sequence with Audio can be encoded to an MP4 with its soundtrack (see MP4 video with Loops); a Reframe sequence can be encoded the same way. In-app Automation reads and edits Audio with `shader_get_audio` and `shader_edit_audio` only; importing and preparing files needs an external MCP host.
 
 ## Saved Shader native sequence
 
@@ -193,7 +193,7 @@ tilt, roll, fov, projection, frame) for the ids.
    `{"shader_id":..,"request_id":..,"expected_working_digest":"sha256:..","edits":[{"op":"create","address":["reframe","cam1"],"value":{"name":"Portrait","pan":0,"tilt":0,"roll":0,"fov":90,"projection":"gnomonic","frame":{"width":1080,"height":1920}}},{"op":"set","address":["order","reframe"],"value":["cam1"]}]}`.
    Change one field with `set ["reframe","cam1","fov"]`; reorder with `set ["order","reframe"]`; delete with `delete ["reframe","cam1"]` plus the shortened order (`delete ["order","reframe"]` for the last camera). At most 16 cameras. A camera batch saves whole or not at all: without the digest it is refused locally, `working_digest_changed` means another edit landed first, and `camera_edit_refused` means a row no longer fits; read again and rebuild the batch.
 2. **9:16 still.** `shader_preflight_still_export` with `"profile":"shader-raster-still/1"` and `"output":{"projection":"reframe","camera_id":"cam1","width":1080,"height":1920,"fit":"keep_fov","encoding":"png","output_path":"<abs>.png"}`, then `shader_export_still` exactly as for a 360 still. Pose fields (`pan`, `tilt`, `roll`, `fov`) are refused: the pose comes from the camera. The reply's `reframe` block is the frozen pose, output FOV, source and `softness`; softness is set when the source was capped and the frames will be softer, so tell the user. `fit` is `keep_fov` (default), `match_width` or `match_height`.
-3. **Fixed-camera sequence.** `preflight_shader_sequence` then `render_shader_sequence` with one identical body whose `output` is `{"projection":"reframe","camera_id":"cam1","width":1080,"height":1920,"fit":"keep_fov"}`, the same `width`/`height` on the request, and `video` absent or null. `get_shader_sequence {"sequence_id":..,"wait_s":25}` reports the frozen camera block in `accepted_settings.output`.
+3. **Fixed-camera sequence.** `preflight_shader_sequence` then `render_shader_sequence` with one identical body whose `output` is `{"projection":"reframe","camera_id":"cam1","width":1080,"height":1920,"fit":"keep_fov"}`, the same `width`/`height` on the request, and an optional `video` MP4 intent (direct PNG/JPG destination, even size). `get_shader_sequence {"sequence_id":..,"wait_s":25}` reports the frozen camera block in `accepted_settings.output`.
 4. **Poll, cancel, recover.** Poll as for any sequence. Stop with `control_shader_sequence {"sequence_id":..,"action":"stop","run_id":"<render_observation.run_id>"}`; resume needs no `run_id`. A lost render reply is recovered by reading `get_shader_sequence` with the preflight `sequence_id` and comparing the request hash, never by reposting under a new key. A camera edit or delete after admission does not change the running job: it renders the frozen block.
 
 ### MP4 video with Loops
@@ -276,8 +276,8 @@ keeps the frames: read `video_output.encode_id`, then
 `control_shader_sequence {"sequence_id":..,"action":"retry_encode","encode_id":"<video_output.encode_id>"}`.
 Auto may fall back to CPU on the new attempt.
 
-Reframe has no MP4 yet: a Reframe sequence with a `video` object is refused
-`reframe_video_pending`; send `video` absent or null and render frames only.
+Reframe sequences can export MP4 the same way as other projections: a direct
+PNG/JPG destination and an even output size; the MP4 is the Reframe output size.
 
 No MCP tool streams MP4 bytes: the file is local and reported by name; check it
 with `local_file_stat`. `extract_sequence_video` already turns a video back into

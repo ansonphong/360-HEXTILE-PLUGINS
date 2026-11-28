@@ -20,7 +20,7 @@ Full one-line index with arguments: `get_guide(name="recipes")`; long examples: 
 5. Play, pause or seek the Shader → `shader_control_clock` (on screen).
 6. Render a Shader still → `shader_preflight_still_export` then `shader_export_still` (on screen).
 7. Render a Shader sequence → `preflight_shader_sequence` then `render_shader_sequence`, poll `get_shader_sequence`.
-   Reframe: read `reframe_cameras` from `shader_get_asset_state`, then send `output {projection:"reframe",camera_id,width,height,fit}` (no pose, no `video` yet).
+   Reframe: read `reframe_cameras` from `shader_get_asset_state`, then send `output {projection:"reframe",camera_id,width,height,fit}` (no pose; `video` MP4 works as for other projections).
 8. Generate a 360 from a prompt → `validate_config` then `run_workflow` and `get_status`.
 9. Make a seed image → `list_360_loras`, `get_seed_memory_advice`, `generate_seed`, `get_seed_job`.
 10. Upscale a still → `run_workflow` builtin `upres-still`; folder or video → `upres` skill.

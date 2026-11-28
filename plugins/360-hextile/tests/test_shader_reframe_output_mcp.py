@@ -122,13 +122,17 @@ def test_sequence_pose_or_missing_camera_refused(patch):
         client.validate_shader_sequence_request(body)
 
 
-def test_reframe_with_video_intent_is_refused_by_schema_and_client():
+def test_reframe_with_video_intent_is_admitted_by_schema_and_client():
     video = dict(format="MP4")
     body = _sequence(video=video)
+    jsonschema.validate(body, server._SHADER_SEQUENCE_REQUEST)
+    client.validate_shader_sequence_request(body)
+    # The shared MP4 rules still apply to Reframe: EXR intermediates refuse.
+    exr = _sequence(video=video, folder_export=dict(destination_folder="D:/frames", format="EXR", quality_if_jpg=None))
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(body, server._SHADER_SEQUENCE_REQUEST)
+        jsonschema.validate(exr, server._SHADER_SEQUENCE_REQUEST)
     with pytest.raises(client.HextileClientError):
-        client.validate_shader_sequence_request(body)
+        client.validate_shader_sequence_request(exr)
     # Null video changes nothing, and equirect MP4 stays admitted.
     jsonschema.validate(_sequence(video=None), server._SHADER_SEQUENCE_REQUEST)
     client.validate_shader_sequence_request(_sequence(video=None))
