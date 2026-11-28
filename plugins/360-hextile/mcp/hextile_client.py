@@ -3717,6 +3717,7 @@ _PREFERENCE_BOOLS = (
     "edit_sd21_enabled",
     "edit_sdxl_enabled",
     "edit_qwen_image_enabled",
+    "edit_flux2_klein_enabled",
     "edit_reframe_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
@@ -3812,7 +3813,10 @@ def _project_preferences(payload: Any, *, required_fields: Collection[str] = ())
     for key in _PREFERENCE_UPDATE_FIELDS:
         if key not in payload:
             if (
-                key in {"edit_reframe_enabled", "edit_sdxl_enabled", "edit_qwen_image_enabled"}
+                key in {
+                    "edit_reframe_enabled", "edit_sdxl_enabled",
+                    "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
+                }
                 and key not in required_fields
             ):
                 continue  # Older APP peers still expose the existing preferences.
