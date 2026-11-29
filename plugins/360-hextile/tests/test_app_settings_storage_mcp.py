@@ -290,6 +290,30 @@ def test_edit_sd21_enablement_roundtrips_and_omission_preserves() -> None:
     }]
 
 
+def test_older_peer_without_sd21_preference_keeps_settings_usable() -> None:
+    older = _preferences()
+    del older["edit_sd21_enabled"]
+    server, client, calls = _server({
+        ("GET", "/api/settings"): (200, json.dumps(older).encode()),
+        ("PATCH", "/api/settings"): (200, json.dumps(older).encode()),
+    })
+    read = _payload(server.call_tool("get_app_preferences", {}))
+    assert read["show_chat_icon"] is False
+    assert "edit_sd21_enabled" not in read
+    assert client.get_app_preferences() == read
+
+    unrelated = server.call_tool("update_app_preferences", {"changes": {"show_chat_icon": True}})
+    assert unrelated["isError"] is False
+    assert "edit_sd21_enabled" not in _payload(unrelated)
+    assert _native(calls)[-1]["body"] == {"show_chat_icon": True}
+
+    requested = server.call_tool("update_app_preferences", {"changes": {"edit_sd21_enabled": True}})
+    assert _payload(requested)["kind"] == "settings_outcome_unknown"
+    assert _payload(requested)["error"] == _SETTINGS_UNKNOWN
+    assert _native(calls)[-1]["body"] == {"edit_sd21_enabled": True}
+    assert len(_native(calls)) == 4
+
+
 @pytest.mark.parametrize("changes", [
     {"vision_mode": "resident"},
     {"navigate_to_render_on_start": "render_details"},
