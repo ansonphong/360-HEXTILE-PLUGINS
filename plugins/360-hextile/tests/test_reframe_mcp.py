@@ -129,7 +129,7 @@ def test_legacy_unpaged_list_is_never_returned():
     assert len(_native(calls)) == 1
 
 
-def test_older_preference_response_preserves_reads_and_marks_reframe_update_unknown():
+def test_older_preference_response_preserves_reads_and_refuses_reframe_update():
     old = _preferences()
     del old["edit_reframe_enabled"]
     reply = (200, json.dumps(old).encode())
@@ -137,5 +137,5 @@ def test_older_preference_response_preserves_reads_and_marks_reframe_update_unkn
     preferences = _payload(server.call_tool("get_app_preferences", {}))
     assert "edit_reframe_enabled" not in preferences and preferences["default_pipeline"] == "sdxl"
     error = _payload(server.call_tool("update_app_preferences", {"changes": {"edit_reframe_enabled": True}}))
-    assert error["kind"] == "settings_outcome_unknown"
-    assert [call["method"] for call in _native(calls)].count("PATCH") == 1
+    assert "unavailable on this APP peer" in json.dumps(error)
+    assert [call["method"] for call in _native(calls)].count("PATCH") == 0

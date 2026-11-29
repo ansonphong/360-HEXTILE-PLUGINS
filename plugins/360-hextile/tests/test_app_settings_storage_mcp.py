@@ -261,20 +261,26 @@ def test_edit_sd21_enablement_roundtrips_and_omission_preserves() -> None:
 
     disabled = _preferences(edit_sd21_enabled=False)
     off_server, _client, off_calls = _server({
+        ("GET", "/api/settings"): (200, json.dumps(disabled).encode()),
         ("PATCH", "/api/settings"): (200, json.dumps(disabled).encode()),
     })
     off = _payload(off_server.call_tool("update_app_preferences", {"changes": {"edit_sd21_enabled": False}}))
     assert off["edit_sd21_enabled"] is False
     assert _native(off_calls) == [{
+        "method": "GET", "path": "/api/settings", "query": "", "body": None,
+    }, {
         "method": "PATCH", "path": "/api/settings", "query": "", "body": {"edit_sd21_enabled": False},
     }]
 
     on_server, _client, on_calls = _server({
+        ("GET", "/api/settings"): (200, json.dumps(enabled).encode()),
         ("PATCH", "/api/settings"): (200, json.dumps(enabled).encode()),
     })
     on = _payload(on_server.call_tool("update_app_preferences", {"changes": {"edit_sd21_enabled": True}}))
     assert on["edit_sd21_enabled"] is True
     assert _native(on_calls) == [{
+        "method": "GET", "path": "/api/settings", "query": "", "body": None,
+    }, {
         "method": "PATCH", "path": "/api/settings", "query": "", "body": {"edit_sd21_enabled": True},
     }]
 
@@ -307,11 +313,12 @@ def test_older_peer_without_sd21_preference_keeps_settings_usable() -> None:
     assert "edit_sd21_enabled" not in _payload(unrelated)
     assert _native(calls)[-1]["body"] == {"show_chat_icon": True}
 
-    requested = server.call_tool("update_app_preferences", {"changes": {"edit_sd21_enabled": True}})
-    assert _payload(requested)["kind"] == "settings_outcome_unknown"
-    assert _payload(requested)["error"] == _SETTINGS_UNKNOWN
-    assert _native(calls)[-1]["body"] == {"edit_sd21_enabled": True}
-    assert len(_native(calls)) == 4
+    requested = server.call_tool("update_app_preferences",
+                                 {"changes": {"edit_sd21_enabled": True, "show_chat_icon": False}})
+    assert requested["isError"] is True
+    assert "unavailable on this APP peer" in json.dumps(_payload(requested))
+    # Refused before any PATCH, so the supported key is not half-applied.
+    assert [call["method"] for call in _native(calls)[3:]] == ["GET"]
 
 
 @pytest.mark.parametrize("changes", [

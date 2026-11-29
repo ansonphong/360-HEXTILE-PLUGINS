@@ -3815,21 +3815,22 @@ def _preference_changes(value: Any) -> dict[str, Any]:
     return {key: _preference_value(key, item, write=True) for key, item in value.items()}
 
 
+# Preferences an older APP peer may not have; it ignores them in a PATCH.
+_NEWER_PREFERENCES = frozenset({
+    "edit_reframe_enabled", "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
+    "edit_telestyle_enabled", "edit_z_image_enabled",
+    "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
+    "edit_chroma_enabled", "edit_flux_schnell_enabled",
+})
+
+
 def _project_preferences(payload: Any, *, required_fields: Collection[str] = ()) -> dict[str, Any]:
     if type(payload) is not dict or "error" in payload:
         raise _discovery_malformed("Preferences are malformed")
     projected = {}
     for key in _PREFERENCE_UPDATE_FIELDS:
         if key not in payload:
-            if (
-                key in {
-                    "edit_reframe_enabled", "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
-                    "edit_telestyle_enabled", "edit_z_image_enabled",
-                    "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
-                    "edit_chroma_enabled", "edit_flux_schnell_enabled",
-                }
-                and key not in required_fields
-            ):
+            if key in _NEWER_PREFERENCES and key not in required_fields:
                 continue  # Older APP peers still expose the existing preferences.
             raise _discovery_malformed("Preferences are malformed")
         try:
@@ -5080,6 +5081,16 @@ class Client:
     def update_app_preferences(self, changes: Any) -> Any:
         """PATCH /api/settings with one closed partial object. Never replay an uncertain write."""
         body = _preference_changes(changes)
+        newer = _NEWER_PREFERENCES & body.keys()
+        if newer:
+            # An older peer would apply the other keys and silently drop these.
+            current = self.get_app_preferences()
+            missing = sorted(key for key in newer if key not in current)
+            if missing:
+                raise HextileClientError(
+                    "Preference unavailable on this APP peer: " + ", ".join(missing),
+                    kind="other", status_code=501,
+                )
         return self._write_status(
             "PATCH", "/api/settings", body,
             lambda result: _project_preferences(result, required_fields=body.keys()),
