@@ -1379,6 +1379,7 @@ _PREFERENCE_CHANGES = {
         "edit_sd15_enabled": _PREFERENCE_BOOL,
         "edit_sd21_enabled": _PREFERENCE_BOOL,
         "edit_sdxl_enabled": _PREFERENCE_BOOL,
+        "edit_sd35_enabled": _PREFERENCE_BOOL,
         "edit_qwen_image_enabled": _PREFERENCE_BOOL,
         "edit_flux2_klein_enabled": _PREFERENCE_BOOL,
         "edit_chroma_enabled": _PREFERENCE_BOOL,
