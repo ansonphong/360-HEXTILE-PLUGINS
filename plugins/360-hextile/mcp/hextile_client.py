@@ -3723,6 +3723,7 @@ _PREFERENCE_BOOLS = (
     "edit_qwen_image_enabled",
     "edit_flux2_klein_enabled",
     "edit_chroma_enabled",
+    "edit_flux_schnell_enabled",
     "edit_reframe_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
@@ -3820,7 +3821,8 @@ def _project_preferences(payload: Any, *, required_fields: Collection[str] = ())
             if (
                 key in {
                     "edit_reframe_enabled", "edit_sdxl_enabled",
-                    "edit_qwen_image_enabled", "edit_flux2_klein_enabled", "edit_chroma_enabled",
+                    "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
+                    "edit_chroma_enabled", "edit_flux_schnell_enabled",
                 }
                 and key not in required_fields
             ):

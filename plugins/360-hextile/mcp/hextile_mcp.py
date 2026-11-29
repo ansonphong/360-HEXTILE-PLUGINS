@@ -1382,6 +1382,7 @@ _PREFERENCE_CHANGES = {
         "edit_qwen_image_enabled": _PREFERENCE_BOOL,
         "edit_flux2_klein_enabled": _PREFERENCE_BOOL,
         "edit_chroma_enabled": _PREFERENCE_BOOL,
+        "edit_flux_schnell_enabled": _PREFERENCE_BOOL,
         "edit_reframe_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
