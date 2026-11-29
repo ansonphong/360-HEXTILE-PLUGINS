@@ -207,8 +207,8 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `render_shader_sequence` | Submit the exact saved-native direct PNG/JPG/EXR or explicit deferred request once; retain the preflight ID/hash and original key | **yes** |
 | `get_shader_sequence` | Read native ownership, run/revision, phases, saved count, cursor, timing and accepted settings; restart counts are last reported until checked | no |
 | `control_shader_sequence` | Continue an inspected request, Stop the observed run, resume an admitted job, or control the exact publication attempt; reconcile unknown replies | **yes** |
-| `preflight_shader_sequence_export` | Check verified masters and an explicitly chosen existing local folder, PNG, JPG, or EXR; retain the fingerprint and attempt ID | no |
-| `export_shader_sequence` | Publish only that exact preflighted folder intent; GET the known ID/attempt after an uncertain reply | **yes** |
+| `preflight_shader_sequence_export` | Check verified masters and an explicitly chosen existing local folder, PNG, JPG, or EXR, plus an optional `video` MP4 of the exported frames; retain the fingerprint and attempt ID | no |
+| `export_shader_sequence` | Publish only that exact preflighted folder intent, then encode its MP4 when `video` was given (status in `folder_export.video_output`); GET the known ID/attempt after an uncertain reply | **yes** |
 | `open_shader_workspace` | File-workspace flow (to only read code or parameter help, use `shader_get_asset_state` with `include:["source","parameters"]`). Send shader_id and request_id only. Returns the lease, commit, revision and `workspace_path` (`<dir>/workspace`); read saved files from the sibling `<dir>/revisions/<NNNNNN>/`, the current saved copy | **yes** |
 | `register_shader_update` | File-workspace flow only: register the package digest and save. Never after `shader_edit`. Send the lease and seen | **yes** |
 | `get_shader_update` | Read the recorded save for one request_id: merge, compile, commit and revision | no |

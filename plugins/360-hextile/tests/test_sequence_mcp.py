@@ -1568,10 +1568,11 @@ def test_shader_video_intent_refuses_deferred_render() -> None:
         validate_shader_sequence_request(request)
 
 
-def test_export_shader_sequence_stays_frame_only() -> None:
+def test_export_shader_sequence_frames_stay_png_jpg_and_mp4_is_the_optional_video() -> None:
     tools = _video_schemas()
     schema = tools["export_shader_sequence"]["inputSchema"]
-    assert "video" not in schema["properties"]
+    assert "video" not in schema["required"]
+    assert schema["properties"]["video"] == tools["render_shader_sequence"]["inputSchema"]["properties"]["video"]
     assert "MP4" not in schema["properties"]["format"]["enum"]
     assert tools["preflight_shader_sequence_export"]["inputSchema"]["properties"]["format"]["enum"] == ["PNG", "JPG"]
 
@@ -1853,3 +1854,73 @@ def test_reload_is_retried_from_the_returned_public_encode_id(video_status) -> N
         "encode_id": status["video_output"]["encode_id"]})
     assert seen["url"] == f"{BASE}/api/shaders/sequences/{sid}/video/retry"
     assert result["video_output"]["status"] == "queued"
+
+
+def test_shader_export_video_schema_client_receipt_and_status_forward_the_mp4() -> None:
+    tools = _video_schemas()
+    sid, digest = "seq_" + "a" * 32, "sha256:" + "c" * 64
+    attempt = "attempt_" + "c" * 32
+    folder = {"sequence_id": sid, "destination_folder": "C:\\Chosen\\Frames", "format": "JPG",
+              "quality_if_jpg": 100, "video": {"format": "MP4", "keep_frames": False, "loops": 2}}
+    jsonschema.validate(folder, tools["preflight_shader_sequence_export"]["inputSchema"])
+    jsonschema.validate({**folder, "transaction_fingerprint": digest},
+                        tools["export_shader_sequence"]["inputSchema"])
+    jsonschema.validate({**folder, "video": None}, tools["preflight_shader_sequence_export"]["inputSchema"])
+    for bad in ({**folder, "video": {"format": "GIF"}}, {**folder, "video": {"format": "MP4", "loops": 0}}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(bad, tools["preflight_shader_sequence_export"]["inputSchema"])
+        with pytest.raises(HextileClientError):
+            Client().preflight_shader_sequence_export(bad)
+    assert "MP4" in tools["export_shader_sequence"]["description"]
+    assert "video" in tools["preflight_shader_sequence_export"]["description"]
+    seen: list[Any] = []
+
+    class Response:
+        status = 200
+
+        def __init__(self, payload: Any) -> None:
+            self.payload = payload
+
+        def read(self) -> bytes:
+            return json.dumps(self.payload).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+    receipt = {"sequence_id": sid, "attempt_id": attempt, "transaction_fingerprint": digest,
+               "video": _video_plan_block(loops=2, soundtrack="none", soundtrack_tracks=0),
+               "video_file": "Orbit Cam.mp4", "width": 1080, "height": 1920,
+               "destination_folder": "C:\\private"}
+
+    def opener(req: Any, timeout=None):
+        seen.append(req)
+        if req.full_url.endswith("/export/preflight"):
+            return Response({**receipt, "status": "ready"})
+        if req.full_url.endswith("/export"):
+            return Response({**receipt, "status": "queued"})
+        return Response({"sequence_id": sid, "status": "completed", "frame_count": 48,
+                         "folder_export": {"attempt_id": attempt, "status": "completed",
+                                           "destination_folder": "C:\\secret",
+                                           "video_output": _video_status(file="Orbit Cam.mp4")}})
+
+    transport = Client(base_url=BASE, opener=opener)
+    preflight = transport.preflight_shader_sequence_export(folder)
+    assert preflight["video"]["loops"] == 2 and preflight["video_file"] == "Orbit Cam.mp4"
+    assert (preflight["width"], preflight["height"]) == (1080, 1920)
+    assert json.loads(seen[-1].data)["video"] == folder["video"]
+    exported = transport.export_shader_sequence({**folder, "transaction_fingerprint": digest})
+    assert exported["status"] == "queued" and exported["video_file"] == "Orbit Cam.mp4"
+    assert json.loads(seen[-1].data) == {"destination_folder": "C:\\Chosen\\Frames", "format": "JPG",
+                                         "quality_if_jpg": 100, "video": folder["video"],
+                                         "transaction_fingerprint": digest}
+    status = transport.get_shader_sequence(sid)
+    video = status["folder_export"]["video_output"]
+    assert video["status"] == "encoding" and video["encode_id"] == "enc_" + "c" * 32
+    assert video["file"] == "Orbit Cam.mp4" and "export_id" not in video
+    assert "private" not in json.dumps([preflight, exported]) and "secret" not in json.dumps(status)
+    # A frame-only export body is unchanged.
+    transport.preflight_shader_sequence_export({key: folder[key] for key in folder if key != "video"})
+    assert "video" not in json.loads(seen[-1].data)

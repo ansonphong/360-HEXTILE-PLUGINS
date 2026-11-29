@@ -201,9 +201,10 @@ tilt, roll, fov, projection, frame) for the ids.
 MP4 is one extra closed `video` object on the same direct request; `FolderExport`
 keeps its JPG/PNG/EXR image format because the frames are still real images.
 Use `folder_export` JPG with `quality_if_jpg` 100 (PNG is supported; EXR is
-refused) and a destination the user owns. `export_shader_sequence` is
-unchanged: it publishes frames only. Deferred renders (`publication_mode:
-"deferred"`, no `folder_export`) use the existing library video export instead.
+refused) and a destination the user owns. A deferred render (`publication_mode:
+"deferred"`, no `folder_export`) makes its MP4 at export time instead: add the
+same `video` object to `preflight_shader_sequence_export` and
+`export_shader_sequence` (see Deferred export below).
 
 ```json
 {"shader_ref":{"origin":"project","id":"aurora"},"project_context_witness":"project-witness","working_revision":2,"document_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","idempotency_key":"aurora-mp4-001","name":"Aurora MP4","frame_rate":{"num":24,"den":1},"frame_count":48,"start_time":{"num":"0","den":"1"},"end_time":{"num":"2","den":"1"},"width":2048,"height":1024,"seed":7,"output":{"projection":"equirectangular","pan":0,"tilt":0,"roll":0},"folder_export":{"destination_folder":"D:\\Renders\\Aurora","format":"JPG","quality_if_jpg":100},"video":{"format":"MP4","codec":null,"encoder":"auto","rate_control":"quality","quality":{"preset":"high"},"loops":4,"keep_frames":false,"include_soundtrack":null,"advanced":{"depth":"8bit","speed":"balanced","keyframe_interval_s":1,"audio_kbps":256,"soundtrack_limiter":true}}}
@@ -300,6 +301,12 @@ Once GET reports `status:"completed"` and `published_cursor==frame_count`, use t
 ```
 
 Keep the returned `attempt_id` and `transaction_fingerprint`. Submit `export_shader_sequence` with the **same** `sequence_id`, `destination_folder`, and `format`, plus `"transaction_fingerprint":"<preflight fingerprint>"`. Poll `get_shader_sequence({"sequence_id":"<preflight ID>"})`, matching `attempt_id` and fingerprint in `folder_export` or `publication_attempts`. If export acknowledgement is lost, GET that known ID/attempt before another action; absence is unknown, never a reason to blindly repost. To stop native work use `control_shader_sequence({"sequence_id":"<preflight ID>","action":"stop","run_id":"<get_shader_sequence render_observation.run_id>"})`; resume uses `action:"resume"` and current Standard/Pro access. To cancel or retry folder publication use `action:"cancel_export"` or `action:"retry_export"` with the exact current `attempt_id`. GET after uncertain control replies. Native equirectangular and square Dome masters keep their frozen timing/projection; deferred folder PNG/JPG encoding does not change them.
+
+**Deferred export to MP4.** Add the same closed `video` object as a direct render to both the preflight and the export (PNG or JPG only; EXR plus video refuses `video_intermediate_unsupported`, and the output size must be even). The export publishes the frames, then encodes them into `<destination_folder>/<sequence name>.mp4` at the record's output size (the Reframe output size for Reframe). Preflight also returns the `video` plan (codec, encoder, size estimate), `video_file` and `width`/`height`, and refuses `folder_collision` when a foreign file already has that MP4 name. A different `video` intent is a different `transaction_fingerprint`. Poll `get_shader_sequence` and read `folder_export.video_output` (status, `encode_id`, `frames_encoded`/`total_frames`, `file`, `frames_removal`); cancel or retry the encode with `cancel_encode`/`retry_encode` and that `encode_id`. `keep_frames:false` removes the exported frames (frame 0 stays) only after the MP4 is verified. The soundtrack comes from the export's own soundtrack companions in that folder.
+
+```json
+{"sequence_id":"seq_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","destination_folder":"C:\\Chosen\\Frames","format":"JPG","quality_if_jpg":100,"video":{"format":"MP4","keep_frames":false}}
+```
 
 ## Shader package layout
 

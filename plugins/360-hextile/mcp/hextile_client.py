@@ -5843,6 +5843,10 @@ class Client:
             observation = _native_observation(source.get("observation"))
             if observation is not None:
                 projected["observation"] = observation
+            # An MP4 export's encode state (same closed fields as a direct render's).
+            video = _shader_video_output(source.get("video_output"))
+            if video is not None:
+                projected["video_output"] = video
             return projected
         if "folder_export" in data:
             result["folder_export"] = attempt(data["folder_export"])
@@ -5864,7 +5868,7 @@ class Client:
     @staticmethod
     def _shader_export_args(args: Mapping[str, Any], *, submit: bool) -> tuple[str, dict[str, Any]]:
         required = {"sequence_id", "destination_folder", "format"}
-        optional = {"quality_if_jpg"}
+        optional = {"quality_if_jpg", "video"}
         if submit:
             required.add("transaction_fingerprint")
         if (not isinstance(args, Mapping) or not required <= args.keys()
@@ -5877,6 +5881,12 @@ class Client:
             raise HextileClientError("Invalid Shader folder export intent", kind="other", status_code=422)
         body = {"destination_folder": intent["destination_folder"], "format": intent["format"],
                 "quality_if_jpg": intent.get("quality_if_jpg")}
+        video = args.get("video")
+        if video is not None:
+            # The direct-render MP4 intent; the export's PNG/JPG frames are its source.
+            if not _shader_video_intent(video, {"format": intent["format"]}, None):
+                raise HextileClientError("Invalid Shader export video intent", kind="other", status_code=422)
+            body["video"] = json.loads(json.dumps(video))
         if submit:
             fingerprint = args["transaction_fingerprint"]
             if type(fingerprint) is not str or re.fullmatch(r"sha256:[0-9a-f]{64}", fingerprint) is None:
@@ -5904,6 +5914,16 @@ class Client:
         result["status"] = data["status"]
         if type(data.get("attempt_revision")) is int and data["attempt_revision"] >= 0:
             result["attempt_revision"] = data["attempt_revision"]
+        # An MP4 export: the bounded plan, its deterministic file name and output size.
+        video = _shader_video_plan(data.get("video"))
+        if video is not None:
+            result["video"] = video
+            name = data.get("video_file")
+            if type(name) is str and re.fullmatch(r"[A-Za-z0-9._ -]+\.mp4", name) and len(name) <= 124:
+                result["video_file"] = name
+            for key in ("width", "height"):
+                if type(data.get(key)) is int and data[key] > 0:
+                    result[key] = data[key]
         return result
 
     def preflight_shader_sequence_export(self, args: Mapping[str, Any]) -> dict[str, Any]:

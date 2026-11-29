@@ -1001,7 +1001,10 @@ _SHADER_FOLDER_EXPORT = _shader_closed({
     "destination_folder": _SHADER_FOLDER_INTENT["properties"]["destination_folder"],
     "format": {"type": "string", "enum": ["PNG", "JPG"]},
     "quality_if_jpg": _SHADER_FOLDER_INTENT["properties"]["quality_if_jpg"],
-}, ("quality_if_jpg",))
+    # The same closed MP4 intent as a direct render; the export encodes the
+    # PNG/JPG frames it publishes into destination_folder.
+    "video": {"oneOf": [{"type": "null"}, _SHADER_VIDEO_INTENT]},
+}, ("quality_if_jpg", "video"))
 _SHADER_FOLDER_EXPORT["allOf"] = _SHADER_FOLDER_INTENT["allOf"]
 _SHADER_SEQUENCE_CONTROL = {"type": "object", "oneOf": [
     _shader_closed({"sequence_id": _SHADER_SEQUENCE_ID, "action": {"const": "stop"},
@@ -2758,7 +2761,8 @@ TOOLS: list[dict[str, Any]] = [
         "diagnostic reports the last confirmed phase, output verification, known reason and next action. "
         "Stop polling a stopped attempt. Inspect existing output before Continue, using the original request and inspection fingerprint. Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. "
         "Reframe reports its frozen camera block in accepted_settings.output. "
-        "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id.",
+        "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id. "
+        "An MP4 export reports the same fields as folder_export.video_output.",
         {"sequence_id": {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"},
          "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 0}},
         required=["sequence_id"]),
@@ -2780,17 +2784,24 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "preflight_shader_sequence_export",
      "description": "Use to check publishing finished Shader sequence frames to an existing local folder. Pass "
                     "sequence_id, destination_folder (the user must have authorized it) and format (PNG, or JPG with "
-                    "quality_if_jpg 1-100). Deferred PNG masters (including Reframe) export PNG or JPG; EXR is direct only. Returns transaction_fingerprint "
-                    "and attempt_id for export_shader_sequence. Returns no paths.",
+                    "quality_if_jpg 1-100). Deferred PNG masters (including Reframe) export PNG or JPG; EXR is direct only. "
+                    "Add video {format:\"MP4\", ...} (same fields as render_shader_sequence video) to also make an MP4 "
+                    "of the exported frames in that folder; it reports the video plan (codec, encoder, size estimate), "
+                    "video_file and the output width/height, and refuses a foreign file at that MP4 name. Returns "
+                    "transaction_fingerprint and attempt_id for export_shader_sequence (a different video intent is a "
+                    "different fingerprint). Returns no paths.",
      "inputSchema": _SHADER_FOLDER_EXPORT,
      "annotations": _annotations("preflight_shader_sequence_export")},
     {"name": "export_shader_sequence",
      "description": "Use to publish Shader sequence frames to the folder you preflighted. Pass sequence_id, "
-                    "destination_folder, format and the transaction_fingerprint from "
-                    "preflight_shader_sequence_export; keep its attempt_id. After a lost reply call "
+                    "destination_folder, format (and the same video, if any) and the transaction_fingerprint from "
+                    "preflight_shader_sequence_export; keep its attempt_id. With video the MP4 is encoded after the "
+                    "frames publish; get_shader_sequence reports it as folder_export.video_output (status, progress, "
+                    "file, encode_id); cancel_encode/retry_encode use that encode_id, and keep_frames:false removes "
+                    "the exported frames (frame 0 stays) only after a verified MP4. After a lost reply call "
                     "get_shader_sequence and compare attempt_id and fingerprint; never repost blindly.",
      "inputSchema": {**_shader_closed({**_SHADER_FOLDER_EXPORT["properties"],
-                                       "transaction_fingerprint": _SHADER_DIGEST}, ("quality_if_jpg",)),
+                                       "transaction_fingerprint": _SHADER_DIGEST}, ("quality_if_jpg", "video")),
                      "allOf": _SHADER_FOLDER_EXPORT["allOf"]},
      "annotations": _annotations("export_shader_sequence")},
     _tool_def("open_shader_workspace",
