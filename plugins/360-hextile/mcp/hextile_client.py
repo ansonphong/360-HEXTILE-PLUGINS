@@ -389,6 +389,16 @@ def _valid_preservation(output: Mapping[str, Any]) -> bool:
         return output.get("preserve_360_profile", "shader-dome-from-360/1") == "shader-dome-from-360/1"
     return "preserve_360_profile" not in output
 
+
+def _dome_preservation(output: Mapping[str, Any]) -> bool:
+    """Dome preservation discovery; a Reframe preserve_360 never asks for it."""
+    return "preserve_360" in output and output.get("projection") != "reframe"
+
+
+def _reframe_direct(output: Mapping[str, Any]) -> bool:
+    """A Direct Reframe request needs shader_reframe_render discovery; true is today's method."""
+    return output.get("projection") == "reframe" and output.get("preserve_360") is False
+
 _RASTER_PROFILES = {"rgb8": "shader-rgb8-bounded/1", "area": "unit-linear-area/1",
                     "reference": "shader-cpu-rgb8/1", "draw_geometry": "native-guarded-tiles/1"}
 
@@ -450,14 +460,19 @@ def _valid_shader_scale(value: Any) -> bool:
     return type(value) in (int, float) and math.isfinite(value) and value >= 1
 
 
-# Static Shader Reframe (shader-reframe/1). The camera pose lives in the saved
-# document; a request names the camera and the output choices only.
+# Static Shader Reframe. The camera pose lives in the saved document; a request
+# names the camera and the output choices only. preserve_360 false is Direct
+# (shader-reframe-direct/1, no source/softness); omitted or true is Preserve 360°
+# (shader-reframe/1).
 _REFRAME_PROFILE = "shader-reframe/1"
+_REFRAME_DIRECT_PROFILE = "shader-reframe-direct/1"
+_REFRAME_PROFILES = frozenset({_REFRAME_PROFILE, _REFRAME_DIRECT_PROFILE})
 _REFRAME_CAMERA_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _REFRAME_FITS = frozenset({"keep_fov", "match_width", "match_height"})
 _REFRAME_PROJECTIONS = frozenset({"gnomonic", "stereographic"})
 _REFRAME_BLOCK = frozenset({"profile", "camera_id", "camera_name", "width", "height", "fit", "pose",
                             "output_fov", "source", "softness"})
+_REFRAME_DIRECT_BLOCK = _REFRAME_BLOCK - {"source", "softness"}
 _REFRAME_SUMMARY = frozenset({"camera_id", "camera_name", "width", "height", "fit", "first_pose",
                               "output_fov_range", "source", "softness"})
 _REFRAME_CAMERA = frozenset({"name", "pan", "tilt", "roll", "fov", "projection", "frame"})
@@ -472,10 +487,11 @@ def _reframe_camera_id(value: Any) -> bool:
 
 
 def _valid_reframe_intent(output: Any, extra: frozenset | set = frozenset()) -> bool:
-    """Request shape: camera id plus output size and fit. Pose fields are refused."""
+    """Request shape: camera id, output size, fit and method. Pose fields are refused."""
     return (type(output) is dict and output.get("projection") == "reframe"
             and {"projection", "camera_id", "width", "height"} <= output.keys()
-            and not set(output) - {"projection", "camera_id", "width", "height", "fit"} - set(extra)
+            and not set(output) - {"projection", "camera_id", "width", "height", "fit", "preserve_360"} - set(extra)
+            and type(output.get("preserve_360", True)) is bool
             and _reframe_camera_id(output["camera_id"])
             and _reframe_side(output["width"]) and _reframe_side(output["height"])
             and output.get("fit", "keep_fov") in _REFRAME_FITS)
@@ -498,21 +514,27 @@ def _reframe_source(source: Any, softness: Any) -> bool:
 
 
 def _valid_reframe_block(block: Any, *, ss: bool = False) -> bool:
-    """The closed frozen block admission resolved; ``ss`` adds the preview's scale."""
-    if type(block) is not dict or set(block) != (_REFRAME_BLOCK | ({"ss"} if ss else set())):
+    """The closed frozen block admission resolved (either profile); ``ss`` adds the preview's scale."""
+    direct = type(block) is dict and block.get("profile") == _REFRAME_DIRECT_PROFILE
+    keys = _REFRAME_DIRECT_BLOCK if direct else _REFRAME_BLOCK
+    if type(block) is not dict or set(block) != (keys | ({"ss"} if ss else set())):
         return False
-    return (block["profile"] == _REFRAME_PROFILE and _reframe_camera_id(block["camera_id"])
+    return (block["profile"] in _REFRAME_PROFILES and _reframe_camera_id(block["camera_id"])
             and type(block["camera_name"]) is str and 1 <= len(block["camera_name"]) <= 64
             and _reframe_side(block["width"]) and _reframe_side(block["height"])
             and block["fit"] in _REFRAME_FITS and _reframe_pose(block["pose"])
             and type(block["output_fov"]) in (int, float) and math.isfinite(block["output_fov"]) and block["output_fov"] > 0
-            and _reframe_source(block["source"], block["softness"])
+            and (direct or _reframe_source(block["source"], block["softness"]))
             and (not ss or _valid_shader_scale(block["ss"])))
 
 
 def _valid_reframe_summary(summary: Any) -> bool:
-    """Bounded preflight/inspect echo: first pose, constant FOV range, source and softness."""
-    if type(summary) is not dict or set(summary) != _REFRAME_SUMMARY:
+    """Bounded preflight/inspect echo: first pose, constant FOV range, source and softness.
+
+    A Direct summary carries preserve_360 false with null source and softness.
+    """
+    direct = type(summary) is dict and summary.get("preserve_360") is False
+    if type(summary) is not dict or set(summary) != _REFRAME_SUMMARY | ({"preserve_360"} if direct else set()):
         return False
     fovs = summary["output_fov_range"]
     return (_reframe_camera_id(summary["camera_id"]) and type(summary["camera_name"]) is str
@@ -521,7 +543,8 @@ def _valid_reframe_summary(summary: Any) -> bool:
             and summary["fit"] in _REFRAME_FITS and _reframe_pose(summary["first_pose"])
             and type(fovs) is list and len(fovs) == 2
             and all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in fovs)
-            and _reframe_source(summary["source"], summary["softness"]))
+            and (summary["source"] is None and summary["softness"] is None if direct
+                 else _reframe_source(summary["source"], summary["softness"])))
 
 
 def _valid_reframe_cameras(rows: Any) -> bool:
@@ -614,7 +637,7 @@ def _valid_dome_job_output(output: Any, *, raster: bool) -> bool:
         if not _valid_raster_evidence(output, str(output.get("encoding", "png")).upper()):
             return False
         output = {key: value for key, value in output.items() if key not in {"raster_policy", "raster_execution"}}
-    if type(output) is dict and output.get("profile") == _REFRAME_PROFILE:
+    if type(output) is dict and output.get("profile") in _REFRAME_PROFILES:
         return _valid_reframe_job_output(output, raster=raster)
     if type(output) is not dict or output.get("projection") not in {
             "equirectangular", "fulldome", "fulldome_angular"}:
@@ -1381,7 +1404,7 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
                             or not (_valid_linear_exr_output(settings["output"])
                                     if settings["output"].get("projection") == "equirectangular"
                                     else _valid_reframe_block(settings["output"])
-                                    if settings["output"].get("profile") == _REFRAME_PROFILE
+                                    if settings["output"].get("profile") in _REFRAME_PROFILES
                                     else _valid_dome_job_output(settings["output"], raster=False))):
                         raise invalid()
                 job_id = job["job_id"]
@@ -3146,6 +3169,8 @@ def _shader_setting_difference(field: str, value: Any) -> Any:
     if field == 'output' and value.get('projection') == 'reframe':
         if not _valid_reframe_intent(value):
             raise ValueError('invalid output geometry')
+        # Effective method: true and omitted are both Preserve 360°.
+        value = {key: item for key, item in value.items() if (key, item) != ('preserve_360', True)}
     elif field == 'output' and (value.get('projection') not in {'equirectangular', 'fulldome', 'fulldome_angular'}
             or {'camera_id', 'width', 'height', 'fit'} & value.keys()
             or not _valid_preservation(value) or any(type(item) not in (int, float) for key, item in value.items()
@@ -3199,9 +3224,11 @@ def project_shader_sequence_recovery(data: Mapping[str, Any]) -> dict[str, Any]:
                 project = (_shader_identity_difference if row["field"] in {
                     "source", "resources", "appearance", "inputs"} else
                     lambda value: _shader_setting_difference(row['field'], value))
+                saved, current = project(row.get("saved")), project(row.get("current"))
+                if row["field"] == "output" and saved == current:
+                    continue
                 safe.append({"field": row["field"], "label": _SHADER_DIFFERENCE_LABELS[row["field"]],
-                             "saved": project(row.get("saved")),
-                             "current": project(row.get("current"))})
+                             "saved": saved, "current": current})
             except (ValueError, OverflowError):
                 continue
         out["differences"] = safe
@@ -5166,7 +5193,7 @@ class Client:
                                shader_recovery: bool = False,
                                preservation: bool = False, raster_policy: bool = False,
                                render_route: Mapping[str, Any] | None = None,
-                               reframe: bool = False) -> None:
+                               reframe: bool = False, reframe_direct: bool = False) -> None:
         """New native semantics require an explicitly advertised peer contract."""
         try:
             capabilities = self.get_capabilities()
@@ -5189,6 +5216,9 @@ class Client:
                     or native["shader_raster_policy"].get("profile") != "shader-raster-policy/1")
                 or reframe and (type(native.get("shader_reframe_output")) is not dict
                     or native["shader_reframe_output"].get("profile") != _REFRAME_PROFILE)
+                or reframe_direct and (type(native.get("shader_reframe_render")) is not dict
+                    or native["shader_reframe_render"].get("field") != "preserve_360"
+                    or native["shader_reframe_render"].get("direct_profile") != _REFRAME_DIRECT_PROFILE)
                 or preservation and (type(native.get("shader_dome_preservation")) is not dict
                     or native["shader_dome_preservation"].get("field") != "preserve_360"
                     or type(native["shader_dome_preservation"].get("profiles")) is not list
@@ -5734,7 +5764,8 @@ class Client:
         if (body.get("publication_mode") != "deferred" or body.get("supersampling", 1) != 1
                 or 'input_capture_id' in body or 'preserve_360' in body.get('output', {})
                 or route is not None or 'saved_sequence' in body or reframe):
-            self._require_native_render(shader_recovery='saved_sequence' in body, sequence_inputs='input_capture_id' in body, preservation='preserve_360' in body.get('output', {}), raster_policy='raster_policy' in body, render_route=route, reframe=reframe)
+            self._require_native_render(shader_recovery='saved_sequence' in body, sequence_inputs='input_capture_id' in body, preservation=_dome_preservation(body.get('output', {})), raster_policy='raster_policy' in body, render_route=route, reframe=reframe,
+                                        reframe_direct=_reframe_direct(body.get('output', {})))
         path = "/api/shaders/sequences/preflight" if preflight else "/api/shaders/sequences"
         try:
             data = self.post_json(path, dict(body),
@@ -5756,8 +5787,8 @@ class Client:
         validate_shader_sequence_request(request)
         if request.get("folder_export") is None:
             raise HextileClientError("Inspection needs a selected Shader destination", kind="other", status_code=422)
-        self._require_native_render(shader_recovery='saved_sequence' in request, sequence_inputs='input_capture_id' in request, preservation='preserve_360' in request.get('output', {}), raster_policy='raster_policy' in request,
-                                    reframe=request["output"].get("projection") == "reframe")
+        self._require_native_render(shader_recovery='saved_sequence' in request, sequence_inputs='input_capture_id' in request, preservation=_dome_preservation(request.get('output', {})), raster_policy='raster_policy' in request,
+                                    reframe=request["output"].get("projection") == "reframe", reframe_direct=_reframe_direct(request.get('output', {})))
         try:
             data = self.post_json("/api/shaders/sequences/inspect", {"request": dict(request)},
                                   headers={"X-Hextile-Project-Witness": request["project_context_witness"]},
@@ -5828,8 +5859,8 @@ class Client:
         output = data.get("output")
         reframe = isinstance(output, Mapping) and output.get("projection") == "reframe"
         if reframe and _valid_reframe_intent(dict(output)):
-            result["output"] = {key: output[key] for key in ("projection", "camera_id", "width", "height", "fit")
-                                if key in output}
+            result["output"] = {key: output[key] for key in ("projection", "camera_id", "width", "height", "fit",
+                                                             "preserve_360") if key in output}
         elif isinstance(output, Mapping) and output.get("projection") in ("equirectangular", "fulldome", "fulldome_angular"):
             projected = {"projection": output["projection"]}
             for key in ("diameter", "fov_deg", "pan", "tilt", "roll"):
@@ -6011,7 +6042,8 @@ class Client:
             if action == "start_over" and args["confirmed"] is not True:
                 raise HextileClientError("Start over requires explicit destination confirmation", kind="other", status_code=422)
             self._require_native_render(shader_recovery=action == "start_over" or 'saved_sequence' in request,
-                sequence_inputs='input_capture_id' in request, preservation='preserve_360' in request.get('output', {}), raster_policy='raster_policy' in request)
+                sequence_inputs='input_capture_id' in request, preservation=_dome_preservation(request.get('output', {})), raster_policy='raster_policy' in request,
+                reframe_direct=_reframe_direct(request.get('output', {})))
             suffix = "start-over" if action == "start_over" else "continue"
             body = {"request": dict(request), "inspection_fingerprint": args["inspection_fingerprint"]}
             if action == "start_over":
@@ -9043,9 +9075,9 @@ class Client:
                 or operation == "preflight" and ({"preserve_360", "raster_policy"} & args.get("output", {}).keys())
                 or route is not None):
             self._require_native_render(still_profile=args.get("profile") if operation in {"preflight", "still"} else None,
-                preservation="preserve_360" in args.get("output", {}),
+                preservation=_dome_preservation(args.get("output", {})),
                 raster_policy="raster_policy" in args.get("output", {}),
-                render_route=route, reframe=reframe)
+                render_route=route, reframe=reframe, reframe_direct=_reframe_direct(args.get("output", {})))
         try:
             options = {"headers": _SHADER_DIAGNOSTICS_HEADERS} if operation in {"preflight", "still"} else {}
             result = self._shader_request("POST", path, dict(args), timeout=LONG_OPERATION_TIMEOUT_S, **options)
@@ -9061,10 +9093,10 @@ class Client:
     def request_shader_preview(self, args: Mapping[str, Any]) -> dict:
         _shader_output_args("preview", args)
         self._require_native_render(preview_inspector=True, shader_recovery='saved_sequence' in args,
-            preservation="preserve_360" in args.get("output", {}),
+            preservation=_dome_preservation(args.get("output", {})),
             raster_policy="raster_policy" in args.get("output", {}),
             render_route=args.get("render_route") if isinstance(args.get("render_route"), Mapping) else None,
-            reframe=args["output"].get("projection") == "reframe")
+            reframe=args["output"].get("projection") == "reframe", reframe_direct=_reframe_direct(args.get("output", {})))
         return self._shader_output_post("preview", args, "/api/shaders/agent-operations/output/preview")
 
     def capture_shader_sequence_input(self, args: Mapping[str, Any]) -> dict:

@@ -84,7 +84,7 @@ def test_still_explicit_camera_passes_schema_and_client(profile, output):
 
 
 @pytest.mark.parametrize("patch", [
-    dict(camera_id=None), dict(pan=10), dict(fov_deg=90), dict(tilt=0), dict(preserve_360=False),
+    dict(camera_id=None), dict(pan=10), dict(fov_deg=90), dict(tilt=0), dict(preserve_360="false"),
     dict(width=1081), dict(height=0), dict(width=16386), dict(fit="cover"), dict(camera_id="-bad"),
 ])
 def test_still_missing_camera_pose_and_bad_sizes_refused(patch):
@@ -405,3 +405,126 @@ def test_shader_edit_client_refuses_camera_rows_without_a_digest(monkeypatch, ed
     assert "expected_working_digest" in str(refused.value)
     with pytest.raises(client.HextileClientError):
         api.shader_edit(_edit_args(edits, expected_working_digest="sha256:short"))
+
+
+# ── Reframe method: Direct (preserve_360 false) vs Preserve 360° (REFRAME-RENDERER T2.2) ──────
+
+DIRECT = {**INTENT, "preserve_360": False}
+DIRECT_BLOCK = {key: value for key, value in BLOCK.items() if key not in {"source", "softness"}}
+DIRECT_BLOCK["profile"] = "shader-reframe-direct/1"
+DIRECT_SUMMARY = {**SUMMARY, "source": None, "softness": None, "preserve_360": False}
+DIRECT_PEER = {**REFRAME_PEER, "shader_reframe_render": dict(
+    field="preserve_360", canonical=dict(direct=False, preserve="omitted"), default_for_new_ui="direct",
+    absent="legacy_preserve_360", direct_profile="shader-reframe-direct/1", preserve_profile="shader-reframe/1",
+    history="preserve_only")}
+
+
+def _preview(output):
+    return dict(shader=SHADER, project_context_witness="w", request_id=REQUEST_ID, studio_surface_id="surface",
+                base=BASE, mode="still", width=1080, height=1920, output=output)
+
+
+def _method_reply(block, summary):
+    def reply(body):
+        if "frame_rate" in body.get("request", body):  # sequence preflight or inspect
+            return dict(sequence_id="seq_" + "f" * 32, status="ready", request_hash=DIGEST, reframe=summary)
+        if "mode" in body:  # preview
+            return dict(request_id=REQUEST_ID, state="pending")
+        return dict(request_id=REQUEST_ID, state="applied", reframe=block)
+    return reply
+
+
+def _method_calls(api, output):
+    return [lambda: api.preflight_shader_still(_still_args(_raster(**output))),
+            lambda: api.preflight_shader_still(_still_args(_exr(**output), "shader-linear-rgba-exr/1")),
+            lambda: api.request_shader_preview(_preview({**INTENT, **output})),
+            lambda: api.preflight_shader_sequence(_sequence(output={**INTENT, **output})),
+            lambda: api.inspect_shader_sequence_output(dict(request=_sequence(output={**INTENT, **output})))]
+
+
+def test_direct_schema_accepts_boolean_method_on_every_reframe_shape():
+    jsonschema.validate(_still_args(_raster(preserve_360=False)), _tool("shader_preflight_still_export")["inputSchema"])
+    jsonschema.validate(_preview(DIRECT), _tool("shader_request_preview")["inputSchema"])
+    jsonschema.validate(_sequence(output=DIRECT), _tool("preflight_shader_sequence")["inputSchema"])
+    assert "false = Direct" in server._REFRAME_FIELDS["preserve_360"]["description"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(_preview({**INTENT, "preserve_360_profile": "shader-dome-from-360/1"}),
+                            _tool("shader_request_preview")["inputSchema"])
+
+
+def test_direct_requests_are_sent_unchanged_with_reframe_render_discovery(monkeypatch):
+    api, sent = _api(monkeypatch, _method_reply(DIRECT_BLOCK, DIRECT_SUMMARY), native=DIRECT_PEER)
+    api.preflight_shader_still(_still_args(_raster(preserve_360=False)))
+    api.request_shader_preview(_preview(DIRECT))
+    receipt = api.preflight_shader_sequence(_sequence(output=DIRECT))
+    assert [body["output"] for _, _, body in sent] == [_raster(preserve_360=False), DIRECT, DIRECT]
+    assert receipt["reframe"] == DIRECT_SUMMARY
+    assert api.preflight_shader_still(_still_args(_raster(preserve_360=False)))["reframe"] == DIRECT_BLOCK
+    # Without the field the requests are byte-identical to today's.
+    api, sent = _api(monkeypatch, dict(request_id=REQUEST_ID, state="pending"), native=DIRECT_PEER)
+    api.request_shader_preview(_preview(INTENT))
+    assert sent[0][2]["output"] == INTENT and "preserve_360" not in sent[0][2]["output"]
+
+
+def test_direct_refused_client_side_without_reframe_render_and_never_asks_for_dome(monkeypatch):
+    # A peer that also advertises Dome preservation does not unlock Direct.
+    dome = {**REFRAME_PEER, "shader_dome_preservation": dict(field="preserve_360",
+                                                             profiles=["shader-dome-from-360/1"])}
+    for native in (REFRAME_PEER, dome):
+        api, sent = _api(monkeypatch, dict(request_id=REQUEST_ID, state="applied"), native=native)
+        for call in _method_calls(api, {"preserve_360": False}):
+            with pytest.raises(client.HextileClientError) as error:
+                call()
+            assert error.value.status_code == 501
+            assert str(error.value) == "Native render contract unavailable on this APP peer"
+        assert sent == []
+    # Direct with only the Reframe render key (no Dome preservation) is admitted client-side.
+    api, sent = _api(monkeypatch, dict(request_id=REQUEST_ID, state="pending"), native=DIRECT_PEER)
+    api.request_shader_preview(_preview(DIRECT))
+    assert sent[0][2]["output"] == DIRECT
+
+
+def test_explicit_true_is_sent_unchanged_and_needs_no_new_discovery(monkeypatch):
+    api, sent = _api(monkeypatch, _method_reply(BLOCK, SUMMARY), native=REFRAME_PEER)
+    for call in _method_calls(api, {"preserve_360": True})[:4]:
+        call()
+    assert all(body["output"]["preserve_360"] is True for _, _, body in sent)
+    # Dome preservation still requires its own discovery.
+    api, _ = _api(monkeypatch, dict(request_id=REQUEST_ID, state="pending"), native=DIRECT_PEER)
+    with pytest.raises(client.HextileClientError):
+        api._require_native_render(preservation=True)
+
+
+def test_direct_block_summary_and_status_validate_and_profiles_stay_closed():
+    assert client._valid_reframe_block(DIRECT_BLOCK) and client._valid_reframe_block(BLOCK)
+    assert client._valid_reframe_block({**DIRECT_BLOCK, "ss": 2}, ss=True)
+    assert not client._valid_reframe_block({**DIRECT_BLOCK, "source": BLOCK["source"], "softness": None})
+    assert not client._valid_reframe_block({**BLOCK, "profile": "shader-reframe-direct/1"})
+    assert not client._valid_reframe_block({key: v for key, v in BLOCK.items() if key not in {"source", "softness"}})
+    assert client._valid_reframe_summary(DIRECT_SUMMARY) and client._valid_reframe_summary(SUMMARY)
+    assert not client._valid_reframe_summary({**SUMMARY, "preserve_360": False})
+    assert not client._valid_reframe_summary({**DIRECT_SUMMARY, "source": None, "softness": BLOCK["softness"]})
+    assert not client._valid_reframe_summary({**SUMMARY, "preserve_360": True})
+    raster = _job_receipt("shader-raster-still/1", dict(job_id="b" * 32, state="completed", progress=1,
+        idempotency_key=REQUEST_ID, output={**DIRECT_BLOCK, "encoding": "png", "file": "reframe.png"}))
+    exr = _job_receipt("shader-linear-rgba-exr/1", dict(job_id="c" * 32, state="completed", progress=1,
+        profile="shader-linear-rgba-exr/1", output="reframe.exr", accepted_settings=dict(output=DIRECT_BLOCK)))
+    for receipt in (raster, exr):
+        args = dict(request_id=REQUEST_ID, profile=receipt["profile"], shader=SHADER, project_context_witness="w")
+        assert client._shader_output_receipt("get_job", args, deepcopy(receipt)) == receipt
+    sid = "seq_" + "d" * 32
+    detail = client.Client.__new__(client.Client)
+    detail.get_json = lambda *args, **kwargs: dict(sequence_id=sid, producer="shader", status="processing",
+        width=1080, height=1920, output=DIRECT, accepted_settings=dict(width=1080, height=1920, output=DIRECT_BLOCK))
+    status = client.Client.get_shader_sequence(detail, sid)
+    assert status["output"] == DIRECT and status["accepted_settings"]["output"] == DIRECT_BLOCK
+
+
+def test_setting_difference_compares_the_effective_method():
+    def diff(saved, current):
+        return client.project_shader_sequence_recovery(dict(
+            differences=[dict(field="output", saved=saved, current=current)]))["differences"]
+    method = diff(DIRECT, INTENT)
+    assert len(method) == 1 and method[0]["saved"] == DIRECT and method[0]["current"] == INTENT
+    assert diff(INTENT, {**INTENT, "preserve_360": True}) == []
+    assert diff({**INTENT, "preserve_360": True}, DIRECT)[0]["saved"] == INTENT

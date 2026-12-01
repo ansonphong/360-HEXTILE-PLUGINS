@@ -1580,7 +1580,7 @@ def test_get_guide_reads_real_markdown() -> None:
         assert "A sequence is preflight_shader_sequence then render_shader_sequence." in prose
         assert "same saved hashes and the same frozen inputs." in prose
         assert "Width and height are top-level on shader_request_preview." in prose
-        assert "preserve_360 is dome-only." in prose
+        assert "preserve_360 is for Dome and Reframe; on Reframe send false for Direct or omit it for Preserve 360°." in prose
     guides = {name: load_guide(name)["markdown"] for name in GUIDE_NAMES}
     assert "shader.json" in guides["best-practices"]
     assert "seen" in guides["best-practices"]
@@ -1641,7 +1641,8 @@ def test_get_guide_field_lookup_uses_closed_shader_schemas() -> None:
     assert "equirectangular" in variants and "dome" in variants
     assert all(row["tool"] == "shader_request_preview" for row in preview["records"])
     preserved = [row for row in preview["records"] if row["leaf"] == "preserve_360"]
-    assert preserved and all(row["variant"] == "dome" for row in preserved)
+    # Dome preservation and the Reframe method (the Reframe branch has no named variant).
+    assert {row["variant"] for row in preserved} == {"dome", "unspecified"}
     width = load_guide(field="output.width")
     assert width["answer"] == "width is top-level on shader_request_preview"
     assert "nearest" not in width

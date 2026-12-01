@@ -479,7 +479,7 @@ _GUIDE_INDEX = (
     "Equirect EXR omits projection. A sequence folder is folder_export.destination_folder. Viewer - High precision sequences are EXR. "
     "Use the same saved hashes and the same frozen inputs. "
     "Width and height are top-level on shader_request_preview. "
-    "preserve_360 is dome-only. "
+    "preserve_360 is for Dome and Reframe; on Reframe send false for Direct or omit it for Preserve 360°. "
     "A Shader technique question is get_guide(name=\"shader-cookbook\") and does not open a Shader."
 )
 _WORKFLOW_SCHEMA_SPLIT = "## Native render requests"
@@ -830,7 +830,7 @@ _SHADER_RASTER_PROCESSING = _shader_closed({
 _SHADER_RASTER_PNG = _shader_closed({
     **_SHADER_RASTER_PROCESSING["properties"], "png_compress_level": {"type": "integer", "enum": [0, 6]}})
 _SHADER_RASTER_POLICY = {"oneOf": [_SHADER_RASTER_PROCESSING, _SHADER_RASTER_PNG]}
-# Static Reframe (shader-reframe/1): a saved camera by id plus output size and fit.
+# Static Reframe: a saved camera by id plus output size, fit and method.
 # Pose fields are not declared, so the closed shapes refuse them.
 _REFRAME_SIDE = {"type": "integer", "minimum": 2, "maximum": 16384, "multipleOf": 2}
 _REFRAME_FIELDS = {
@@ -839,8 +839,11 @@ _REFRAME_FIELDS = {
                   "description": "A camera id from shader_get_asset_state reframe_cameras."},
     "width": _REFRAME_SIDE, "height": _REFRAME_SIDE,
     "fit": {"enum": ["keep_fov", "match_width", "match_height"], "default": "keep_fov"},
+    "preserve_360": {"type": "boolean", "description": (
+        "false = Direct (renders only the camera frame; fast and sharp; the app's default). "
+        "Omit for Preserve 360° (full panorama, then crop). History Shaders must omit it.")},
 }
-_SHADER_REFRAME_OUTPUT = _shader_closed(dict(_REFRAME_FIELDS), ("fit",))
+_SHADER_REFRAME_OUTPUT = _shader_closed(dict(_REFRAME_FIELDS), ("fit", "preserve_360"))
 _SHADER_SEQUENCE_OUTPUT = {"oneOf": [
     _SHADER_REFRAME_OUTPUT,
     _shader_closed({"projection": {"const": "equirectangular"},
@@ -3068,7 +3071,7 @@ _OUTPUT_PROFILE = {"enum": ["png-master/1", "shader-linear-rgba-exr/1", "dome-pn
                             "shader-raster-still/1"]}
 _PREVIEW_OUTPUT = {"oneOf": [
     _shader_closed({**_REFRAME_FIELDS, "supersampling": {"type": "number", "minimum": 1}},
-                   ("fit", "supersampling")),
+                   ("fit", "supersampling", "preserve_360")),
     _shader_closed({"projection": {"const": "equirectangular"}, "pan": {"const": 0},
                     "tilt": {"const": 0}, "roll": {"const": 0},
                     "supersampling": {"type": "number", "minimum": 1}},
@@ -3137,11 +3140,11 @@ for _shape in _STILL_OUTPUT["anyOf"][2:4]:
         "then": {"properties": {"raster_policy": _SHADER_RASTER_PNG}},
         "else": {"properties": {"raster_policy": _SHADER_RASTER_PROCESSING}}})
 # Reframe still: raster (encoding png/jpg) or linear EXR (no encoding). The pose
-# comes from the saved camera, so pose and Preserve 360° fields are refused.
+# comes from the saved camera, so pose fields are refused.
 _STILL_OUTPUT["anyOf"].append(_shader_closed({
     **_REFRAME_FIELDS, "encoding": {"enum": ["png", "jpg"]},
     "supersampling": {"type": "number", "minimum": 1}, "raster_policy": _SHADER_RASTER_POLICY,
-    "output_path": _ABS_PATH}, ("fit", "encoding", "supersampling", "raster_policy")))
+    "output_path": _ABS_PATH}, ("fit", "encoding", "supersampling", "raster_policy", "preserve_360")))
 _STILL_OUTPUT["anyOf"][-1]["allOf"] = [
     {"if": {"required": ["raster_policy"]}, "then": {"required": ["encoding"]}},
     {"if": {"properties": {"encoding": {"const": "png"}}, "required": ["encoding"]},
