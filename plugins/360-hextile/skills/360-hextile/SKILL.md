@@ -184,6 +184,8 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `list_reframe_shots` | List saved Quick Shots newest first with a bounded page and continuation cursor | no |
 | `read_reframe_shot` | Read one shot's saved pose or bounded JPEG preview | no |
 | `delete_reframe_shot` | Delete one explicitly confirmed Quick Shot by render and shot id | **yes** |
+| `apply_render_offset` | Apply a spherical rotation to an exact saved source node after approval | **yes** |
+| `list_render_offsets` | Inspect a bounded page of committed Offset nodes and reconcile an uncertain write | no |
 | `get_layer_draft` | Inspect exact saved HEAD, draft, revision, active layer source pairs and take fingerprints | no |
 | `generate_layer` | Start one Generate Layer job on a saved render with stable request_id; no automatic land/commit | **yes** |
 | `get_layer_generation` | Poll an exact layer job, including ready or released terminal state | no |

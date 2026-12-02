@@ -106,6 +106,12 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Delete a confirmed shot → `delete_reframe_shot {"render_id":..,"shot_id":..}`.
 - Export a full framed file → `preflight_file_export` then `export_render_file`. Use `rectilinear` for a gnomonic shot or `stereographic` as-is. Pass the preflight revision and fingerprint and verify the destination.
 
+## Offset
+
+- Check availability with `get_plugin_catalog {}` for `hextile.edit.offset#tool`, operation `bake`. Read `edit_offset_enabled` with `get_app_preferences {}` and change it through `update_app_preferences` when requested.
+- After approval, apply a spherical rotation to a saved render with `apply_render_offset {"render_id":..,"parent_id":..,"yaw":30,"pitch":0,"roll":0,"output_format":"png"}`. Use the exact source graph node and specify angles in degrees.
+- Inspect committed nodes with `list_render_offsets {"render_id":..,"parent_id":..}`. If the apply result is unknown, use the original render and parent. Add the returned `node_id` when available. Report an ambiguous or unconfirmed result and do not replay the write.
+
 ## Studio workflows
 
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.

@@ -61,6 +61,13 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 
 Use `get_app_preferences {}` to read `edit_reframe_enabled`. With approval, change it through `update_app_preferences {"changes":{"edit_reframe_enabled":false}}` and reread `get_plugin_catalog {}` for effective availability.
 
+## Offset a saved render
+
+1. Check `hextile.edit.offset#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_offset_enabled` with `get_app_preferences {}`. If an older APP omits the preference, update the APP before changing it. After the user approves a preference change, pass `{"changes":{"edit_offset_enabled":true}}` to `update_app_preferences`, then reread the catalog for effective availability.
+2. Use `list_runs {}` to find the saved render and its `head`, or identify an exact graph node the user chose. After approval, call `apply_render_offset {"render_id":"<render id>","parent_id":"<source node id>","yaw":30,"pitch":-5,"roll":0,"output_format":"png"}`. All angles are in degrees. Roll defaults to 0 and format defaults to PNG. The operation uses the saved source, creates an Offset graph node, and advances the render's head. The reply contains the render, parent and new node IDs plus the output dimensions. An open viewer is optional.
+3. Use `list_render_offsets {"render_id":"<render id>","parent_id":"<source node id>"}` to read committed Offset nodes in reverse graph order. It returns IDs, creation time, angles and dimensions. The default page has up to 20 records, with a maximum of 50. Pass `next_after_node_id` as `after_node_id` with the same filters for the next page. Use `node_id` without a cursor for an exact read. A stale cursor requires a fresh first page. The native graph response is capped at 1 MiB.
+4. After an `offset_outcome_unknown` or lost reply, compare the committed nodes with the original parent, angles, and approximate request time. An absent match leaves the outcome unconfirmed, and concurrent identical requests can produce multiple candidates. Report uncertainty without replaying the write. The synchronous apply has no durable job ID, progress polling or cancellation endpoint. Use the desktop render history to undo a confirmed Offset.
+
 ## Fractal (open Fractal first)
 
 All writes copy the `witness` block from `get_fractal_context` unchanged and add a `client_request_id`. `get_fractal_context` replies `Fractal workshop is not mounted.` (503) until a Fractal scene is open; ask the user to open one.
