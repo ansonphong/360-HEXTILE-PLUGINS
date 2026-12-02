@@ -16,10 +16,21 @@ NODE = "012345abcdef"
 OLDER = "012345abcdee"
 GRAPH = f"/api/renders/{RENDER}/graph"
 OFFSET = f"/api/renders/{RENDER}/offset"
+CATALOG = "/api/plugins/catalog"
 POSE = {"yaw": 45, "pitch": -3.5, "roll": 0}
 REQUEST = {"render_id": RENDER, "parent_id": PARENT, **POSE}
 DIMENSIONS = {"width": 2048, "height": 1024}
 SECRET = "D:/private/renders/pano.png"
+BAKE_ACCESS = {
+    "available": True, "reason": None, "blockers": [], "inventory_state": "source",
+    "policy_state": "qualified", "snapshot_digest": "a" * 64,
+}
+CONTRIBUTION = {
+    "id": "tool", "type": "viewer.tool", "status": "supported",
+    "native_adapter": "offset.viewer.v1", "contract_version": "viewer-tool/1",
+    "operation_access": {"bake": BAKE_ACCESS},
+}
+PACKAGE = {"id": "hextile.edit.offset", "kind": "bundled", "contributions": [CONTRIBUTION]}
 
 
 def _json(status, value):
@@ -30,16 +41,37 @@ def test_apply_render_offset_posts_the_exact_parent_once_and_returns_no_path():
     tool = _tool("apply_render_offset")
     assert set(tool["inputSchema"]["required"]) == {"render_id", "parent_id", "yaw", "pitch"}
     assert tool["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
-    server, _, calls = _server({("POST", OFFSET): _json(
-        200, {"render_id": RENDER, "node_id": NODE, "path": SECRET, **DIMENSIONS},
-    )})
+    server, _, calls = _server({
+        ("GET", CATALOG): _json(200, {"packages": [PACKAGE]}),
+        ("POST", OFFSET): _json(200, {"render_id": RENDER, "node_id": NODE, "path": SECRET, **DIMENSIONS}),
+    })
     result = server.call_tool("apply_render_offset", {**REQUEST, "output_format": "jpg"})
     assert not result["isError"]
     assert _payload(result) == {"render_id": RENDER, "parent_id": PARENT, "node_id": NODE, **DIMENSIONS}
-    assert _native(calls) == [{
+    assert _native(calls) == [{"method": "GET", "path": CATALOG, "query": "", "body": None}, {
         "method": "POST", "path": OFFSET, "query": "",
         "body": {"parent_id": PARENT, **POSE, "output_format": "jpg"},
     }]
+
+
+@pytest.mark.parametrize("reply", [
+    _json(404, {"detail": "Not Found"}),
+    _json(200, {"packages": []}),
+    _json(200, {"packages": [{**PACKAGE, "kind": "external"}]}),
+    _json(200, {"packages": [{**PACKAGE, "contributions": [{**CONTRIBUTION, "native_adapter": "offset.next"}]}]}),
+    _json(200, {"packages": [{**PACKAGE, "contributions": [{**CONTRIBUTION, "contract_version": "viewer-tool/2"}]}]}),
+    _json(200, {"packages": [{**PACKAGE, "contributions": [{**CONTRIBUTION, "operation_access": {}}]}]}),
+    _json(200, {"packages": [{**PACKAGE, "contributions": [{**CONTRIBUTION, "operation_access": {"bake": {}}}]}]}),
+])
+def test_legacy_or_unsupported_peer_never_receives_the_offset_post(reply):
+    server, _, calls = _server({
+        ("GET", CATALOG): reply,
+        ("POST", OFFSET): _json(200, {"render_id": RENDER, "node_id": NODE, "path": SECRET, **DIMENSIONS}),
+    })
+    result = server.call_tool("apply_render_offset", REQUEST)
+    assert result["isError"]
+    assert _payload(result)["code"] == "offset_update_required"
+    assert [call["path"] for call in _native(calls)] == [CATALOG]
 
 
 @pytest.mark.parametrize("change", [
@@ -66,7 +98,12 @@ def test_invalid_offset_input_sends_no_native_request(change):
     ("down", "offset_outcome_unknown"),
 ])
 def test_offset_safe_refusal_and_unknown_outcome_never_replay(reply, code):
-    server, _, calls = _server({("POST", OFFSET): reply})
+    denied = {**BAKE_ACCESS, "available": False, "reason": "disabled"}
+    contribution = {**CONTRIBUTION, "operation_access": {"bake": denied}}
+    server, _, calls = _server({
+        ("GET", CATALOG): _json(200, {"packages": [{**PACKAGE, "contributions": [contribution]}]}),
+        ("POST", OFFSET): reply,
+    })
     result = server.call_tool("apply_render_offset", REQUEST)
     assert result["isError"]
     error = _payload(result)
@@ -77,10 +114,11 @@ def test_offset_safe_refusal_and_unknown_outcome_never_replay(reply, code):
         assert error["receipt"] == {
             "state": "unknown", "render_id": RENDER, "parent_id": PARENT, "reconcile": "list_render_offsets",
         }
-    assert [call["path"] for call in _native(calls)] == [OFFSET]
+    assert [call["path"] for call in _native(calls)] == [CATALOG, OFFSET]
 
 
-def test_offset_neither_reconnects_nor_follows_an_actual_redirect():
+@pytest.mark.parametrize("redirect_path", [CATALOG, OFFSET])
+def test_offset_neither_reconnects_nor_follows_an_actual_redirect(redirect_path):
     requests = []
 
     class Redirect(BaseHTTPRequestHandler):
@@ -92,8 +130,15 @@ def test_offset_neither_reconnects_nor_follows_an_actual_redirect():
 
         def do_GET(self):
             requests.append(("GET", self.path))
-            self.send_response(404)
+            if self.path == redirect_path:
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
+            self.send_response(200 if self.path == CATALOG else 404)
             self.end_headers()
+            if self.path == CATALOG:
+                self.wfile.write(json.dumps({"packages": [PACKAGE]}).encode())
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Redirect) as native:
         thread = threading.Thread(target=native.serve_forever, daemon=True)
@@ -103,9 +148,13 @@ def test_offset_neither_reconnects_nor_follows_an_actual_redirect():
             client.keep_alive = True
             with pytest.raises(HextileClientError) as refused:
                 client.apply_render_offset(**REQUEST)
-            assert refused.value.kind == "offset_outcome_unknown"
             assert refused.value.status_code == 302
-            assert requests == [("POST", OFFSET)]
+            if redirect_path == CATALOG:
+                assert refused.value.kind == "http"
+                assert requests == [("GET", CATALOG)]
+            else:
+                assert refused.value.kind == "offset_outcome_unknown"
+                assert requests == [("GET", CATALOG), ("POST", OFFSET)]
         finally:
             native.shutdown()
             thread.join()

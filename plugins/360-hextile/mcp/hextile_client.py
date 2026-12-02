@@ -4186,6 +4186,7 @@ RENDER_OFFSET_PAGE_MAX = 50
 _OFFSET_GRAPH_MAX_BYTES = 1024 * 1024
 _OFFSET_ACK_MAX_BYTES = 16 * 1024
 _OFFSET_ANGLES = ("yaw", "pitch", "roll")
+_OFFSET_PACKAGE_ID = "hextile.edit.offset"
 _OFFSET_TIMESTAMP = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
     r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})?"
@@ -4234,6 +4235,36 @@ def _offset_refusal(exc: HextileClientError) -> HextileClientError:
     return HextileClientError(
         message, status_code=status, kind="mcp_disabled" if code == "mcp_disabled" else "http",
         code=code, body=json.dumps({"detail": {"code": code}}),
+    )
+
+
+def _offset_contract_supported(catalog: dict[str, Any]) -> bool:
+    packages = [row for row in catalog["packages"] if row.get("id") == _OFFSET_PACKAGE_ID]
+    if len(packages) != 1 or packages[0].get("kind") != "bundled":
+        return False
+    contributions = packages[0].get("contributions")
+    if type(contributions) is not list:
+        return False
+    tools = [row for row in contributions if type(row) is dict and row.get("id") == "tool"]
+    if len(tools) != 1:
+        return False
+    tool = tools[0]
+    access = tool.get("operation_access")
+    bake = access.get("bake") if type(access) is dict else None
+    return (
+        tool.get("type") == "viewer.tool"
+        and tool.get("status") == "supported"
+        and tool.get("native_adapter") == "offset.viewer.v1"
+        and tool.get("contract_version") == "viewer-tool/1"
+        and type(bake) is dict and type(bake.get("available")) is bool
+        and bake.get("policy_state") == "qualified"
+    )
+
+
+def _offset_update_required() -> HextileClientError:
+    return HextileClientError(
+        "Update 360 Hextile to use the supported Offset plugin operation.",
+        status_code=501, kind="other", code="offset_update_required",
     )
 
 
@@ -5330,6 +5361,28 @@ class Client:
             "/api/prompts/describe-source", body, timeout=LONG_OPERATION_TIMEOUT_S
         )
 
+    def _require_offset_contract(self, base: str) -> None:
+        # The legacy APP also exposes /offset. Qualify the peer before sending a write.
+        try:
+            catalog = _project_plugin_catalog(self.request_json(
+                "GET", base + "api/plugins/catalog", max_bytes=_DISCOVERY_MAX_BYTES,
+                too_large_code="response_too_large", follow_redirects=False,
+            ))
+        except HextileClientError as exc:
+            if exc.kind == "app_down":
+                raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
+            if exc.kind == "http" and exc.status_code in {404, 405}:
+                raise _offset_update_required() from exc
+            if exc.kind == "other" and exc.status_code != 413:
+                raise _offset_update_required() from exc
+            raise _offset_refusal(exc) from exc
+        except http.client.HTTPException as exc:
+            raise HextileClientError(
+                "The APP did not return its plugin catalog.", status_code=502, kind="other",
+            ) from exc
+        if not _offset_contract_supported(catalog):
+            raise _offset_update_required()
+
     def apply_render_offset(
         self, render_id: str, parent_id: str, yaw: float, pitch: float, roll: float = 0,
         output_format: str = "png",
@@ -5341,11 +5394,13 @@ class Client:
             raise HextileClientError("Offset angles must be finite numbers in degrees.", status_code=422, kind="other")
         if output_format not in ("png", "jpg"):
             raise HextileClientError("Offset output_format must be png or jpg.", status_code=422, kind="other")
+        base = self._url("/")
+        self._require_offset_contract(base)
         body = {"parent_id": parent_id, "yaw": yaw, "pitch": pitch, "roll": roll, "output_format": output_format}
         status = None
         try:
             result = self.request_json(
-                "POST", f"/api/renders/{render_id}/offset", body, timeout=LONG_OPERATION_TIMEOUT_S,
+                "POST", base + f"api/renders/{render_id}/offset", body, timeout=LONG_OPERATION_TIMEOUT_S,
                 max_bytes=_OFFSET_ACK_MAX_BYTES, too_large_code="offset_ack_too_large", follow_redirects=False,
             )
             if (type(result) is dict and result.get("render_id") == render_id
