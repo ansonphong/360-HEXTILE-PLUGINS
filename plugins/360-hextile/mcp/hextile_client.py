@@ -4246,7 +4246,8 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
     packages = [row for row in catalog["packages"] if row.get("id") == package_id]
     if len(packages) != 1 or packages[0].get("kind") != "bundled":
         return None
-    contributions = packages[0].get("contributions")
+    package = packages[0]
+    contributions = package.get("contributions")
     if type(contributions) is not list:
         return None
     tools = [row for row in contributions if type(row) is dict and row.get("id") == "tool"]
@@ -4255,7 +4256,7 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
     tool = tools[0]
     access = tool.get("operation_access")
     bake = access.get("bake") if type(access) is dict else None
-    if (
+    if not (
         tool.get("type") == "viewer.tool"
         and tool.get("status") == "supported"
         and tool.get("native_adapter") == f"{operation}.viewer.v1"
@@ -4263,8 +4264,22 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         and type(bake) is dict and type(bake.get("available")) is bool
         and bake.get("policy_state") == "qualified"
     ):
+        return None
+    if operation == "offset":
         return bake
-    return None
+
+    # The public catalog projects the source schema and descriptor version. It omits host_api.
+    implementation = package.get("implementation")
+    if (
+        package.get("version") != "1" or type(package.get("schema_version")) is not int
+        or package["schema_version"] != 1 or package.get("host_api", "1") != "1"
+        or type(implementation) is not dict or implementation.get("kind") != "bundled"
+        or implementation.get("descriptor_version") != "1" or type(package.get("enabled")) is not bool
+        or len(contributions) != 1 or type(tool.get("schema_version")) is not int or tool["schema_version"] != 1
+        or tool.get("enablement_setting") != "edit_mirror_enabled" or type(tool.get("available")) is not bool
+    ):
+        return None
+    return {**bake, "available": package["enabled"] and tool["available"] and bake["available"]}
 
 
 def _render_transform_update_required(operation: _RenderTransform) -> HextileClientError:
@@ -5248,7 +5263,8 @@ class Client:
             preferences = _project_preferences(result, required_fields=body.keys())
             for tool in ("offset", "mirror"):
                 key = f"edit_{tool}_enabled"
-                if key in body and preferences[key] is not body[key]:
+                requested = body.get(key)
+                if requested is not None and preferences[key] is not requested:
                     raise _discovery_malformed(f"{tool.capitalize()} preference acknowledgement did not match the change")
             return preferences
 

@@ -21,9 +21,14 @@ DIMENSIONS = {"width": 2048, "height": 1024}
 SECRET = "D:/private/renders/pano.png"
 BAKE = {"available": True, "policy_state": "qualified"}
 TOOL = {
-    "id": "tool", "type": "viewer.tool", "status": "supported",
+    "id": "tool", "type": "viewer.tool", "schema_version": 1, "status": "supported",
     "native_adapter": "mirror.viewer.v1", "contract_version": "viewer-tool/1",
+    "enablement_setting": "edit_mirror_enabled", "available": True,
     "operation_access": {"bake": BAKE},
+}
+PACKAGE = {
+    "id": "hextile.edit.mirror", "kind": "bundled", "version": "1", "schema_version": 1, "enabled": True,
+    "implementation": {"kind": "bundled", "descriptor_version": "1"},
 }
 
 
@@ -33,7 +38,7 @@ def _json(status, value):
 
 def _catalog(tool=TOOL, **package_changes):
     return _json(200, {"packages": [{
-        "id": "hextile.edit.mirror", "kind": "bundled", "contributions": [tool], **package_changes,
+        **PACKAGE, "contributions": [tool], **package_changes,
     }]})
 
 
@@ -73,6 +78,13 @@ def test_mirror_invalid_arguments_are_refused_before_native_io(change):
 @pytest.mark.parametrize("catalog", [
     _json(404, {"detail": "Not Found"}), _json(200, {"packages": []}),
     _catalog(kind="external"), _catalog(contributions=[TOOL, TOOL]),
+    _catalog(contributions=[TOOL, {**TOOL, "id": "other"}]),
+    _catalog(version="2"), _catalog(schema_version=True), _catalog(enabled=None), _catalog(host_api="2"),
+    _catalog(implementation={"kind": "external", "descriptor_version": "1"}),
+    _catalog(implementation={"kind": "bundled", "descriptor_version": "2"}),
+    _json(200, {"packages": [{"id": PACKAGE["id"], "kind": "bundled", "contributions": [TOOL]}]}),
+    _catalog({**TOOL, "schema_version": "1"}), _catalog({**TOOL, "available": "true"}),
+    _catalog({**TOOL, "enablement_setting": "edit_offset_enabled"}),
     _catalog({**TOOL, "id": "other"}), _catalog({**TOOL, "type": "image.operation"}),
     _catalog({**TOOL, "native_adapter": "mirror.viewer.v2"}),
     _catalog({**TOOL, "contract_version": "viewer-tool/2"}),
@@ -98,11 +110,22 @@ def test_mirror_rechecks_catalog_before_a_later_bake():
     server, _, calls = _server(responses)
     assert not server.call_tool("apply_render_mirror", REQUEST)["isError"]
     disabled = {**BAKE, "available": False, "reason": "disabled"}
-    responses[("GET", CATALOG)] = _catalog({**TOOL, "operation_access": {"bake": disabled}})
+    responses[("GET", CATALOG)] = _catalog({
+        **TOOL, "available": False, "reason": "disabled", "operation_access": {"bake": disabled},
+    }, enabled=False)
     denied = server.call_tool("apply_render_mirror", REQUEST)
     assert denied["isError"]
     assert _payload(denied)["code"] == "plugin_operation_unavailable"
     assert [call["path"] for call in _native(calls)] == [CATALOG, MIRROR, CATALOG]
+
+
+@pytest.mark.parametrize("catalog", [_catalog(enabled=False), _catalog({**TOOL, "available": False})])
+def test_mirror_requires_package_and_contribution_availability_even_if_bake_is_advertised(catalog):
+    server, _, calls = _server({("GET", CATALOG): catalog})
+    result = server.call_tool("apply_render_mirror", REQUEST)
+    assert result["isError"]
+    assert _payload(result)["code"] == "plugin_operation_unavailable"
+    assert [call["path"] for call in _native(calls)] == [CATALOG]
 
 
 @pytest.mark.parametrize("ack,code", [
@@ -163,6 +186,7 @@ def test_mirror_reports_the_graph_limit_instead_of_a_false_empty_page():
     assert result["isError"]
     assert _payload(result)["code"] == "mirror_graph_too_large"
 
+
 def test_mirror_preference_is_optional_for_old_peers_and_checks_the_write_acknowledgement():
     old = _preferences()
     old.pop("edit_mirror_enabled", None)
@@ -181,3 +205,16 @@ def test_mirror_preference_is_optional_for_old_peers_and_checks_the_write_acknow
         else:
             assert result["kind"] == "settings_outcome_unknown"
         assert _native(calls)[-1]["body"] == change["changes"]
+
+
+@pytest.mark.parametrize("preference", ["edit_mirror_enabled", "edit_offset_enabled"])
+def test_mixed_preference_patch_accepts_native_acknowledgement_of_a_noop_null(preference):
+    current = _preferences(**{preference: True, "show_chat_icon": False})
+    updated = {**current, "show_chat_icon": True}
+    changes = {preference: None, "show_chat_icon": True}
+    server, _, calls = _server({("GET", SETTINGS): _json(200, current), ("PATCH", SETTINGS): _json(200, updated)})
+    result = server.call_tool("update_app_preferences", {"changes": changes})
+    assert not result["isError"]
+    assert _payload(result)[preference] is True
+    assert _payload(result)["show_chat_icon"] is True
+    assert [(row["method"], row["body"]) for row in _native(calls)] == [("GET", None), ("PATCH", changes)]
