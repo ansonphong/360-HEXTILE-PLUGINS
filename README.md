@@ -367,6 +367,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `delete_reframe_shot` | Delete one explicitly confirmed saved shot. |
 | `apply_render_offset` | Apply a spherical rotation to an exact saved source node after approval. |
 | `list_render_offsets` | Inspect a bounded page of committed render Offset nodes. |
+| `apply_render_mirror` | Bake Spherical Mirror on an exact saved source node after approval. |
+| `list_render_mirrors` | Inspect a bounded page of committed Spherical Mirror nodes. |
 
 </details>
 

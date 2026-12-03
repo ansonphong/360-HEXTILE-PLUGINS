@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Callable, Collection, Mapping, Optional
+from typing import Any, Callable, Collection, Literal, Mapping, Optional
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT_S = 30.0
@@ -3757,6 +3757,7 @@ _PREFERENCE_BOOLS = (
     "edit_flux_schnell_enabled",
     "edit_reframe_enabled",
     "edit_offset_enabled",
+    "edit_mirror_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
     "export_sequential_naming",
@@ -3846,7 +3847,7 @@ def _preference_changes(value: Any) -> dict[str, Any]:
 
 # Preferences an older APP peer may not have; it ignores them in a PATCH.
 _NEWER_PREFERENCES = frozenset({
-    "edit_reframe_enabled", "edit_offset_enabled", "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
+    "edit_reframe_enabled", "edit_offset_enabled", "edit_mirror_enabled", "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
     "edit_telestyle_enabled", "edit_z_image_enabled",
     "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
     "edit_chroma_enabled", "edit_flux_schnell_enabled",
@@ -4179,58 +4180,60 @@ def _public_status_error(exc: HextileClientError) -> HextileClientError:
     return HextileClientError("Request failed", status_code=status, kind="http")
 
 
-RENDER_OFFSET_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
-RENDER_OFFSET_NODE_ID_PATTERN = r"^[0-9a-f]{12}$"
-RENDER_OFFSET_PAGE_SIZE = 20
-RENDER_OFFSET_PAGE_MAX = 50
-_OFFSET_GRAPH_MAX_BYTES = 1024 * 1024
-_OFFSET_ACK_MAX_BYTES = 16 * 1024
-_OFFSET_ANGLES = ("yaw", "pitch", "roll")
-_OFFSET_PACKAGE_ID = "hextile.edit.offset"
-_OFFSET_TIMESTAMP = re.compile(
+RENDER_TRANSFORM_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
+RENDER_TRANSFORM_NODE_ID_PATTERN = r"^[0-9a-f]{12}$"
+RENDER_TRANSFORM_PAGE_SIZE = 20
+RENDER_TRANSFORM_PAGE_MAX = 50
+_RENDER_TRANSFORM_GRAPH_MAX_BYTES = 1024 * 1024
+_RENDER_TRANSFORM_ACK_MAX_BYTES = 16 * 1024
+_RENDER_TRANSFORM_TIMESTAMP = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
     r"(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})?"
 )
-_OFFSET_NATIVE_REFUSALS = {
-    "license_required": "Activate a license to apply Offset.",
-    "license_revalidation_required": "Revalidate the APP license before applying Offset.",
-    "feature_not_licensed": "The APP license does not include this operation.",
-    "mcp_disabled": "MCP access is disabled in Settings.",
-    "plugin_operation_unavailable": "Offset is unavailable. Check get_plugin_catalog for its availability.",
-}
-_OFFSET_HTTP_REFUSALS = {
-    401: ("offset_forbidden", "The APP did not authorize this Offset request."),
-    402: ("license_required", "Check the APP license before applying Offset."),
-    403: ("offset_forbidden", "The APP did not authorize this Offset request."),
-    404: ("offset_source_unavailable", "The render, source node, or Offset route is unavailable."),
-    409: ("offset_conflict", "The APP could not use this source now. Check the render and GPU activity."),
-    422: ("offset_invalid_request", "The APP refused the Offset request as invalid."),
-}
+_MIRROR_MODES = ("fold", "reflect")
+_MIRROR_DEFAULT_FORMAT = object()
+_RenderTransform = Literal["offset", "mirror"]
 
 
-def _offset_id(value: Any, pattern: str = RENDER_OFFSET_ID_PATTERN) -> bool:
+def _render_transform_id(value: Any, pattern: str = RENDER_TRANSFORM_ID_PATTERN) -> bool:
     return type(value) is str and re.fullmatch(pattern, value) is not None
 
 
-def _offset_angle(value: Any) -> bool:
-    # The native request parses IEEE 754 doubles. Guard large JSON integers as well as NaN/Infinity.
+def _render_transform_angle(value: Any) -> bool:
+    # The native requests parse IEEE 754 doubles. Also reject JSON integers that overflow.
     return type(value) in {int, float} and -sys.float_info.max <= value <= sys.float_info.max
 
 
-def _offset_dimensions(value: Any) -> bool:
+def _render_transform_dimensions(value: Any) -> bool:
     return all(type(value.get(key)) is int and value[key] > 0 for key in ("width", "height"))
 
 
-def _offset_refusal(exc: HextileClientError) -> HextileClientError:
+def _render_transform_refusal(exc: HextileClientError, operation: _RenderTransform) -> HextileClientError:
     if exc.kind in {ENDPOINT_UNVERIFIED, UNSUPPORTED_CONNECTIVITY}:
         return exc
-    code = _safe_detail(exc.body)
+    label = operation.capitalize()
+    detail = _safe_detail(exc.body)
     status = exc.status_code
-    if code in _OFFSET_NATIVE_REFUSALS:
-        message = _OFFSET_NATIVE_REFUSALS[code]
+    native_refusals = {
+        "license_required": f"Activate a license to apply {label}.",
+        "license_revalidation_required": f"Revalidate the APP license before applying {label}.",
+        "feature_not_licensed": "The APP license does not include this operation.",
+        "mcp_disabled": "MCP access is disabled in Settings.",
+        "plugin_operation_unavailable": f"{label} is unavailable. Check get_plugin_catalog for its availability.",
+    }
+    http_refusals = {
+        401: (f"{operation}_forbidden", f"The APP did not authorize this {label} request."),
+        402: ("license_required", f"Check the APP license before applying {label}."),
+        404: (f"{operation}_source_unavailable", f"The render, source node, or {label} route is unavailable."),
+        409: (f"{operation}_conflict", "The APP could not use this source now. Check the render and GPU activity."),
+        422: (f"{operation}_invalid_request", f"The APP refused the {label} request as invalid."),
+    }
+    http_refusals[403] = http_refusals[401]
+    if detail in native_refusals:
+        code, message = detail, native_refusals[detail]
     else:
-        code, message = _OFFSET_HTTP_REFUSALS.get(status, (
-            "offset_refused", "The APP could not complete the Offset request.",
+        code, message = http_refusals.get(status, (
+            f"{operation}_refused", f"The APP could not complete the {label} request.",
         ))
     return HextileClientError(
         message, status_code=status, kind="mcp_disabled" if code == "mcp_disabled" else "http",
@@ -4238,49 +4241,63 @@ def _offset_refusal(exc: HextileClientError) -> HextileClientError:
     )
 
 
-def _offset_contract_supported(catalog: dict[str, Any]) -> bool:
-    packages = [row for row in catalog["packages"] if row.get("id") == _OFFSET_PACKAGE_ID]
+def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTransform) -> dict[str, Any] | None:
+    package_id = f"hextile.edit.{operation}"
+    packages = [row for row in catalog["packages"] if row.get("id") == package_id]
     if len(packages) != 1 or packages[0].get("kind") != "bundled":
-        return False
+        return None
     contributions = packages[0].get("contributions")
     if type(contributions) is not list:
-        return False
+        return None
     tools = [row for row in contributions if type(row) is dict and row.get("id") == "tool"]
     if len(tools) != 1:
-        return False
+        return None
     tool = tools[0]
     access = tool.get("operation_access")
     bake = access.get("bake") if type(access) is dict else None
-    return (
+    if (
         tool.get("type") == "viewer.tool"
         and tool.get("status") == "supported"
-        and tool.get("native_adapter") == "offset.viewer.v1"
+        and tool.get("native_adapter") == f"{operation}.viewer.v1"
         and tool.get("contract_version") == "viewer-tool/1"
         and type(bake) is dict and type(bake.get("available")) is bool
         and bake.get("policy_state") == "qualified"
-    )
+    ):
+        return bake
+    return None
 
 
-def _offset_update_required() -> HextileClientError:
+def _render_transform_update_required(operation: _RenderTransform) -> HextileClientError:
     return HextileClientError(
-        "Update 360 Hextile to use the supported Offset plugin operation.",
-        status_code=501, kind="other", code="offset_update_required",
+        f"Update 360 Hextile to use the supported {operation.capitalize()} plugin operation.",
+        status_code=501, kind="other", code=f"{operation}_update_required",
     )
 
 
-def _project_render_offset_node(node: dict[str, Any]) -> dict[str, Any]:
+def _project_render_transform_node(node: dict[str, Any], operation: _RenderTransform) -> dict[str, Any]:
     params = node.get("params")
     parent = node.get("parent")
     created = node.get("created_at")
-    if (not _offset_id(node.get("id"), RENDER_OFFSET_NODE_ID_PATTERN)
-            or parent is not None and not _offset_id(parent)
-            or type(params) is not dict or not all(_offset_angle(params.get(key)) for key in _OFFSET_ANGLES)
-            or not _offset_dimensions(node)
-            or type(created) is not str or not _OFFSET_TIMESTAMP.fullmatch(created)):
-        raise HextileClientError("Invalid committed Offset node.", status_code=502, kind="other")
+    if (not _render_transform_id(node.get("id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
+            or parent is not None and not _render_transform_id(parent)
+            or type(params) is not dict
+            or not _render_transform_dimensions(node)
+            or type(created) is not str or not _RENDER_TRANSFORM_TIMESTAMP.fullmatch(created)):
+        raise HextileClientError(f"Invalid committed {operation.capitalize()} node.", status_code=502, kind="other")
+    if operation == "mirror":
+        yaw = params.get("axis_yaw")
+        pitch = params.get("axis_pitch")
+        fields = ("mode", "axis_yaw", "axis_pitch")
+        valid = (params.get("mode") in _MIRROR_MODES and _render_transform_angle(yaw) and -180 < yaw <= 180
+                 and _render_transform_angle(pitch) and -90 <= pitch <= 90)
+    else:
+        fields = ("yaw", "pitch", "roll")
+        valid = all(_render_transform_angle(params.get(key)) for key in fields)
+    if not valid:
+        raise HextileClientError(f"Invalid committed {operation.capitalize()} node.", status_code=502, kind="other")
     return {
         "node_id": node["id"], "parent_id": parent, "created_at": created,
-        **{key: params[key] for key in _OFFSET_ANGLES},
+        **{key: params[key] for key in fields},
         "width": node["width"], "height": node["height"],
     }
 
@@ -5229,9 +5246,10 @@ class Client:
 
         def project(result: Any) -> dict[str, Any]:
             preferences = _project_preferences(result, required_fields=body.keys())
-            requested_offset = body.get("edit_offset_enabled")
-            if requested_offset is not None and preferences["edit_offset_enabled"] is not requested_offset:
-                raise _discovery_malformed("Offset preference acknowledgement did not match the change")
+            for tool in ("offset", "mirror"):
+                key = f"edit_{tool}_enabled"
+                if key in body and preferences[key] is not body[key]:
+                    raise _discovery_malformed(f"{tool.capitalize()} preference acknowledgement did not match the change")
             return preferences
 
         return self._write_status(
@@ -5361,8 +5379,8 @@ class Client:
             "/api/prompts/describe-source", body, timeout=LONG_OPERATION_TIMEOUT_S
         )
 
-    def _require_offset_contract(self, base: str) -> None:
-        # The legacy APP also exposes /offset. Qualify the peer before sending a write.
+    def _require_render_transform_contract(self, base: str, operation: _RenderTransform) -> None:
+        # Legacy APPs expose these same routes. Qualify the peer before sending a write.
         try:
             catalog = _project_plugin_catalog(self.request_json(
                 "GET", base + "api/plugins/catalog", max_bytes=_DISCOVERY_MAX_BYTES,
@@ -5372,88 +5390,136 @@ class Client:
             if exc.kind == "app_down":
                 raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
             if exc.kind == "http" and exc.status_code in {404, 405}:
-                raise _offset_update_required() from exc
+                raise _render_transform_update_required(operation) from exc
             if exc.kind == "other" and exc.status_code != 413:
-                raise _offset_update_required() from exc
-            raise _offset_refusal(exc) from exc
+                raise _render_transform_update_required(operation) from exc
+            raise _render_transform_refusal(exc, operation) from exc
         except http.client.HTTPException as exc:
             raise HextileClientError(
                 "The APP did not return its plugin catalog.", status_code=502, kind="other",
             ) from exc
-        if not _offset_contract_supported(catalog):
-            raise _offset_update_required()
+        access = _render_transform_bake_access(catalog, operation)
+        if access is None:
+            raise _render_transform_update_required(operation)
+        if operation == "mirror" and access["available"] is False:
+            raise HextileClientError(
+                "Mirror is unavailable. Check get_plugin_catalog for its availability.",
+                status_code=409, kind="http", code="plugin_operation_unavailable",
+            )
 
     def apply_render_offset(
         self, render_id: str, parent_id: str, yaw: float, pitch: float, roll: float = 0,
         output_format: str = "png",
     ) -> dict[str, Any]:
         """Make one native commit attempt from the specified saved graph node."""
-        if not _offset_id(render_id) or not _offset_id(parent_id):
+        if not _render_transform_id(render_id) or not _render_transform_id(parent_id):
             raise HextileClientError("Offset needs an exact render_id and parent_id.", status_code=422, kind="other")
-        if not all(_offset_angle(angle) for angle in (yaw, pitch, roll)):
+        if not all(_render_transform_angle(angle) for angle in (yaw, pitch, roll)):
             raise HextileClientError("Offset angles must be finite numbers in degrees.", status_code=422, kind="other")
         if output_format not in ("png", "jpg"):
             raise HextileClientError("Offset output_format must be png or jpg.", status_code=422, kind="other")
+        return self._apply_render_transform("offset", render_id, {
+            "parent_id": parent_id, "yaw": yaw, "pitch": pitch, "roll": roll, "output_format": output_format,
+        })
+
+    def apply_render_mirror(
+        self, render_id: str, parent_id: str, mode: str, axis_yaw: float, axis_pitch: float,
+        output_format: object = _MIRROR_DEFAULT_FORMAT,
+    ) -> dict[str, Any]:
+        """Bake a spherical Mirror from an exact saved source."""
+        if not _render_transform_id(render_id) or not _render_transform_id(parent_id):
+            raise HextileClientError("Mirror needs an exact render_id and parent_id.", status_code=422, kind="other")
+        if mode not in _MIRROR_MODES:
+            raise HextileClientError("Mirror mode must be fold or reflect.", status_code=422, kind="other")
+        if (not _render_transform_angle(axis_yaw) or not _render_transform_angle(axis_pitch)
+                or not -90 <= axis_pitch <= 90):
+            raise HextileClientError("Mirror axes must be finite and axis_pitch must be within [-90, 90] degrees.",
+                                     status_code=422, kind="other")
+        body: dict[str, Any] = {"parent_id": parent_id, "mode": mode, "axis_yaw": axis_yaw, "axis_pitch": axis_pitch}
+        if output_format is not _MIRROR_DEFAULT_FORMAT:
+            if output_format not in ("png", "jpg"):
+                raise HextileClientError("Mirror output_format must be png or jpg.", status_code=422, kind="other")
+            body["output_format"] = output_format
+        return self._apply_render_transform("mirror", render_id, body)
+
+    def _apply_render_transform(
+        self, operation: _RenderTransform, render_id: str, body: dict[str, Any],
+    ) -> dict[str, Any]:
         base = self._url("/")
-        self._require_offset_contract(base)
-        body = {"parent_id": parent_id, "yaw": yaw, "pitch": pitch, "roll": roll, "output_format": output_format}
+        self._require_render_transform_contract(base, operation)
         status = None
         try:
             result = self.request_json(
-                "POST", base + f"api/renders/{render_id}/offset", body, timeout=LONG_OPERATION_TIMEOUT_S,
-                max_bytes=_OFFSET_ACK_MAX_BYTES, too_large_code="offset_ack_too_large", follow_redirects=False,
+                "POST", base + f"api/renders/{render_id}/{operation}", body, timeout=LONG_OPERATION_TIMEOUT_S,
+                max_bytes=_RENDER_TRANSFORM_ACK_MAX_BYTES, too_large_code=f"{operation}_ack_too_large",
+                follow_redirects=False,
             )
             if (type(result) is dict and result.get("render_id") == render_id
-                    and _offset_id(result.get("node_id"), RENDER_OFFSET_NODE_ID_PATTERN)
-                    and _offset_dimensions(result)):
+                    and _render_transform_id(result.get("node_id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
+                    and _render_transform_dimensions(result)):
                 return {
-                    "render_id": render_id, "parent_id": parent_id, "node_id": result["node_id"],
+                    "render_id": render_id, "parent_id": body["parent_id"], "node_id": result["node_id"],
                     "width": result["width"], "height": result["height"],
                 }
         except HextileClientError as exc:
             status = exc.status_code
             # A native 4xx refusal occurs before commit. A server error can occur after publication.
             if exc.kind == "http" and status is not None and 400 <= status < 500 and status != 408:
-                raise _offset_refusal(exc) from exc
+                raise _render_transform_refusal(exc, operation) from exc
             if exc.kind in {ENDPOINT_UNVERIFIED, UNSUPPORTED_CONNECTIVITY}:
                 raise
         except http.client.HTTPException:
             pass
+        kind = f"{operation}_outcome_unknown"
+        reconcile = f"list_render_{operation}s"
         raise HextileClientError(
-            "Offset outcome is unknown.", status_code=status, kind="offset_outcome_unknown",
-            code="offset_outcome_unknown",
-            next_step="Use list_render_offsets with the original render_id and parent_id to check the "
+            f"{operation.capitalize()} outcome is unknown.", status_code=status, kind=kind, code=kind,
+            next_step=f"Use {reconcile} with the original render_id and parent_id to check the "
                       "committed nodes. Use the node_id if known. Report any ambiguity. Do not replay the write.",
-            receipt={"state": "unknown", "render_id": render_id, "parent_id": parent_id,
-                     "reconcile": "list_render_offsets"},
+            receipt={"state": "unknown", "render_id": render_id, "parent_id": body["parent_id"],
+                     "reconcile": reconcile},
         )
 
     def list_render_offsets(
         self, render_id: str, parent_id: str | None = None, node_id: str | None = None,
-        limit: int = RENDER_OFFSET_PAGE_SIZE, after_node_id: str | None = None,
+        limit: int = RENDER_TRANSFORM_PAGE_SIZE, after_node_id: str | None = None,
     ) -> dict[str, Any]:
         """Project a bounded page of final Offset nodes from the existing native graph."""
-        if (not _offset_id(render_id)
-                or parent_id is not None and not _offset_id(parent_id)
-                or node_id is not None and not _offset_id(node_id, RENDER_OFFSET_NODE_ID_PATTERN)
-                or after_node_id is not None and not _offset_id(after_node_id, RENDER_OFFSET_NODE_ID_PATTERN)
-                or type(limit) is not int or not 1 <= limit <= RENDER_OFFSET_PAGE_MAX
+        return self._list_render_transforms("offset", render_id, parent_id, node_id, limit, after_node_id)
+
+    def list_render_mirrors(
+        self, render_id: str, parent_id: str | None = None, node_id: str | None = None,
+        limit: int = RENDER_TRANSFORM_PAGE_SIZE, after_node_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Project a bounded page of final Mirror nodes even when bake is disabled."""
+        return self._list_render_transforms("mirror", render_id, parent_id, node_id, limit, after_node_id)
+
+    def _list_render_transforms(
+        self, operation: _RenderTransform, render_id: str, parent_id: str | None, node_id: str | None,
+        limit: int, after_node_id: str | None,
+    ) -> dict[str, Any]:
+        label = operation.capitalize()
+        if (not _render_transform_id(render_id)
+                or parent_id is not None and not _render_transform_id(parent_id)
+                or node_id is not None and not _render_transform_id(node_id, RENDER_TRANSFORM_NODE_ID_PATTERN)
+                or after_node_id is not None and not _render_transform_id(after_node_id, RENDER_TRANSFORM_NODE_ID_PATTERN)
+                or type(limit) is not int or not 1 <= limit <= RENDER_TRANSFORM_PAGE_MAX
                 or node_id is not None and after_node_id is not None):
-            raise HextileClientError("Invalid Offset graph filters or page size.", status_code=422, kind="other")
+            raise HextileClientError(f"Invalid {label} graph filters or page size.", status_code=422, kind="other")
         try:
             graph = self.request_json(
-                "GET", f"/api/renders/{render_id}/graph", max_bytes=_OFFSET_GRAPH_MAX_BYTES,
-                too_large_code="offset_graph_too_large", follow_redirects=False,
+                "GET", f"/api/renders/{render_id}/graph", max_bytes=_RENDER_TRANSFORM_GRAPH_MAX_BYTES,
+                too_large_code=f"{operation}_graph_too_large", follow_redirects=False,
             )
         except HextileClientError as exc:
             if exc.kind == "app_down":
                 raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
             if exc.kind == "other" and exc.status_code == 413:
-                raise HextileClientError("The render graph exceeds the Offset read limit.", status_code=413,
-                                         kind="other", code="offset_graph_too_large") from exc
+                raise HextileClientError(f"The render graph exceeds the {label} read limit.", status_code=413,
+                                         kind="other", code=f"{operation}_graph_too_large") from exc
             if exc.kind == "other" and 200 <= (exc.status_code or 0) < 300:
                 raise HextileClientError("Invalid render graph response.", status_code=502, kind="other") from exc
-            raise _offset_refusal(exc) from exc
+            raise _render_transform_refusal(exc, operation) from exc
         except http.client.HTTPException as exc:
             raise HextileClientError("The APP did not return the render graph.", status_code=502, kind="other") from exc
         if type(graph) is not dict or type(graph.get("nodes")) is not list:
@@ -5461,7 +5527,7 @@ class Client:
         rows = []
         past_cursor = after_node_id is None
         for node in reversed(graph["nodes"]):
-            if (type(node) is not dict or node.get("op") != "offset" or node.get("status") != "final"
+            if (type(node) is not dict or node.get("op") != operation or node.get("status") != "final"
                     or parent_id is not None and node.get("parent") != parent_id
                     or node_id is not None and node.get("id") != node_id):
                 continue
@@ -5469,12 +5535,12 @@ class Client:
                 past_cursor = node.get("id") == after_node_id
                 continue
             if len(rows) == limit:
-                return {"render_id": render_id, "offsets": rows, "next_after_node_id": rows[-1]["node_id"]}
-            rows.append(_project_render_offset_node(node))
+                return {"render_id": render_id, f"{operation}s": rows, "next_after_node_id": rows[-1]["node_id"]}
+            rows.append(_project_render_transform_node(node, operation))
         if not past_cursor:
-            raise HextileClientError("Offset page cursor is stale. Start a new page.", status_code=409,
-                                     kind="other", code="offset_cursor_stale")
-        return {"render_id": render_id, "offsets": rows, "next_after_node_id": None}
+            raise HextileClientError(f"{label} page cursor is stale. Start a new page.", status_code=409,
+                                     kind="other", code=f"{operation}_cursor_stale")
+        return {"render_id": render_id, f"{operation}s": rows, "next_after_node_id": None}
 
     def _reframe_path(self, render_id: str, shot_id: str | None = None) -> str:
         path = f"/api/renders/{urllib.parse.quote(render_id, safe='')}/reframes"

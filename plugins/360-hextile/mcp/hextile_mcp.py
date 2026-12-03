@@ -36,10 +36,10 @@ if str(_HERE) not in sys.path:
 from hextile_client import (  # noqa: E402
     APP_DOWN_MSG,
     ENDPOINT_UNVERIFIED,
-    RENDER_OFFSET_ID_PATTERN,
-    RENDER_OFFSET_NODE_ID_PATTERN,
-    RENDER_OFFSET_PAGE_MAX,
-    RENDER_OFFSET_PAGE_SIZE,
+    RENDER_TRANSFORM_ID_PATTERN,
+    RENDER_TRANSFORM_NODE_ID_PATTERN,
+    RENDER_TRANSFORM_PAGE_MAX,
+    RENDER_TRANSFORM_PAGE_SIZE,
     UNSUPPORTED_CONNECTIVITY,
     Client,
     HextileClientError,
@@ -159,6 +159,8 @@ TOOL_NAMES = (
     "delete_reframe_shot",
     "apply_render_offset",
     "list_render_offsets",
+    "apply_render_mirror",
+    "list_render_mirrors",
     "get_layer_draft",
     "generate_layer",
     "get_layer_generation",
@@ -258,6 +260,7 @@ _READ_ONLY = frozenset(
         "list_reframe_shots",
         "read_reframe_shot",
         "list_render_offsets",
+        "list_render_mirrors",
         "get_layer_draft",
         "get_layer_generation",
         "preflight_spot_clone",
@@ -325,6 +328,7 @@ _MUTATING = frozenset(
         "capture_reframe_shot",
         "delete_reframe_shot",
         "apply_render_offset",
+        "apply_render_mirror",
         "generate_layer",
         "cancel_layer_generation",
         "rematte_layer",
@@ -566,21 +570,29 @@ def _tool_def(
 
 
 _REFRAME_RENDER_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,128}$"}
-_OFFSET_ID = {"type": "string", "pattern": RENDER_OFFSET_ID_PATTERN}
-_OFFSET_NODE_ID = {"type": "string", "pattern": RENDER_OFFSET_NODE_ID_PATTERN}
-_OFFSET_PROPERTIES = {
+_RENDER_TRANSFORM_ID = {"type": "string", "pattern": RENDER_TRANSFORM_ID_PATTERN}
+_RENDER_TRANSFORM_NODE_ID = {"type": "string", "pattern": RENDER_TRANSFORM_NODE_ID_PATTERN}
+_RENDER_TRANSFORM_FILTERS = {
+    "render_id": _RENDER_TRANSFORM_ID, "parent_id": _RENDER_TRANSFORM_ID, "node_id": _RENDER_TRANSFORM_NODE_ID,
+    "limit": {"type": "integer", "minimum": 1, "maximum": RENDER_TRANSFORM_PAGE_MAX,
+              "default": RENDER_TRANSFORM_PAGE_SIZE},
+    "after_node_id": _RENDER_TRANSFORM_NODE_ID,
+}
+_RENDER_TRANSFORM_PROPERTIES = {
     "apply_render_offset": {
-        "render_id": _OFFSET_ID, "parent_id": _OFFSET_ID,
+        "render_id": _RENDER_TRANSFORM_ID, "parent_id": _RENDER_TRANSFORM_ID,
         "yaw": {"type": "number"}, "pitch": {"type": "number"},
         "roll": {"type": "number", "default": 0},
         "output_format": {"enum": ["png", "jpg"], "default": "png"},
     },
-    "list_render_offsets": {
-        "render_id": _OFFSET_ID, "parent_id": _OFFSET_ID, "node_id": _OFFSET_NODE_ID,
-        "limit": {"type": "integer", "minimum": 1, "maximum": RENDER_OFFSET_PAGE_MAX,
-                  "default": RENDER_OFFSET_PAGE_SIZE},
-        "after_node_id": _OFFSET_NODE_ID,
+    "list_render_offsets": _RENDER_TRANSFORM_FILTERS,
+    "apply_render_mirror": {
+        "render_id": _RENDER_TRANSFORM_ID, "parent_id": _RENDER_TRANSFORM_ID,
+        "mode": {"enum": ["fold", "reflect"]}, "axis_yaw": {"type": "number"},
+        "axis_pitch": {"type": "number", "minimum": -90, "maximum": 90},
+        "output_format": {"enum": ["png", "jpg"], "default": "png"},
     },
+    "list_render_mirrors": _RENDER_TRANSFORM_FILTERS,
 }
 _REFRAME_SHOT_ID = {"type": "string", "pattern": r"^[0-9a-f]{12}$"}
 _REFRAME_DIMENSION = {"type": "integer", "minimum": 1, "maximum": 16384}
@@ -1415,6 +1427,7 @@ _PREFERENCE_CHANGES = {
         "edit_flux_schnell_enabled": _PREFERENCE_BOOL,
         "edit_reframe_enabled": _PREFERENCE_BOOL,
         "edit_offset_enabled": _PREFERENCE_BOOL,
+        "edit_mirror_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
         "shader_revision_thumbnails": _PREFERENCE_BOOL,
@@ -2592,7 +2605,7 @@ TOOLS: list[dict[str, Any]] = [
         "source parent_id plus finite yaw and pitch in degrees. Roll defaults to 0, output_format to png. "
         "Returns the committed node_id. If the outcome is unknown, use list_render_offsets for that "
         "render and parent. Report ambiguity and do not replay the write.",
-        _OFFSET_PROPERTIES["apply_render_offset"],
+        _RENDER_TRANSFORM_PROPERTIES["apply_render_offset"],
         required=["render_id", "parent_id", "yaw", "pitch"],
     ),
     _tool_def(
@@ -2600,7 +2613,24 @@ TOOLS: list[dict[str, Any]] = [
         "List committed Offset nodes for a saved render, newest graph entries first. Optionally "
         "filter by source parent_id or exact offset node_id. Follow next_after_node_id with the same "
         "filters. An empty page after a lost reply does not prove the write failed.",
-        _OFFSET_PROPERTIES["list_render_offsets"],
+        _RENDER_TRANSFORM_PROPERTIES["list_render_offsets"],
+        required=["render_id"],
+    ),
+    _tool_def(
+        "apply_render_mirror",
+        "Bake Spherical Mirror on a saved render after user approval. Pass the exact render_id and source parent_id, "
+        "mode (fold or reflect), and the retained axis yaw and pitch in degrees. The APP wraps yaw to (-180, 180], "
+        "requires pitch within [-90, 90], and defaults to PNG. Returns the committed node_id. If the outcome is "
+        "unknown, use list_render_mirrors for the same render and parent and report any ambiguity before another bake.",
+        _RENDER_TRANSFORM_PROPERTIES["apply_render_mirror"],
+        required=["render_id", "parent_id", "mode", "axis_yaw", "axis_pitch"],
+    ),
+    _tool_def(
+        "list_render_mirrors",
+        "List committed Spherical Mirror nodes for a saved render in reverse graph order, even when Mirror is disabled. "
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page. "
+        "Saved axes use the APP's normalized degrees.",
+        _RENDER_TRANSFORM_PROPERTIES["list_render_mirrors"],
         required=["render_id"],
     ),
     _tool_def(
@@ -4246,7 +4276,7 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
         if not isinstance(shader, Mapping) and isinstance(witness, Mapping):
             shader = witness.get("shader")
         kind, value = "shader", shader.get("shaderId") if isinstance(shader, Mapping) else args.get("shader_id")
-    elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _REFRAME_PROPERTIES or name in _OFFSET_PROPERTIES
+    elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _REFRAME_PROPERTIES or name in _RENDER_TRANSFORM_PROPERTIES
           or name in {"export_render_file", "export_to_unreal_project"}):
         kind, value = "render", args.get("render_id")
     if type(value) is str and _ACTIVITY_ID.fullmatch(value):
@@ -4387,7 +4417,7 @@ _DISCOVERY_ARGUMENT_KEYS = {
 _CLOSED_ARGUMENT_KEYS = {
     **_DISCOVERY_ARGUMENT_KEYS,
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
-    **{name: frozenset(properties) for name, properties in _OFFSET_PROPERTIES.items()},
+    **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
     "inspect_sequence_upscale": frozenset({"source_id"}),
     "upscale_sequence": frozenset({"source_id", "request_id", "project", "scope_witness", "scale_factor", "name"}),
     "get_sequence_upscale_request": frozenset({"request_id"}),
@@ -4566,6 +4596,8 @@ class HextileMcpServer:
             "delete_reframe_shot": self._delete_reframe_shot,
             "apply_render_offset": lambda args: self.client.apply_render_offset(**args),
             "list_render_offsets": lambda args: self.client.list_render_offsets(**args),
+            "apply_render_mirror": lambda args: self.client.apply_render_mirror(**args),
+            "list_render_mirrors": lambda args: self.client.list_render_mirrors(**args),
             "get_layer_draft": self._get_layer_draft,
             "generate_layer": self._generate_layer,
             "get_layer_generation": self._get_layer_generation,

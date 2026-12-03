@@ -112,6 +112,12 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - After approval, apply a spherical rotation to a saved render with `apply_render_offset {"render_id":..,"parent_id":..,"yaw":30,"pitch":0,"roll":0,"output_format":"png"}`. Use the exact source graph node and specify angles in degrees.
 - Inspect committed nodes with `list_render_offsets {"render_id":..,"parent_id":..}`. If the apply result is unknown, use the original render and parent. Add the returned `node_id` when available. Report an ambiguous or unconfirmed result and do not replay the write.
 
+## Spherical Mirror
+
+- Check `hextile.edit.mirror#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_mirror_enabled` through `get_app_preferences {}`.
+- After approval, call `apply_render_mirror {"render_id":..,"parent_id":..,"mode":"fold","axis_yaw":30,"axis_pitch":-5}` with the exact saved source and retained axis. Use `"mode":"reflect"` for reflection. The APP defaults to PNG.
+- Inspect saved edits with `list_render_mirrors {"render_id":..,"parent_id":..}`. After an uncertain bake, compare the saved mode, normalized axis, and time with the original request before taking any further action.
+
 ## Studio workflows
 
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.
