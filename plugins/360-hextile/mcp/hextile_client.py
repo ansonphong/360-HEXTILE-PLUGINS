@@ -3722,8 +3722,7 @@ def _project_processor_list(value: Any) -> Any:
     return {"processors": rows}
 
 
-def _project_plugin_catalog(value: Any) -> Any:
-    """Metadata, availability, dependencies, and operations. No private locators."""
+def _checked_plugin_catalog(value: Any) -> dict[str, Any]:
     packages = value.get("packages") if type(value) is dict else None
     if (
         type(value) is not dict
@@ -3732,7 +3731,12 @@ def _project_plugin_catalog(value: Any) -> Any:
         or any(type(row) is not dict for row in packages)
     ):
         raise HextileClientError("Plugin catalog is malformed", kind="other", status_code=502)
-    projected = _project_discovery_public(value)
+    return value
+
+
+def _project_plugin_catalog(value: Any) -> Any:
+    """Metadata, availability, dependencies, and operations. No private locators."""
+    projected = _project_discovery_public(_checked_plugin_catalog(value))
     if type(projected) is not dict or type(projected.get("packages")) is not list:
         raise HextileClientError("Plugin catalog is malformed", kind="other", status_code=502)
     return projected
@@ -4277,6 +4281,7 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         or implementation.get("descriptor_version") != "1" or type(package.get("enabled")) is not bool
         or len(contributions) != 1 or type(tool.get("schema_version")) is not int or tool["schema_version"] != 1
         or tool.get("enablement_setting") != "edit_mirror_enabled" or type(tool.get("available")) is not bool
+        or access.keys() != {"bake"}
     ):
         return None
     return {**bake, "available": (
@@ -5400,10 +5405,12 @@ class Client:
     def _require_render_transform_contract(self, base: str, operation: _RenderTransform) -> None:
         # Legacy APPs expose these same routes. Qualify the peer before sending a write.
         try:
-            catalog = _project_plugin_catalog(self.request_json(
+            response = self.request_json(
                 "GET", base + "api/plugins/catalog", max_bytes=_DISCOVERY_MAX_BYTES,
                 too_large_code="response_too_large", follow_redirects=False,
-            ))
+            )
+            # Discovery redaction can obscure contradictory fields in a peer's catalog.
+            catalog = _checked_plugin_catalog(response) if operation == "mirror" else _project_plugin_catalog(response)
         except HextileClientError as exc:
             if exc.kind == "app_down":
                 raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc

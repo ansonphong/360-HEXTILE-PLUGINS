@@ -80,6 +80,7 @@ def test_mirror_invalid_arguments_are_refused_before_native_io(change):
     _catalog(kind="external"), _catalog(contributions=[TOOL, TOOL]),
     _catalog(contributions=[TOOL, {**TOOL, "id": "other"}]),
     _catalog(version="2"), _catalog(schema_version=True), _catalog(enabled=None), _catalog(host_api="2"),
+    _catalog(host_api="/v2"),
     _catalog(implementation={"kind": "external", "descriptor_version": "1"}),
     _catalog(implementation={"kind": "bundled", "descriptor_version": "2"}),
     _json(200, {"packages": [{"id": PACKAGE["id"], "kind": "bundled", "contributions": [TOOL]}]}),
@@ -89,6 +90,7 @@ def test_mirror_invalid_arguments_are_refused_before_native_io(change):
     _catalog({**TOOL, "native_adapter": "mirror.viewer.v2"}),
     _catalog({**TOOL, "contract_version": "viewer-tool/2"}),
     _catalog({**TOOL, "operation_access": {"preview": BAKE}}),
+    _catalog({**TOOL, "operation_access": {"bake": BAKE, "preview": BAKE}}),
     _catalog({**TOOL, "operation_access": {"bake": {**BAKE, "policy_state": "policy_unqualified"}}}),
 ])
 def test_mirror_never_writes_to_a_legacy_or_unqualified_peer(catalog):
