@@ -4279,7 +4279,9 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         or tool.get("enablement_setting") != "edit_mirror_enabled" or type(tool.get("available")) is not bool
     ):
         return None
-    return {**bake, "available": package["enabled"] and tool["available"] and bake["available"]}
+    return {**bake, "available": (
+        package["enabled"] and tool["available"] and bake["available"] and bake.get("inventory_state") == "included"
+    )}
 
 
 def _render_transform_update_required(operation: _RenderTransform) -> HextileClientError:

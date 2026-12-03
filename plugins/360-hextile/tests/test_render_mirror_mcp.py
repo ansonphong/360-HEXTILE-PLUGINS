@@ -19,7 +19,7 @@ PARAMS = {"mode": "fold", "axis_yaw": 180, "axis_pitch": -25.5}
 REQUEST = {"render_id": RENDER, "parent_id": PARENT, **PARAMS, "axis_yaw": -180}
 DIMENSIONS = {"width": 2048, "height": 1024}
 SECRET = "D:/private/renders/pano.png"
-BAKE = {"available": True, "policy_state": "qualified"}
+BAKE = {"available": True, "inventory_state": "included", "policy_state": "qualified"}
 TOOL = {
     "id": "tool", "type": "viewer.tool", "schema_version": 1, "status": "supported",
     "native_adapter": "mirror.viewer.v1", "contract_version": "viewer-tool/1",
@@ -119,8 +119,13 @@ def test_mirror_rechecks_catalog_before_a_later_bake():
     assert [call["path"] for call in _native(calls)] == [CATALOG, MIRROR, CATALOG]
 
 
-@pytest.mark.parametrize("catalog", [_catalog(enabled=False), _catalog({**TOOL, "available": False})])
-def test_mirror_requires_package_and_contribution_availability_even_if_bake_is_advertised(catalog):
+@pytest.mark.parametrize("catalog", [
+    _catalog(enabled=False),
+    _catalog({**TOOL, "available": False}),
+    _catalog({**TOOL, "operation_access": {"bake": {**BAKE, "inventory_state": "missing"}}}),
+    _catalog({**TOOL, "operation_access": {"bake": {"available": True, "policy_state": "qualified"}}}),
+])
+def test_mirror_requires_included_inventory_and_availability_even_if_bake_is_advertised(catalog):
     server, _, calls = _server({("GET", CATALOG): catalog})
     result = server.call_tool("apply_render_mirror", REQUEST)
     assert result["isError"]
