@@ -41,6 +41,7 @@ SEQUENCE_TOOLS = (
     "rename_sequence",
     "set_sequence_lifecycle",
     "set_sequence_tags",
+    "set_sequence_cover",
     "get_sequence_tags",
     "stop_sequence",
     "create_video_sequence",
@@ -414,6 +415,8 @@ def test_mcp_tools_list_includes_sequence_names() -> None:
     ('rename_sequence', {'name': '  A new name  '}, 'PATCH', 'name', {'name': 'A new name'}),
     ('set_sequence_lifecycle', {'status': 'archived'}, 'PATCH', 'status', {'status': 'archived'}),
     ('set_sequence_tags', {'tag_ids': ['tag_a', 'tag_b']}, 'PUT', 'tags', ['tag_a', 'tag_b']),
+    ('set_sequence_cover', {'frame': 12}, 'PUT', 'cover', {'frame': 12}),
+    ('set_sequence_cover', {'time_s': 1.5}, 'PUT', 'cover', {'time_s': 1.5}),
 ])
 def test_sequence_metadata_tools_use_native_operations(tool, args, method, suffix, body):
     seen = {}
@@ -437,6 +440,10 @@ def test_sequence_metadata_tools_use_native_operations(tool, args, method, suffi
     ('rename_sequence', {'name': 'x' * 121}),
     ('set_sequence_lifecycle', {'status': 'deleted'}),
     ('set_sequence_tags', {'tag_ids': 'tag_a'}),
+    ('set_sequence_cover', {}),
+    ('set_sequence_cover', {'frame': 1, 'time_s': 2.0}),
+    ('set_sequence_cover', {'frame': 1, 'clear': True}),
+    ('set_sequence_cover', {'frame': -1}),
 ])
 def test_sequence_metadata_tools_reject_invalid_values_without_http(tool, args):
     seen = {}
@@ -446,6 +453,17 @@ def test_sequence_metadata_tools_reject_invalid_values_without_http(tool, args):
         return _Resp()
     result = HextileMcpServer(client=Client(base_url=BASE, opener=opener)).call_tool(tool, {'sequence_id': 'seq_test', **args})
     assert result.get('isError') and not seen
+
+
+def test_set_sequence_cover_clear_uses_delete():
+    seen = {}
+    recorder = _recorder(seen, {'cover_rev': None})
+    def opener(request, timeout=None):
+        return _Resp() if '/api/agent/events' in request.full_url else recorder(request, timeout)
+    server = HextileMcpServer(client=Client(base_url=BASE, opener=opener))
+    result = server.call_tool('set_sequence_cover', {'sequence_id': 'seq_a', 'clear': True})
+    assert not result.get('isError')
+    assert seen['method'] == 'DELETE' and seen['url'].endswith('/api/sequences/seq_a/cover')
 
 
 def test_sequence_tag_read_recovers_selected_ids_without_mutation():

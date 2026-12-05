@@ -140,6 +140,7 @@ TOOL_NAMES = (
     "rename_sequence",
     "set_sequence_lifecycle",
     "set_sequence_tags",
+    "set_sequence_cover",
     "get_sequence_tags",
     "preflight_batch",
     "get_batch_preflight",
@@ -333,6 +334,7 @@ _MUTATING = frozenset(
         "rename_sequence",
         "set_sequence_lifecycle",
         "set_sequence_tags",
+        "set_sequence_cover",
         "preflight_batch",
         "start_batch",
         "pause_batch",
@@ -2346,6 +2348,17 @@ TOOLS: list[dict[str, Any]] = [
          "tag_ids": {"type": "array", "maxItems": 256,
                      "items": {"type": "string", "minLength": 1, "maxLength": 128}}},
         required=["sequence_id", "tag_ids"],
+    ),
+    _tool_def(
+        "set_sequence_cover",
+        "Use to set a Sequence's library card picture from one frame (frame Sequences) or a time in seconds "
+        "(video Sequences). Pass exactly one of frame, time_s or clear=true; clear resets to the automatic picture. "
+        "The reply includes cover_rev. After a lost reply, check get_sequence.",
+        {"sequence_id": {"type": "string", "minLength": 1},
+         "frame": {"type": "integer", "minimum": 0},
+         "time_s": {"type": "number", "minimum": 0},
+         "clear": {"type": "boolean"}},
+        required=["sequence_id"],
     ),
     _tool_def(
         "get_sequence_tags",
@@ -4405,7 +4418,7 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
         kind, value = "seed", args.get("request_id") if name == "generate_seed" else args.get("job_id")
     elif name in {"get_sequence", "list_sequence_frames", "start_sequence", "stop_sequence",
                   "resume_sequence", "retry_sequence_failed_frames", "control_shader_sequence",
-                  "rename_sequence", "set_sequence_lifecycle", "set_sequence_tags", "get_sequence_tags",
+                  "rename_sequence", "set_sequence_lifecycle", "set_sequence_tags", "set_sequence_cover", "get_sequence_tags",
                   "make_sequence_working_copy"}:
         kind, value = "sequence", args.get("sequence_id")
         if name == "control_shader_sequence" and args.get("action") in {"start_over", "recover_start_over"} and isinstance(payload, Mapping):
@@ -4728,6 +4741,7 @@ class HextileMcpServer:
             "rename_sequence": self._rename_sequence,
             "set_sequence_lifecycle": self._set_sequence_lifecycle,
             "set_sequence_tags": self._set_sequence_tags,
+            "set_sequence_cover": self._set_sequence_cover,
             "get_sequence_tags": self._get_sequence_tags,
             "stop_sequence": self._stop_sequence,
             "preflight_batch": self._preflight_batch,
@@ -6810,6 +6824,11 @@ class HextileMcpServer:
 
     def _set_sequence_tags(self, args: dict[str, Any]) -> Any:
         return self.client.set_sequence_tags(args.get('sequence_id'), args.get('tag_ids'))
+
+    def _set_sequence_cover(self, args: dict[str, Any]) -> Any:
+        return self.client.set_sequence_cover(
+            args.get('sequence_id'), frame=args.get('frame'),
+            time_s=args.get('time_s'), clear=args.get('clear'))
 
     def _get_sequence_tags(self, args: dict[str, Any]) -> Any:
         return self.client.get_sequence_tags(args.get('sequence_id'))

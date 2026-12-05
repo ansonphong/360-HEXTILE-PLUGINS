@@ -8451,6 +8451,25 @@ class Client:
         # The native tags endpoint takes a JSON array rather than an object.
         return self.request_json('PUT', f'/api/sequences/{sid}/tags', tag_ids)  # type: ignore[arg-type]
 
+    def set_sequence_cover(self, sequence_id: str, frame: Any = None, time_s: Any = None,
+                           clear: Any = None) -> Any:
+        """Set the library card picture from one frame or time, or clear it (exactly one selector)."""
+        chosen = [n for n, v in (('frame', frame), ('time_s', time_s), ('clear', clear or None)) if v is not None]
+        if len(chosen) != 1 or (clear is not None and clear is not True and clear is not False):
+            raise HextileClientError('pass exactly one of frame, time_s or clear=true', kind='other')
+        sid = self._sequence_metadata_id(sequence_id)
+        if chosen[0] == 'clear':
+            return self.request_json('DELETE', f'/api/sequences/{sid}/cover')
+        if chosen[0] == 'frame':
+            if type(frame) is not int or frame < 0:
+                raise HextileClientError('frame must be a non-negative integer', kind='other')
+            body: dict[str, Any] = {'frame': frame}
+        else:
+            if type(time_s) not in (int, float) or isinstance(time_s, bool) or not 0 <= time_s < 1e9:
+                raise HextileClientError('time_s must be a non-negative number', kind='other')
+            body = {'time_s': time_s}
+        return self.request_json('PUT', f'/api/sequences/{sid}/cover', body)
+
     def get_sequence_tags(self, sequence_id: str) -> Any:
         sid = self._sequence_metadata_id(sequence_id)
         return self.get_json(f'/api/sequences/{sid}/tags')
