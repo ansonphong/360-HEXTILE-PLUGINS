@@ -4209,9 +4209,9 @@ _MOBIUS_WARP_DEFAULTS = {
 }
 _KALEIDOSCOPE_MODES = ("radial", "spherical")
 _KALEIDOSCOPE_PRESETS = ("2_2_n", "2_3_3", "2_3_4", "2_3_5")
-_KALEIDOSCOPE_NUMBER_FIELDS = ("aim_yaw", "aim_pitch", "phase", "source_angle")
+_KALEIDOSCOPE_SIGNED_ANGLES = ("aim_yaw", "phase", "source_angle")
 _KALEIDOSCOPE_FIELDS = (
-    "mode", *_KALEIDOSCOPE_NUMBER_FIELDS, "segments", "preset", "order_n",
+    "mode", "aim_pitch", *_KALEIDOSCOPE_SIGNED_ANGLES, "segments", "preset", "order_n",
 )
 _KALEIDOSCOPE_INACTIVE_SEGMENTS = 12
 _KALEIDOSCOPE_INACTIVE_PRESET = "2_3_3"
@@ -4270,24 +4270,41 @@ def _legacy_mobius_warp_params(params: dict[str, Any]) -> dict[str, Any]:
     return saved
 
 
-def _valid_kaleidoscope_params(params: dict[str, Any]) -> bool:
-    """Canonical Kaleidoscope semantics, including each shape mode's inactive fields."""
+def _normalize_saved_kaleidoscope_params(params: dict[str, Any]) -> dict[str, Any] | None:
+    """Project historical graph values with the same semantics as native replay."""
     mode = params.get("mode")
-    segments = params.get("segments")
-    order_n = params.get("order_n")
+    pitch = params.get("aim_pitch")
     if (
         mode not in _KALEIDOSCOPE_MODES
-        or not all(_render_transform_angle(params.get(key)) for key in _KALEIDOSCOPE_NUMBER_FIELDS)
-        or not -90 <= params["aim_pitch"] <= 90
-        or type(segments) is not int or type(order_n) is not int
-        or type(params.get("preset")) is not str or params["preset"] not in _KALEIDOSCOPE_PRESETS
-        or not 2 <= order_n <= 24
+        or not _render_transform_angle(pitch) or not -90 <= pitch <= 90
+        or not all(_render_transform_angle(params.get(key)) for key in _KALEIDOSCOPE_SIGNED_ANGLES)
     ):
-        return False
+        return None
+
+    segments = _KALEIDOSCOPE_INACTIVE_SEGMENTS
+    preset = _KALEIDOSCOPE_INACTIVE_PRESET
+    order_n = _KALEIDOSCOPE_INACTIVE_ORDER
     if mode == "radial":
-        return 4 <= segments <= 48 and segments % 2 == 0
-    # Spherical shape mode leaves the radial segment count inactive and stores 12.
-    return segments == _KALEIDOSCOPE_INACTIVE_SEGMENTS
+        segments = params.get("segments")
+        if type(segments) is not int or not 4 <= segments <= 48 or segments % 2:
+            return None
+    else:
+        preset = params.get("preset")
+        if preset not in _KALEIDOSCOPE_PRESETS:
+            return None
+        if preset == "2_2_n":
+            order_n = params.get("order_n")
+            if type(order_n) is not int or not 2 <= order_n <= 24:
+                return None
+
+    angles = {}
+    for key in _KALEIDOSCOPE_SIGNED_ANGLES:
+        angle = params[key] % 360.0
+        angles[key] = angle - 360.0 if angle > 180.0 else angle
+    return {
+        "mode": mode, "aim_pitch": pitch, **angles,
+        "segments": segments, "preset": preset, "order_n": order_n,
+    }
 
 
 def _render_transform_dimensions(value: Any) -> bool:
@@ -4439,14 +4456,9 @@ def _project_render_transform_node(
         fields = (*_MOBIUS_WARP_NUMBER_FIELDS, "twist_curve")
         valid = _valid_mobius_warp_params(params)
     elif operation == "kaleidoscope":
-        params = dict(params)
-        if params.get("mode") == "radial":
-            params.setdefault("preset", _KALEIDOSCOPE_INACTIVE_PRESET)
-            params.setdefault("order_n", _KALEIDOSCOPE_INACTIVE_ORDER)
-        elif params.get("mode") == "spherical":
-            params.setdefault("segments", _KALEIDOSCOPE_INACTIVE_SEGMENTS)
+        params = _normalize_saved_kaleidoscope_params(params)
         fields = _KALEIDOSCOPE_FIELDS
-        valid = _valid_kaleidoscope_params(params)
+        valid = params is not None
     else:
         fields = ("yaw", "pitch", "roll")
         valid = all(_render_transform_angle(params.get(key)) for key in fields)
@@ -5704,6 +5716,7 @@ class Client:
             )
             if (type(result) is dict and result.get("render_id") == render_id
                     and _render_transform_id(result.get("node_id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
+                    and (operation != "kaleidoscope" or result["node_id"] != body["parent_id"])
                     and _render_transform_dimensions(result)):
                 return {
                     "render_id": render_id, "parent_id": body["parent_id"], "node_id": result["node_id"],

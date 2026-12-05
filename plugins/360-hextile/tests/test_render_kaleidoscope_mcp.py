@@ -105,12 +105,14 @@ def test_apply_refuses_an_unqualified_or_disabled_native_door(catalog, code):
     assert [call["path"] for call in _native(calls)] == [CATALOG]
 
 
-def test_uncertain_apply_keeps_the_original_request_and_is_never_replayed():
-    server, _, calls = _server({("GET", CATALOG): _catalog(), ("POST", BAKE_ROUTE): "down"})
-    reply = server.call_tool(APPLY, REQUEST)
+@pytest.mark.parametrize("ack", ["down", _json(200, {"render_id": RENDER, "node_id": NODE, **SIZE})])
+def test_uncertain_apply_keeps_the_original_request_and_is_never_replayed(ack):
+    original = {**REQUEST, "parent_id": NODE}
+    server, _, calls = _server({("GET", CATALOG): _catalog(), ("POST", BAKE_ROUTE): ack})
+    reply = server.call_tool(APPLY, original)
     error = _payload(reply)
     assert reply["isError"] and error["code"] == "kaleidoscope_outcome_unknown"
-    assert error["receipt"] == {"state": "unknown", **REQUEST, "reconcile": LIST}
+    assert error["receipt"] == {"state": "unknown", **original, "reconcile": LIST}
     assert [call["path"] for call in _native(calls)] == [CATALOG, BAKE_ROUTE]
 
 
@@ -138,6 +140,24 @@ def test_recovery_pages_both_shapes_from_the_original_parent_without_catalog_acc
     }
     assert PRIVATE_PATH not in reply["content"][0]["text"]
     assert [call["path"] for call in _native(calls)] == [GRAPH, GRAPH]
+
+
+@pytest.mark.parametrize("params,normalized", [
+    ({"phase": 540, "preset": "2_3_5", "order_n": 8}, {"phase": 180}),
+    ({"mode": "spherical", "source_angle": -181, "segments": 7, "preset": "2_3_5", "order_n": 8},
+     {"mode": "spherical", "source_angle": 179, "preset": "2_3_5"}),
+])
+def test_recovery_normalizes_supported_historical_rows(params, normalized):
+    created = "2026-12-04T00:00:00+00:00"
+    server, _, _ = _server({("GET", GRAPH): _json(200, {"nodes": [{
+        "id": NODE, "op": "kaleidoscope", "parent": PARENT, "status": "final", "created_at": created,
+        "params": {**DEFAULTS, **params}, **SIZE,
+    }]})})
+    reply = server.call_tool(LIST, REQUEST)
+    assert not reply["isError"]
+    assert _payload(reply)["kaleidoscopes"] == [{
+        "node_id": NODE, "parent_id": PARENT, "created_at": created, **SIZE, **DEFAULTS, **normalized,
+    }]
 
 
 def test_preferences_require_native_support_and_a_matching_acknowledgement():
