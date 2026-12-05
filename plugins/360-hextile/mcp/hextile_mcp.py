@@ -167,6 +167,8 @@ TOOL_NAMES = (
     "list_render_mirrors",
     "apply_render_depinch",
     "list_render_depinches",
+    "apply_render_mobius_warp",
+    "list_render_mobius_warps",
     "get_layer_draft",
     "generate_layer",
     "get_layer_generation",
@@ -269,6 +271,7 @@ _READ_ONLY = frozenset(
         "list_render_offsets",
         "list_render_mirrors",
         "list_render_depinches",
+        "list_render_mobius_warps",
         "get_layer_draft",
         "get_layer_generation",
         "preflight_spot_clone",
@@ -341,6 +344,7 @@ _MUTATING = frozenset(
         "apply_render_offset",
         "apply_render_mirror",
         "apply_render_depinch",
+        "apply_render_mobius_warp",
         "generate_layer",
         "cancel_layer_generation",
         "rematte_layer",
@@ -617,6 +621,18 @@ _RENDER_TRANSFORM_PROPERTIES = {
         "output_format": {"enum": ["png", "jpg"], "default": "png"},
     },
     "list_render_depinches": _RENDER_TRANSFORM_FILTERS,
+    "apply_render_mobius_warp": {
+        "render_id": _RENDER_TRANSFORM_ID, "parent_id": _RENDER_TRANSFORM_ID,
+        "yaw": {"type": "number"}, "pitch": {"type": "number"},
+        "zoom": {"type": "number", "exclusiveMinimum": 0},
+        "roll": {"type": "number", "default": 0},
+        "twist": {"type": "number", "default": 0},
+        "twist_reach": {"type": "number", "default": 0.5},
+        "twist_curve": {"enum": ["smooth", "linear", "soft", "sharp"], "default": "smooth"},
+        "twist_core": {"type": "number", "default": 0},
+        "output_format": {"enum": ["png", "jpg"], "default": "png"},
+    },
+    "list_render_mobius_warps": _RENDER_TRANSFORM_FILTERS,
 }
 _REFRAME_SHOT_ID = {"type": "string", "pattern": r"^[0-9a-f]{12}$"}
 _REFRAME_DIMENSION = {"type": "integer", "minimum": 1, "maximum": 16384}
@@ -1453,6 +1469,7 @@ _PREFERENCE_CHANGES = {
         "edit_offset_enabled": _PREFERENCE_BOOL,
         "edit_mirror_enabled": _PREFERENCE_BOOL,
         "edit_depinch_enabled": _PREFERENCE_BOOL,
+        "edit_mobius_warp_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
         "shader_revision_thumbnails": _PREFERENCE_BOOL,
@@ -2710,6 +2727,23 @@ TOOLS: list[dict[str, Any]] = [
         "List committed De-Pinch nodes for a saved render in reverse graph order, even when De-Pinch is disabled. "
         "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
         _RENDER_TRANSFORM_PROPERTIES["list_render_depinches"],
+        required=["render_id"],
+    ),
+    _tool_def(
+        "apply_render_mobius_warp",
+        "Bake Möbius Warp on a saved render after user approval. Pass the exact render_id and source parent_id, "
+        "aim yaw and pitch in degrees, and positive zoom. Optional roll and twist use degrees. "
+        "The APP clamps twist reach to [0, 1] and twist core to [0, reach]. Returns the committed node_id. "
+        "If the outcome is unknown, use list_render_mobius_warps with the original render and parent. "
+        "Report ambiguity without replaying the write.",
+        _RENDER_TRANSFORM_PROPERTIES["apply_render_mobius_warp"],
+        required=["render_id", "parent_id", "yaw", "pitch", "zoom"],
+    ),
+    _tool_def(
+        "list_render_mobius_warps",
+        "List committed Möbius Warp nodes for a saved render in reverse graph order, even when the tool is disabled. "
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
+        _RENDER_TRANSFORM_PROPERTIES["list_render_mobius_warps"],
         required=["render_id"],
     ),
     _tool_def(
@@ -4688,6 +4722,8 @@ class HextileMcpServer:
             "list_render_mirrors": lambda args: self.client.list_render_mirrors(**args),
             "apply_render_depinch": lambda args: self.client.apply_render_depinch(**args),
             "list_render_depinches": lambda args: self.client.list_render_depinches(**args),
+            "apply_render_mobius_warp": lambda args: self.client.apply_render_mobius_warp(**args),
+            "list_render_mobius_warps": lambda args: self.client.list_render_mobius_warps(**args),
             "get_layer_draft": self._get_layer_draft,
             "generate_layer": self._generate_layer,
             "get_layer_generation": self._get_layer_generation,

@@ -3763,6 +3763,7 @@ _PREFERENCE_BOOLS = (
     "edit_offset_enabled",
     "edit_mirror_enabled",
     "edit_depinch_enabled",
+    "edit_mobius_warp_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
     "export_sequential_naming",
@@ -3853,6 +3854,7 @@ def _preference_changes(value: Any) -> dict[str, Any]:
 # Preferences an older APP peer may not have; it ignores them in a PATCH.
 _NEWER_PREFERENCES = frozenset({
     "edit_reframe_enabled", "edit_offset_enabled", "edit_mirror_enabled", "edit_depinch_enabled",
+    "edit_mobius_warp_enabled",
     "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
     "edit_telestyle_enabled", "edit_z_image_enabled",
     "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
@@ -4199,11 +4201,17 @@ _RENDER_TRANSFORM_TIMESTAMP = re.compile(
 _MIRROR_MODES = ("fold", "reflect")
 _MIRROR_DEFAULT_FORMAT = object()
 _DEPINCH_PARAMS = ("pole", "strength", "curve", "radius")
-_RenderTransform = Literal["offset", "mirror", "depinch"]
+_MOBIUS_WARP_NUMBER_FIELDS = ("yaw", "pitch", "zoom", "roll", "twist", "twist_reach", "twist_core")
+_MOBIUS_WARP_CURVES = ("smooth", "linear", "soft", "sharp")
+_MOBIUS_WARP_DEFAULTS = {
+    "roll": 0, "twist": 0, "twist_reach": 0.5, "twist_curve": "smooth", "twist_core": 0,
+}
+_RenderTransform = Literal["offset", "mirror", "depinch", "mobius_warp"]
+_RENDER_TRANSFORMS_WITH_IMAGE_BAKE = ("depinch", "mobius_warp")
 
 
 def _render_transform_label(operation: _RenderTransform) -> str:
-    return "De-Pinch" if operation == "depinch" else operation.capitalize()
+    return {"depinch": "De-Pinch", "mobius_warp": "Möbius Warp"}.get(operation, operation.capitalize())
 
 
 def _render_transform_plural(operation: _RenderTransform) -> str:
@@ -4226,6 +4234,28 @@ def _valid_depinch_params(pole: Any, strength: Any, curve: Any, radius: Any) -> 
         and _render_transform_angle(curve) and curve >= 1
         and _render_transform_angle(radius) and 0 < radius <= 1
     )
+
+
+def _valid_mobius_warp_params(params: dict[str, Any]) -> bool:
+    return (
+        all(_render_transform_angle(params.get(key)) for key in _MOBIUS_WARP_NUMBER_FIELDS)
+        and params["zoom"] > 0
+        and params.get("twist_curve") in _MOBIUS_WARP_CURVES
+    )
+
+
+def _legacy_mobius_warp_params(params: dict[str, Any]) -> dict[str, Any]:
+    saved = {**_MOBIUS_WARP_DEFAULTS, **params}
+    raw_curve = saved["twist_curve"]
+    if _render_transform_angle(raw_curve):
+        if params.get("twist_reach") is None:
+            saved["twist_reach"] = raw_curve
+        saved["twist_curve"] = "smooth"
+    if saved["twist_reach"] is None:
+        saved["twist_reach"] = _MOBIUS_WARP_DEFAULTS["twist_reach"]
+    if saved["twist_core"] is None:
+        saved["twist_core"] = _MOBIUS_WARP_DEFAULTS["twist_core"]
+    return saved
 
 
 def _render_transform_dimensions(value: Any) -> bool:
@@ -4265,7 +4295,7 @@ def _render_transform_refusal(exc: HextileClientError, operation: _RenderTransfo
     )
 
 
-def _valid_depinch_operation_verdict(verdict: Any) -> bool:
+def _valid_render_transform_operation_verdict(verdict: Any) -> bool:
     if type(verdict) is not dict or type(verdict.get("available")) is not bool or "reason" not in verdict:
         return False
     inventory = verdict.get("inventory_state")
@@ -4292,7 +4322,8 @@ def _valid_depinch_operation_verdict(verdict: Any) -> bool:
 
 
 def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTransform) -> dict[str, Any] | None:
-    package_id = f"hextile.edit.{operation}"
+    package_id = f"hextile.edit.{operation.replace('_', '')}"
+    adapter = operation.replace("_", "-")
     packages = [row for row in catalog["packages"] if row.get("id") == package_id]
     if len(packages) != 1 or packages[0].get("kind") != "bundled":
         return None
@@ -4309,7 +4340,7 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
     if not (
         tool.get("type") == "viewer.tool"
         and tool.get("status") == "supported"
-        and tool.get("native_adapter") == f"{operation}.viewer.v1"
+        and tool.get("native_adapter") == f"{adapter}.viewer.v1"
         and tool.get("contract_version") == "viewer-tool/1"
         and type(bake) is dict and type(bake.get("available")) is bool
         and bake.get("policy_state") == "qualified"
@@ -4319,9 +4350,10 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         return bake
 
     # The public catalog projects the source schema and descriptor version. It omits host_api.
-    expected_operations = {"bake", "bake-image"} if operation == "depinch" else {"bake"}
-    if operation == "depinch" and not all(
-        _valid_depinch_operation_verdict(access.get(name)) for name in expected_operations
+    has_image_bake = operation in _RENDER_TRANSFORMS_WITH_IMAGE_BAKE
+    expected_operations = {"bake", "bake-image"} if has_image_bake else {"bake"}
+    if has_image_bake and not all(
+        _valid_render_transform_operation_verdict(access.get(name)) for name in expected_operations
     ):
         return None
     implementation = package.get("implementation")
@@ -4368,6 +4400,10 @@ def _project_render_transform_node(
     elif operation == "depinch":
         fields = _DEPINCH_PARAMS
         valid = _valid_depinch_params(*(params.get(key) for key in fields))
+    elif operation == "mobius_warp":
+        params = _legacy_mobius_warp_params(params)
+        fields = (*_MOBIUS_WARP_NUMBER_FIELDS, "twist_curve")
+        valid = _valid_mobius_warp_params(params)
     else:
         fields = ("yaw", "pitch", "roll")
         valid = all(_render_transform_angle(params.get(key)) for key in fields)
@@ -5324,7 +5360,7 @@ class Client:
 
         def project(result: Any) -> dict[str, Any]:
             preferences = _project_preferences(result, required_fields=body.keys())
-            for tool in ("offset", "mirror", "depinch"):
+            for tool in ("offset", "mirror", "depinch", "mobius_warp"):
                 key = f"edit_{tool}_enabled"
                 requested = body.get(key)
                 if requested is not None and preferences[key] is not requested:
@@ -5544,15 +5580,39 @@ class Client:
             "radius": radius, "output_format": output_format,
         })
 
+    def apply_render_mobius_warp(
+        self, render_id: str, parent_id: str, yaw: float, pitch: float, zoom: float,
+        roll: float = 0, twist: float = 0, twist_reach: float = 0.5, twist_curve: str = "smooth",
+        twist_core: float = 0, output_format: str = "png",
+    ) -> dict[str, Any]:
+        """Bake one Möbius Warp edit from an exact saved source."""
+        if not _render_transform_id(render_id) or not _render_transform_id(parent_id):
+            raise HextileClientError("Möbius Warp needs an exact render_id and parent_id.", status_code=422, kind="other")
+        params = {
+            "yaw": yaw, "pitch": pitch, "zoom": zoom, "roll": roll, "twist": twist,
+            "twist_reach": twist_reach, "twist_curve": twist_curve, "twist_core": twist_core,
+        }
+        if not _valid_mobius_warp_params(params):
+            raise HextileClientError(
+                "Möbius Warp needs finite numeric parameters, positive zoom, and a supported twist_curve.",
+                status_code=422, kind="other",
+            )
+        if output_format not in ("png", "jpg"):
+            raise HextileClientError("Möbius Warp output_format must be png or jpg.", status_code=422, kind="other")
+        return self._apply_render_transform("mobius_warp", render_id, {
+            "parent_id": parent_id, **params, "output_format": output_format,
+        })
+
     def _apply_render_transform(
         self, operation: _RenderTransform, render_id: str, body: dict[str, Any],
     ) -> dict[str, Any]:
         base = self._url("/")
         self._require_render_transform_contract(base, operation)
         status = None
+        route = operation.replace("_", "-")
         try:
             result = self.request_json(
-                "POST", base + f"api/renders/{render_id}/{operation}", body, timeout=LONG_OPERATION_TIMEOUT_S,
+                "POST", base + f"api/renders/{render_id}/{route}", body, timeout=LONG_OPERATION_TIMEOUT_S,
                 max_bytes=_RENDER_TRANSFORM_ACK_MAX_BYTES, too_large_code=f"{operation}_ack_too_large",
                 follow_redirects=False,
             )
@@ -5603,6 +5663,13 @@ class Client:
         """Project a bounded page of committed De-Pinch nodes, including native image promotions."""
         return self._list_render_transforms("depinch", render_id, parent_id, node_id, limit, after_node_id)
 
+    def list_render_mobius_warps(
+        self, render_id: str, parent_id: str | None = None, node_id: str | None = None,
+        limit: int = RENDER_TRANSFORM_PAGE_SIZE, after_node_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Project a bounded page of committed Möbius Warp nodes."""
+        return self._list_render_transforms("mobius_warp", render_id, parent_id, node_id, limit, after_node_id)
+
     def _list_render_transforms(
         self, operation: _RenderTransform, render_id: str, parent_id: str | None, node_id: str | None,
         limit: int, after_node_id: str | None,
@@ -5636,15 +5703,16 @@ class Client:
             raise HextileClientError("Invalid render graph response.", status_code=502, kind="other")
         rows = []
         past_cursor = after_node_id is None
-        # The original image De-Pinch writer committed nodes without a status field.
-        default_status = "final" if operation == "depinch" else None
+        # Historical graph writers could omit status on committed nodes.
+        has_image_bake = operation in _RENDER_TRANSFORMS_WITH_IMAGE_BAKE
+        default_status = "final" if has_image_bake else None
         for node in reversed(graph["nodes"]):
             if (type(node) is not dict or node.get("op") != operation
                     or node.get("status", default_status) != "final"
                     or node_id is not None and node.get("id") != node_id):
                 continue
             parent = node.get("parent")
-            if operation == "depinch" and type(parent) is dict:
+            if has_image_bake and type(parent) is dict:
                 # Keep same-graph edges and redact external lineage, including private paths.
                 parent = parent.get("node_id") if parent.get("kind") == "node" else None
             if parent_id is not None and parent != parent_id:
