@@ -3764,6 +3764,7 @@ _PREFERENCE_BOOLS = (
     "edit_mirror_enabled",
     "edit_depinch_enabled",
     "edit_mobius_warp_enabled",
+    "edit_kaleidoscope_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
     "export_sequential_naming",
@@ -3854,7 +3855,7 @@ def _preference_changes(value: Any) -> dict[str, Any]:
 # Preferences an older APP peer may not have; it ignores them in a PATCH.
 _NEWER_PREFERENCES = frozenset({
     "edit_reframe_enabled", "edit_offset_enabled", "edit_mirror_enabled", "edit_depinch_enabled",
-    "edit_mobius_warp_enabled",
+    "edit_mobius_warp_enabled", "edit_kaleidoscope_enabled",
     "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
     "edit_telestyle_enabled", "edit_z_image_enabled",
     "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
@@ -4206,16 +4207,31 @@ _MOBIUS_WARP_CURVES = ("smooth", "linear", "soft", "sharp")
 _MOBIUS_WARP_DEFAULTS = {
     "roll": 0, "twist": 0, "twist_reach": 0.5, "twist_curve": "smooth", "twist_core": 0,
 }
-_RenderTransform = Literal["offset", "mirror", "depinch", "mobius_warp"]
+_KALEIDOSCOPE_MODES = ("radial", "spherical")
+_KALEIDOSCOPE_PRESETS = ("2_2_n", "2_3_3", "2_3_4", "2_3_5")
+_KALEIDOSCOPE_NUMBER_FIELDS = ("aim_yaw", "aim_pitch", "phase", "source_angle")
+_KALEIDOSCOPE_FIELDS = (
+    "mode", *_KALEIDOSCOPE_NUMBER_FIELDS, "segments", "preset", "order_n",
+)
+_KALEIDOSCOPE_INACTIVE_SEGMENTS = 12
+_KALEIDOSCOPE_INACTIVE_PRESET = "2_3_3"
+_KALEIDOSCOPE_INACTIVE_ORDER = 6
+_RenderTransform = Literal["offset", "mirror", "depinch", "mobius_warp", "kaleidoscope"]
 _RENDER_TRANSFORMS_WITH_IMAGE_BAKE = ("depinch", "mobius_warp")
+# These native edits commit final nodes whose parent is a same-graph node edge.
+_RENDER_TRANSFORMS_WITH_NODE_PARENT = ("depinch", "mobius_warp", "kaleidoscope")
 
 
 def _render_transform_label(operation: _RenderTransform) -> str:
-    return {"depinch": "De-Pinch", "mobius_warp": "Möbius Warp"}.get(operation, operation.capitalize())
+    return {
+        "depinch": "De-Pinch", "mobius_warp": "Möbius Warp", "kaleidoscope": "Kaleidoscope",
+    }.get(operation, operation.capitalize())
 
 
 def _render_transform_plural(operation: _RenderTransform) -> str:
-    return f"{operation}es" if operation == "depinch" else f"{operation}s"
+    return {
+        "depinch": "depinches", "mobius_warp": "mobius_warps", "kaleidoscope": "kaleidoscopes",
+    }.get(operation, f"{operation}s")
 
 
 def _render_transform_id(value: Any, pattern: str = RENDER_TRANSFORM_ID_PATTERN) -> bool:
@@ -4256,6 +4272,26 @@ def _legacy_mobius_warp_params(params: dict[str, Any]) -> dict[str, Any]:
     if saved["twist_core"] is None:
         saved["twist_core"] = _MOBIUS_WARP_DEFAULTS["twist_core"]
     return saved
+
+
+def _valid_kaleidoscope_params(params: dict[str, Any]) -> bool:
+    """Canonical Kaleidoscope semantics, including each shape mode's inactive fields."""
+    mode = params.get("mode")
+    segments = params.get("segments")
+    order_n = params.get("order_n")
+    if (
+        mode not in _KALEIDOSCOPE_MODES
+        or not all(_render_transform_angle(params.get(key)) for key in _KALEIDOSCOPE_NUMBER_FIELDS)
+        or not -90 <= params["aim_pitch"] <= 90
+        or type(segments) is not int or type(order_n) is not int
+        or type(params.get("preset")) is not str or params["preset"] not in _KALEIDOSCOPE_PRESETS
+        or not 2 <= order_n <= 24
+    ):
+        return False
+    if mode == "radial":
+        return 4 <= segments <= 48 and segments % 2 == 0
+    # Spherical shape mode leaves the radial segment count inactive and stores 12.
+    return segments == _KALEIDOSCOPE_INACTIVE_SEGMENTS
 
 
 def _render_transform_dimensions(value: Any) -> bool:
@@ -4356,6 +4392,8 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         _valid_render_transform_operation_verdict(access.get(name)) for name in expected_operations
     ):
         return None
+    if operation == "kaleidoscope" and not _valid_render_transform_operation_verdict(access.get("bake")):
+        return None
     implementation = package.get("implementation")
     if (
         package.get("version") != "1" or type(package.get("schema_version")) is not int
@@ -4404,6 +4442,15 @@ def _project_render_transform_node(
         params = _legacy_mobius_warp_params(params)
         fields = (*_MOBIUS_WARP_NUMBER_FIELDS, "twist_curve")
         valid = _valid_mobius_warp_params(params)
+    elif operation == "kaleidoscope":
+        params = dict(params)
+        if params.get("mode") == "radial":
+            params.setdefault("preset", _KALEIDOSCOPE_INACTIVE_PRESET)
+            params.setdefault("order_n", _KALEIDOSCOPE_INACTIVE_ORDER)
+        elif params.get("mode") == "spherical":
+            params.setdefault("segments", _KALEIDOSCOPE_INACTIVE_SEGMENTS)
+        fields = _KALEIDOSCOPE_FIELDS
+        valid = _valid_kaleidoscope_params(params)
     else:
         fields = ("yaw", "pitch", "roll")
         valid = all(_render_transform_angle(params.get(key)) for key in fields)
@@ -5360,7 +5407,7 @@ class Client:
 
         def project(result: Any) -> dict[str, Any]:
             preferences = _project_preferences(result, required_fields=body.keys())
-            for tool in ("offset", "mirror", "depinch", "mobius_warp"):
+            for tool in ("offset", "mirror", "depinch", "mobius_warp", "kaleidoscope"):
                 key = f"edit_{tool}_enabled"
                 requested = body.get(key)
                 if requested is not None and preferences[key] is not requested:
@@ -5603,6 +5650,54 @@ class Client:
             "parent_id": parent_id, **params, "output_format": output_format,
         })
 
+    def apply_render_kaleidoscope(
+        self, render_id: str, parent_id: str, mode: str = "radial",
+        aim_yaw: float = 0, aim_pitch: float = 0, phase: float = 0, source_angle: float = 0,
+        segments: int = 12, preset: str = "2_3_3", order_n: int = 6,
+        output_format: str = "png",
+    ) -> dict[str, Any]:
+        """Bake one Kaleidoscope edit from an exact saved source, in either shape mode."""
+        if not _render_transform_id(render_id) or not _render_transform_id(parent_id):
+            raise HextileClientError("Kaleidoscope needs an exact render_id and parent_id.",
+                                     status_code=422, kind="other")
+        if mode not in _KALEIDOSCOPE_MODES:
+            raise HextileClientError("Kaleidoscope mode must be radial or spherical.",
+                                     status_code=422, kind="other")
+        if not all(_render_transform_angle(angle)
+                   for angle in (aim_yaw, aim_pitch, phase, source_angle)):
+            raise HextileClientError("Kaleidoscope angles must be finite numbers in degrees.",
+                                     status_code=422, kind="other")
+        if not -90 <= aim_pitch <= 90:
+            raise HextileClientError("Kaleidoscope aim_pitch must be within [-90, 90] degrees.",
+                                     status_code=422, kind="other")
+        if type(segments) is not int or type(order_n) is not int:
+            raise HextileClientError("Kaleidoscope segments and order_n must be integers.",
+                                     status_code=422, kind="other")
+        if type(preset) is not str or preset not in _KALEIDOSCOPE_PRESETS:
+            raise HextileClientError(
+                "Kaleidoscope preset must be 2_2_n, 2_3_3, 2_3_4, or 2_3_5.",
+                status_code=422, kind="other",
+            )
+        if mode == "radial" and not (4 <= segments <= 48 and segments % 2 == 0):
+            raise HextileClientError("Kaleidoscope radial segments must be an even integer from 4 to 48.",
+                                     status_code=422, kind="other")
+        if not 2 <= order_n <= 24:
+            raise HextileClientError("Kaleidoscope order_n must be an integer from 2 to 24.",
+                                     status_code=422, kind="other")
+        if output_format not in ("png", "jpg"):
+            raise HextileClientError("Kaleidoscope output_format must be png or jpg.",
+                                     status_code=422, kind="other")
+        if mode == "spherical":
+            segments = _KALEIDOSCOPE_INACTIVE_SEGMENTS
+        else:
+            preset = _KALEIDOSCOPE_INACTIVE_PRESET
+            order_n = _KALEIDOSCOPE_INACTIVE_ORDER
+        return self._apply_render_transform("kaleidoscope", render_id, {
+            "parent_id": parent_id, "mode": mode, "aim_yaw": aim_yaw, "aim_pitch": aim_pitch,
+            "phase": phase, "source_angle": source_angle, "segments": segments,
+            "preset": preset, "order_n": order_n, "output_format": output_format,
+        })
+
     def _apply_render_transform(
         self, operation: _RenderTransform, render_id: str, body: dict[str, Any],
     ) -> dict[str, Any]:
@@ -5670,6 +5765,13 @@ class Client:
         """Project a bounded page of committed Möbius Warp nodes."""
         return self._list_render_transforms("mobius_warp", render_id, parent_id, node_id, limit, after_node_id)
 
+    def list_render_kaleidoscopes(
+        self, render_id: str, parent_id: str | None = None, node_id: str | None = None,
+        limit: int = RENDER_TRANSFORM_PAGE_SIZE, after_node_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Project a bounded page of committed Kaleidoscope nodes, in either shape mode."""
+        return self._list_render_transforms("kaleidoscope", render_id, parent_id, node_id, limit, after_node_id)
+
     def _list_render_transforms(
         self, operation: _RenderTransform, render_id: str, parent_id: str | None, node_id: str | None,
         limit: int, after_node_id: str | None,
@@ -5704,15 +5806,15 @@ class Client:
         rows = []
         past_cursor = after_node_id is None
         # Historical graph writers could omit status on committed nodes.
-        has_image_bake = operation in _RENDER_TRANSFORMS_WITH_IMAGE_BAKE
-        default_status = "final" if has_image_bake else None
+        node_parent_edges = operation in _RENDER_TRANSFORMS_WITH_NODE_PARENT
+        default_status = "final" if node_parent_edges else None
         for node in reversed(graph["nodes"]):
             if (type(node) is not dict or node.get("op") != operation
                     or node.get("status", default_status) != "final"
                     or node_id is not None and node.get("id") != node_id):
                 continue
             parent = node.get("parent")
-            if has_image_bake and type(parent) is dict:
+            if node_parent_edges and type(parent) is dict:
                 # Keep same-graph edges and redact external lineage, including private paths.
                 parent = parent.get("node_id") if parent.get("kind") == "node" else None
             if parent_id is not None and parent != parent_id:
