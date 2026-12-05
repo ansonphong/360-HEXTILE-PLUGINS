@@ -4265,6 +4265,32 @@ def _render_transform_refusal(exc: HextileClientError, operation: _RenderTransfo
     )
 
 
+def _valid_depinch_operation_verdict(verdict: Any) -> bool:
+    if type(verdict) is not dict or type(verdict.get("available")) is not bool or "reason" not in verdict:
+        return False
+    inventory = verdict.get("inventory_state")
+    digest = verdict.get("snapshot_digest")
+    blockers = verdict.get("blockers")
+    if (
+        verdict.get("policy_state") != "qualified"
+        or inventory not in ("included", "omitted", "unknown", "stale", "legacy_uninventoried")
+        or type(digest) is not str or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+        or type(blockers) is not list or len(blockers) > 32
+    ):
+        return False
+    if verdict["available"]:
+        return verdict["reason"] is None and not blockers and inventory in ("included", "legacy_uninventoried")
+    return (
+        bool(blockers)
+        and all(
+            type(blocker) is dict
+            and all(type(blocker.get(key)) is str and blocker[key] for key in ("class", "code", "target"))
+            for blocker in blockers
+        )
+        and verdict["reason"] == blockers[0]["code"]
+    )
+
+
 def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTransform) -> dict[str, Any] | None:
     package_id = f"hextile.edit.{operation}"
     packages = [row for row in catalog["packages"] if row.get("id") == package_id]
@@ -4294,11 +4320,10 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
 
     # The public catalog projects the source schema and descriptor version. It omits host_api.
     expected_operations = {"bake", "bake-image"} if operation == "depinch" else {"bake"}
-    if operation == "depinch":
-        bake_image = access.get("bake-image")
-        if (type(bake_image) is not dict or type(bake_image.get("available")) is not bool
-                or bake_image.get("policy_state") != "qualified"):
-            return None
+    if operation == "depinch" and not all(
+        _valid_depinch_operation_verdict(access.get(name)) for name in expected_operations
+    ):
+        return None
     implementation = package.get("implementation")
     if (
         package.get("version") != "1" or type(package.get("schema_version")) is not int
@@ -4322,12 +4347,10 @@ def _render_transform_update_required(operation: _RenderTransform) -> HextileCli
     )
 
 
-def _project_render_transform_node(node: dict[str, Any], operation: _RenderTransform) -> dict[str, Any]:
+def _project_render_transform_node(
+    node: dict[str, Any], operation: _RenderTransform, parent: Any,
+) -> dict[str, Any]:
     params = node.get("params")
-    parent = node.get("parent")
-    if operation == "depinch" and type(parent) is dict:
-        # Image promotion can store external lineage on a root node, including private paths.
-        parent = None
     label = _render_transform_label(operation)
     created = node.get("created_at")
     if (not _render_transform_id(node.get("id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
@@ -5613,17 +5636,25 @@ class Client:
             raise HextileClientError("Invalid render graph response.", status_code=502, kind="other")
         rows = []
         past_cursor = after_node_id is None
+        # The original image De-Pinch writer committed nodes without a status field.
+        default_status = "final" if operation == "depinch" else None
         for node in reversed(graph["nodes"]):
-            if (type(node) is not dict or node.get("op") != operation or node.get("status") != "final"
-                    or parent_id is not None and node.get("parent") != parent_id
+            if (type(node) is not dict or node.get("op") != operation
+                    or node.get("status", default_status) != "final"
                     or node_id is not None and node.get("id") != node_id):
+                continue
+            parent = node.get("parent")
+            if operation == "depinch" and type(parent) is dict:
+                # Keep same-graph edges and redact external lineage, including private paths.
+                parent = parent.get("node_id") if parent.get("kind") == "node" else None
+            if parent_id is not None and parent != parent_id:
                 continue
             if not past_cursor:
                 past_cursor = node.get("id") == after_node_id
                 continue
             if len(rows) == limit:
                 return {"render_id": render_id, collection: rows, "next_after_node_id": rows[-1]["node_id"]}
-            rows.append(_project_render_transform_node(node, operation))
+            rows.append(_project_render_transform_node(node, operation, parent))
         if not past_cursor:
             raise HextileClientError(f"{label} page cursor is stale. Start a new page.", status_code=409,
                                      kind="other", code=f"{operation}_cursor_stale")

@@ -21,7 +21,18 @@ PARAMS = {"pole": "south", "strength": 0.45, "curve": 4.5, "radius": 0.6}
 REQUEST = {"render_id": RENDER, "parent_id": PARENT, **PARAMS}
 DIMENSIONS = {"width": 2048, "height": 1024}
 SECRET = "D:/private/renders/pano.png"
-BAKE = {"available": True, "inventory_state": "included", "policy_state": "qualified"}
+BAKE = {
+    "available": True, "reason": None, "blockers": [], "inventory_state": "included",
+    "policy_state": "qualified", "snapshot_digest": "a" * 64,
+}
+DISABLED_BAKE = {
+    **BAKE, "available": False, "reason": "disabled",
+    "blockers": [{"class": "desire", "code": "disabled", "target": "hextile.edit.depinch#tool"}],
+}
+OMITTED_BAKE = {
+    **BAKE, "available": False, "inventory_state": "omitted", "reason": "not_shipped",
+    "blockers": [{"class": "inventory", "code": "not_shipped", "target": "bake"}],
+}
 OPERATIONS = {"bake": BAKE, "bake-image": BAKE}
 TOOL = {
     "id": "tool", "type": "viewer.tool", "schema_version": 1, "status": "supported",
@@ -53,7 +64,7 @@ def test_depinch_sends_the_native_parameters_from_an_exact_source(options, wire)
     assert set(tool["inputSchema"]["required"]) == {"render_id", "parent_id", "strength", "curve"}
     assert tool["inputSchema"]["properties"]["radius"]["exclusiveMinimum"] == 0
     assert tool["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
-    image_access = {**BAKE, "available": False}
+    image_access = DISABLED_BAKE
     server, _, calls = _server({
         ("GET", CATALOG): _catalog({**TOOL, "operation_access": {**OPERATIONS, "bake-image": image_access}}),
         ("POST", BAKE_ROUTE): _json(200, {"render_id": RENDER, "node_id": NODE, "path": SECRET, **DIMENSIONS}),
@@ -97,9 +108,11 @@ def test_depinch_refuses_invalid_arguments_before_native_io(change):
      "depinch_update_required"),
     (_catalog(enabled=False), "plugin_operation_unavailable"),
     (_catalog({**TOOL, "available": False}), "plugin_operation_unavailable"),
-    (_catalog({**TOOL, "operation_access": {**OPERATIONS, "bake": {**BAKE, "available": False}}}),
+    (_catalog({**TOOL, "operation_access": {**OPERATIONS, "bake": DISABLED_BAKE}}),
      "plugin_operation_unavailable"),
-    (_catalog({**TOOL, "operation_access": {**OPERATIONS, "bake": {**BAKE, "inventory_state": "missing"}}}),
+    (_catalog({**TOOL, "operation_access": {**OPERATIONS, "bake": OMITTED_BAKE}}),
+     "plugin_operation_unavailable"),
+    (_catalog({**TOOL, "operation_access": {**OPERATIONS, "bake": {**BAKE, "inventory_state": "legacy_uninventoried"}}}),
      "plugin_operation_unavailable"),
 ])
 def test_depinch_refuses_old_malformed_or_unavailable_catalog_before_post(catalog, code):
@@ -107,6 +120,27 @@ def test_depinch_refuses_old_malformed_or_unavailable_catalog_before_post(catalo
     result = server.call_tool(APPLY, REQUEST)
     assert result["isError"]
     assert _payload(result)["code"] == code
+    assert [call["path"] for call in _native(calls)] == [CATALOG]
+
+
+@pytest.mark.parametrize("operation,verdict", [
+    ("bake", {**DISABLED_BAKE, "available": True}),
+    ("bake", {**BAKE, "reason": "disabled"}),
+    ("bake", {**BAKE, "blockers": DISABLED_BAKE["blockers"]}),
+    ("bake", {**BAKE, "inventory_state": "stale"}),
+    ("bake-image", {key: value for key, value in BAKE.items() if key != "inventory_state"}),
+    ("bake-image", {**DISABLED_BAKE, "reason": "inventory_unknown"}),
+    ("bake-image", {**DISABLED_BAKE, "blockers": [{"code": "disabled"}]}),
+    ("bake-image", {**BAKE, "snapshot_digest": "invalid"}),
+])
+def test_depinch_refuses_an_inconsistent_or_incomplete_native_verdict(operation, verdict):
+    catalog = _catalog({**TOOL, "operation_access": {**OPERATIONS, operation: verdict}})
+    server, _, calls = _server({
+        ("GET", CATALOG): catalog,
+        ("POST", BAKE_ROUTE): _json(200, {"render_id": RENDER, "node_id": NODE, **DIMENSIONS}),
+    })
+    result = server.call_tool(APPLY, REQUEST)
+    assert result["isError"] and _payload(result)["code"] == "depinch_update_required"
     assert [call["path"] for call in _native(calls)] == [CATALOG]
 
 
@@ -169,6 +203,34 @@ def test_depinch_recovery_pages_committed_nodes_without_discovery_or_private_lin
     assert _payload(exact)["depinches"][0]["parent_id"] is None
     assert SECRET not in exact["content"][0]["text"]
     assert all(call["path"] == GRAPH for call in _native(calls))
+
+
+def test_depinch_reads_historical_statusless_commits_but_skips_explicit_nonfinal_nodes():
+    historical = {
+        "id": NODE, "op": "depinch", "parent": None, "path": f"{NODE}.png",
+        "params": PARAMS, "created_at": "2026-06-20T22:35:38+00:00", **DIMENSIONS,
+    }
+    server, _, _ = _server({("GET", GRAPH): _json(200, {"nodes": [
+        historical, {**historical, "id": OTHER_NODE, "status": "draft"},
+        {**historical, "id": "123456abcdec", "status": None},
+    ]})})
+    for query in ({}, {"node_id": NODE}):
+        result = server.call_tool(LIST, {"render_id": RENDER, **query})
+        assert not result["isError"]
+        assert [row["node_id"] for row in _payload(result)["depinches"]] == [NODE]
+
+
+@pytest.mark.parametrize("parent", [PARENT, {"kind": "node", "node_id": PARENT}])
+def test_depinch_normalizes_same_render_parent_for_exact_and_filtered_recovery(parent):
+    saved = {
+        "id": NODE, "op": "depinch", "parent": parent, "path": f"{NODE}.png",
+        "params": PARAMS, "status": "final", "created_at": "2026-12-03T19:00:00+00:00", **DIMENSIONS,
+    }
+    server, _, _ = _server({("GET", GRAPH): _json(200, {"nodes": [saved]})})
+    for query in ({"node_id": NODE}, {"parent_id": PARENT}):
+        result = server.call_tool(LIST, {"render_id": RENDER, **query})
+        assert not result["isError"]
+        assert [(row["node_id"], row["parent_id"]) for row in _payload(result)["depinches"]] == [(NODE, PARENT)]
 
 
 def test_depinch_reports_an_oversized_graph_instead_of_an_empty_page():
