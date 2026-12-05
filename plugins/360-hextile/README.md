@@ -185,6 +185,10 @@ Install id stays **`360-hextile@360-hextile`**. Hosts do **not** auto-update.
 | `list_installed_models` | `GET /api/models/{pipeline_id}?installed_only=true` |
 | `get_guide` | bundled `skills/360-hextile/references/*.md` |
 | `extract_sequence_video` | `POST /api/sequences/extract-video` |
+| `create_video_sequence` | `POST /api/sequences/create-video` |
+| `make_sequence_working_copy` | `GET /api/sequences/{id}/working-copy/estimate`, `POST /api/sequences/{id}/working-copy` |
+| `get_sequence_working_copy` | `GET /api/sequences/working-copy/{job_id}` |
+| `cancel_sequence_working_copy` | `POST /api/sequences/working-copy/{job_id}/cancel` |
 | `create_sequence` | `POST /api/sequences/create` |
 | `start_sequence` | `POST /api/sequences/{id}/start` |
 | `get_sequence` | `GET /api/sequences/{id}` |

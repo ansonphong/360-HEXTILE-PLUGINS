@@ -149,6 +149,10 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `get_seed_batch` | Read one stored seed batch | no |
 | `cancel_seed` | Cancel the named 360-LoRA job, not a render | **yes** |
 | `extract_sequence_video` | Extract video frames to a folder (video sequence door) | **yes** |
+| `create_video_sequence` | Import a video file as a play-only Sequence that plays the file in place; nothing is extracted or copied | **yes** |
+| `make_sequence_working_copy` | Copy a video Sequence (or a frame range, at most 10000 frames) into an editable frame Sequence; returns a job_id | **yes** |
+| `get_sequence_working_copy` | Read the working copy job; when completed it returns the new sequence_id | no |
+| `cancel_sequence_working_copy` | Cancel a running working copy job | **yes** |
 | `create_sequence` | Create a `seq_*` from a folder + full config (not `run_workflow`) | **yes** |
 | `start_sequence` | Queue GPU for an existing sequence | **yes** |
 | `get_sequence` | Poll `sequence_id` progress / output (not `get_status`) | no |

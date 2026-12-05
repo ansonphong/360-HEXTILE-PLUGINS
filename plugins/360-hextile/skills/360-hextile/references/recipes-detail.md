@@ -413,6 +413,19 @@ get_sequence   # poll while queued or processing
 
 `create_sequence.config` is a full `HextileConfig` cloned from `upres-still`. Stop and report `paused` and `incomplete` (`incomplete` is resumable in the app; v1 has no resume MCP tool). Terminal: `completed`, `completed_with_errors`, `failed`, `cancelled`. Request cancellation with `stop_sequence`; the top-level sequence can report `cancelled` before the active frame drains. Observe frame/holder settlement before starting replacement GPU work. Use `list_sequences` if the id is lost.
 
+## Video Sequences
+
+`create_video_sequence` imports a video as a play-only Sequence. It plays the file in place. Nothing is extracted or copied, and the file is never deleted. `list_sequences` and `get_sequence` show `video_source` (path, duration_s, width, height, has_audio, source_format, online) and `storage.layout` "video".
+
+Frame-only tools refuse a video Sequence: `upscale_sequence`, export, `start_sequence`, `resume_sequence`, `retry_sequence_failed_frames`. `list_sequence_frames` returns no frames for it.
+
+For an editable frame Sequence, call `make_sequence_working_copy`. One copy holds at most 10,000 frames. For a longer video pass `start_frame` and `end_frame` (end exclusive). With no range it copies the whole video, or refuses and tells you to pass a range. Poll `get_sequence_working_copy` until `completed`, then use the returned `sequence_id`. `cancel_sequence_working_copy` stops a running copy.
+
+Not applicable, on purpose:
+- Playback control: it is UI-only state with no backend operation.
+- Original-request recovery for a working copy: the job is in memory and its only input is the range, which `get_sequence_working_copy` echoes.
+- Relink: it is a human file-picker action. Call `create_video_sequence` on the new path instead.
+
 ## Recipe G — Generate Layer into an exact saved render
 
 No viewer is required. Ask for approval for each mutating call. Find the exact saved render in `list_runs`; its `head` is the parent for `get_layer_draft`. Here `r-123` and the 12-hex HEAD are samples. Use the actual IDs returned by each call.

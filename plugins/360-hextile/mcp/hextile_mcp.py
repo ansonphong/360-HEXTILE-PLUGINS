@@ -122,6 +122,10 @@ TOOL_NAMES = (
     "search_docs",
     "read_doc",
     "extract_sequence_video",
+    "create_video_sequence",
+    "make_sequence_working_copy",
+    "get_sequence_working_copy",
+    "cancel_sequence_working_copy",
     "create_sequence",
     "start_sequence",
     "get_sequence",
@@ -249,6 +253,7 @@ _READ_ONLY = frozenset(
         "list_sequence_frames",
         "inspect_sequence_upscale",
         "get_sequence_upscale_request",
+        "get_sequence_working_copy",
         "get_sequence_tags",
         "get_batch_preflight",
         "list_batches",
@@ -307,6 +312,9 @@ _MUTATING = frozenset(
         "repair_model",
         "cancel_model_download",
         "extract_sequence_video",
+        "create_video_sequence",
+        "make_sequence_working_copy",
+        "cancel_sequence_working_copy",
         "create_sequence",
         "start_sequence",
         "upscale_sequence",
@@ -382,6 +390,7 @@ _DESTRUCTIVE = frozenset(
         "cancel_seed",
         "delete_workflow",
         "stop_sequence",
+        "cancel_sequence_working_copy",
         "control_shader_sequence",
         "cancel_batch",
         "cancel_model_download",
@@ -396,6 +405,8 @@ _CONTROL_TOOLS = frozenset(
         "get_logs",
         "get_sequence",
         "get_sequence_upscale_request",
+        "get_sequence_working_copy",
+        "cancel_sequence_working_copy",
         "get_shader_sequence",
         "control_shader_sequence",
         "get_fractal_sequence",
@@ -2119,6 +2130,44 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
         required=["video_path"],
+    ),
+    _tool_def(
+        "create_video_sequence",
+        "Use to import a video file as a play-only Sequence that plays the file in place. Pass path "
+        "(absolute); name and source_format (equirectangular or fulldome) optional. Frame-only tools refuse it; "
+        "use make_sequence_working_copy for an editable frame Sequence.",
+        {
+            "path": {"type": "string", "minLength": 1, "description": "Absolute path to a video file"},
+            "name": {"type": "string", "minLength": 1, "maxLength": 120},
+            "source_format": {"type": "string", "enum": ["equirectangular", "fulldome"]},
+        },
+        required=["path"],
+    ),
+    _tool_def(
+        "make_sequence_working_copy",
+        "Use to copy a video Sequence into an editable frame Sequence. Pass sequence_id; start_frame and "
+        "end_frame (end exclusive) optional, both or neither. At most 10000 frames per copy; with no range the "
+        "whole video is used, or you are told to pass a range. Returns job_id; poll get_sequence_working_copy.",
+        {
+            "sequence_id": {"type": "string", "minLength": 1, "description": "Video Sequence id (seq_*)"},
+            "start_frame": {"type": "integer", "minimum": 0},
+            "end_frame": {"type": "integer", "minimum": 1},
+            "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        },
+        required=["sequence_id"],
+    ),
+    _tool_def(
+        "get_sequence_working_copy",
+        "Use to read a working copy job. Pass job_id (wc_*). Status is running, completed, cancelled or failed; "
+        "when completed, sequence_id is the new frame Sequence.",
+        {"job_id": {"type": "string", "pattern": "^wc_[0-9a-f]{32}$"}},
+        required=["job_id"],
+    ),
+    _tool_def(
+        "cancel_sequence_working_copy",
+        "Use to cancel a running working copy job. Pass job_id (wc_*).",
+        {"job_id": {"type": "string", "pattern": "^wc_[0-9a-f]{32}$"}},
+        required=["job_id"],
     ),
     _tool_def(
         "create_sequence",
@@ -4258,11 +4307,12 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
         kind, value = "seed", args.get("request_id") if name == "generate_seed" else args.get("job_id")
     elif name in {"get_sequence", "list_sequence_frames", "start_sequence", "stop_sequence",
                   "resume_sequence", "retry_sequence_failed_frames", "control_shader_sequence",
-                  "rename_sequence", "set_sequence_lifecycle", "set_sequence_tags", "get_sequence_tags"}:
+                  "rename_sequence", "set_sequence_lifecycle", "set_sequence_tags", "get_sequence_tags",
+                  "make_sequence_working_copy"}:
         kind, value = "sequence", args.get("sequence_id")
         if name == "control_shader_sequence" and args.get("action") in {"start_over", "recover_start_over"} and isinstance(payload, Mapping):
             value = payload.get("sequence_id") or value
-    elif name == "create_sequence" and isinstance(payload, Mapping):
+    elif name in {"create_sequence", "create_video_sequence"} and isinstance(payload, Mapping):
         kind, value = "sequence", payload.get("sequence_id")
     elif name in {"get_batch", "get_batch_items", "pause_batch", "resume_batch", "cancel_batch", "retry_batch"}:
         kind, value = "batch", args.get("job_id")
@@ -4421,6 +4471,10 @@ _CLOSED_ARGUMENT_KEYS = {
     "inspect_sequence_upscale": frozenset({"source_id"}),
     "upscale_sequence": frozenset({"source_id", "request_id", "project", "scope_witness", "scale_factor", "name"}),
     "get_sequence_upscale_request": frozenset({"request_id"}),
+    "create_video_sequence": frozenset({"path", "name", "source_format"}),
+    "make_sequence_working_copy": frozenset({"sequence_id", "start_frame", "end_frame", "name"}),
+    "get_sequence_working_copy": frozenset({"job_id"}),
+    "cancel_sequence_working_copy": frozenset({"job_id"}),
     "get_app_preferences": frozenset(),
     "update_app_preferences": frozenset({"changes"}),
     "get_storage_summary": frozenset({"refresh"}),
@@ -4559,6 +4613,10 @@ class HextileMcpServer:
             "search_docs": self._search_docs,
             "read_doc": self._read_doc,
             "extract_sequence_video": self._extract_sequence_video,
+            "create_video_sequence": self._create_video_sequence,
+            "make_sequence_working_copy": self._make_sequence_working_copy,
+            "get_sequence_working_copy": self._get_sequence_working_copy,
+            "cancel_sequence_working_copy": self._cancel_sequence_working_copy,
             "create_sequence": self._create_sequence,
             "start_sequence": self._start_sequence,
             "get_sequence": self._get_sequence,
@@ -6554,6 +6612,19 @@ class HextileMcpServer:
                 "video_path is required", status_code=None, kind="other"
             )
         return self.client.extract_sequence_video(str(video_path))
+
+    def _create_video_sequence(self, args: dict[str, Any]) -> Any:
+        return self.client.create_video_sequence(args.get("path"), args.get("name"), args.get("source_format"))
+
+    def _make_sequence_working_copy(self, args: dict[str, Any]) -> Any:
+        return self.client.make_sequence_working_copy(
+            args.get("sequence_id"), args.get("start_frame"), args.get("end_frame"), args.get("name"))
+
+    def _get_sequence_working_copy(self, args: dict[str, Any]) -> Any:
+        return self.client.get_sequence_working_copy(args.get("job_id"))
+
+    def _cancel_sequence_working_copy(self, args: dict[str, Any]) -> Any:
+        return self.client.cancel_sequence_working_copy(args.get("job_id"))
 
     def _create_sequence(self, args: dict[str, Any]) -> Any:
         folder_path = args.get("folder_path")

@@ -43,6 +43,10 @@ SEQUENCE_TOOLS = (
     "set_sequence_tags",
     "get_sequence_tags",
     "stop_sequence",
+    "create_video_sequence",
+    "make_sequence_working_copy",
+    "get_sequence_working_copy",
+    "cancel_sequence_working_copy",
 )
 
 
@@ -1924,3 +1928,78 @@ def test_shader_export_video_schema_client_receipt_and_status_forward_the_mp4() 
     # A frame-only export body is unchanged.
     transport.preflight_shader_sequence_export({key: folder[key] for key in folder if key != "video"})
     assert "video" not in json.loads(seen[-1].data)
+
+
+JOB = "wc_" + "a" * 32
+
+
+def _video_server(routes: dict[str, Any], seen: list[tuple[str, str, Any]]) -> HextileMcpServer:
+    def opener(req, timeout=None):  # noqa: ANN001
+        if "/api/agent/events" in req.full_url:
+            return _Resp()
+        path = req.full_url[len(BASE):]
+        seen.append((req.get_method(), path, json.loads(req.data) if req.data else None))
+        return _Resp(routes[path.split("?")[0]])
+
+    return HextileMcpServer(client=Client(base_url=BASE, opener=opener))
+
+
+def test_create_video_sequence_posts_path() -> None:
+    seen: list[Any] = []
+    server = _video_server({"/api/sequences/create-video": {"sequence_id": "seq_v"}}, seen)
+    result = server.call_tool("create_video_sequence", {"path": "D:/v.mp4", "name": "V", "source_format": "fulldome"})
+    assert not result.get("isError")
+    assert seen == [("POST", "/api/sequences/create-video",
+                     {"path": "D:/v.mp4", "name": "V", "source_format": "fulldome"})]
+
+
+def test_working_copy_start_with_range_status_and_cancel() -> None:
+    seen: list[Any] = []
+    sid = "seq_" + "b" * 32
+    routes = {f"/api/sequences/{sid}/working-copy": {"job_id": JOB},
+              f"/api/sequences/working-copy/{JOB}": {"status": "running"},
+              f"/api/sequences/working-copy/{JOB}/cancel": {"status": "cancelled"}}
+    server = _video_server(routes, seen)
+    assert not server.call_tool("make_sequence_working_copy",
+                                {"sequence_id": sid, "start_frame": 10, "end_frame": 20, "name": "C"}).get("isError")
+    assert not server.call_tool("get_sequence_working_copy", {"job_id": JOB}).get("isError")
+    assert not server.call_tool("cancel_sequence_working_copy", {"job_id": JOB}).get("isError")
+    assert seen == [("POST", f"/api/sequences/{sid}/working-copy", {"start_frame": 10, "end_frame": 20, "name": "C"}),
+                    ("GET", f"/api/sequences/working-copy/{JOB}", None),
+                    ("POST", f"/api/sequences/working-copy/{JOB}/cancel", None)]
+
+
+def test_working_copy_without_range_uses_whole_video_or_refuses() -> None:
+    sid = "seq_" + "c" * 32
+    seen: list[Any] = []
+    routes = {f"/api/sequences/{sid}/working-copy/estimate": {"frame_count": 240, "max_frames": 10000, "range_required": False},
+              f"/api/sequences/{sid}/working-copy": {"job_id": JOB}}
+    server = _video_server(routes, seen)
+    assert not server.call_tool("make_sequence_working_copy", {"sequence_id": sid}).get("isError")
+    assert seen[-1] == ("POST", f"/api/sequences/{sid}/working-copy", {"start_frame": 0, "end_frame": 240})
+    seen.clear()
+    routes[f"/api/sequences/{sid}/working-copy/estimate"] = {"frame_count": 50000, "max_frames": 10000, "range_required": True}
+    result = server.call_tool("make_sequence_working_copy", {"sequence_id": sid})
+    assert result.get("isError") and "10000" in json.dumps(result)
+    assert [row[0] for row in seen] == ["GET"]
+
+
+@pytest.mark.parametrize("tool, args", [
+    ("create_video_sequence", {"path": "D:/v.mp4", "extra": 1}),
+    ("make_sequence_working_copy", {"sequence_id": "seq_x", "extra": 1}),
+    ("get_sequence_working_copy", {"job_id": JOB, "extra": 1}),
+    ("cancel_sequence_working_copy", {"job_id": JOB, "extra": 1}),
+])
+def test_video_tools_refuse_unknown_argument(tool, args) -> None:
+    seen: list[Any] = []
+    result = _video_server({}, seen).call_tool(tool, args)
+    assert result.get("isError") and not seen
+
+
+def test_sequence_public_fields_keep_video_source() -> None:
+    video = {"path": "D:/v.mp4", "duration_s": 4.0, "width": 3840, "height": 1920, "has_audio": True,
+             "source_format": "equirectangular", "online": True, "poster": "x", "secret": "y"}
+    out = Client._sequence_public_fields({"sequence_id": "s", "storage": {"layout": "video", "ownership": "borrowed", "root": "D:/p"},
+                                          "video_source": video})
+    assert out["video_source"] == {k: video[k] for k in ("path", "duration_s", "width", "height", "has_audio", "source_format", "online")}
+    assert out["storage"] == {"layout": "video", "ownership": "borrowed"}

@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 191 tools
+### `hextile` MCP server — 195 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -291,11 +291,15 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 </details>
 
 <details>
-<summary><strong>Sequences and upres</strong> (16)</summary>
+<summary><strong>Sequences and upres</strong> (20)</summary>
 
 | Tool | What it does |
 |:--|:--|
 | `extract_sequence_video` | Extract video frames to a folder (POST /api/sequences/extract-video). |
+| `create_video_sequence` | Import a video as a play-only Sequence (POST /api/sequences/create-video). |
+| `make_sequence_working_copy` | Copy a video Sequence into an editable frame Sequence, max 10000 frames (POST /api/sequences/{id}/working-copy). |
+| `get_sequence_working_copy` | Read a working copy job (GET /api/sequences/working-copy/{job_id}). |
+| `cancel_sequence_working_copy` | Cancel a working copy job (POST /api/sequences/working-copy/{job_id}/cancel). |
 | `create_sequence` | Create a seq_* from a folder of stills (POST /api/sequences/create). config is a full HextileConfig (clone get_workflow upres-still; never a partial). run_workflow … |
 | `start_sequence` | Start GPU processing of an existing sequence (POST /api/sequences/{sequence_id}/start). |
 | `get_sequence` | Poll bounded sequence status by sequence_id (GET /api/sequences/{id}?include_frames=false). |

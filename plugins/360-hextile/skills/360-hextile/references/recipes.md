@@ -124,4 +124,8 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Validate → `validate_config {"workflow_id":"quick-scout","origin":"builtin","overrides":{"prompt":{"global":"a neon city"},"input":{"path":"<abs seed image>","source":"file"}}}`. quick-scout without an input image validates `ok:true` but warns `run_workflow` would refuse; give it an input image or a seed (`generate_seed`).
 - Run → `run_workflow {..same..}`, then `get_status {"run_id":..,"wait_s":25}`.
 - Seed image → `list_360_loras`, `generate_seed`, `get_seed_job`.
+- Import a video as a play-only Sequence → `create_video_sequence {"path":..,"name"?,"source_format"?}`.
+- Editable frames from a video Sequence → `make_sequence_working_copy {"sequence_id":..,"start_frame"?,"end_frame"?}`; no range means the whole video, or a refusal naming the 10000-frame limit.
+- Working copy status → `get_sequence_working_copy {"job_id":"wc_.."}` until `completed`, then use its `sequence_id`.
+- Stop a working copy → `cancel_sequence_working_copy {"job_id":"wc_.."}`.
 - Upscale, layers, Fractal, library, settings, docs: recipes-detail.

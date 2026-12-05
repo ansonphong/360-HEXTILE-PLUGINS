@@ -7826,6 +7826,51 @@ class Client:
             timeout=LONG_OPERATION_TIMEOUT_S,
         )
 
+    def create_video_sequence(self, path: str, name: Optional[str] = None,
+                              source_format: Optional[str] = None) -> Any:
+        """POST /api/sequences/create-video: a play-only Sequence over a video file."""
+        if type(path) is not str or not path.strip():
+            raise HextileClientError("path is required", kind="other", status_code=422)
+        if source_format not in (None, "equirectangular", "fulldome"):
+            raise HextileClientError("source_format must be equirectangular or fulldome", kind="other", status_code=422)
+        return self.post_json("/api/sequences/create-video",
+                              {"path": path, "name": name, "source_format": source_format},
+                              timeout=LONG_OPERATION_TIMEOUT_S)
+
+    def make_sequence_working_copy(self, sequence_id: str, start_frame: Optional[int] = None,
+                                   end_frame: Optional[int] = None, name: Optional[str] = None) -> Any:
+        """Start a working copy; with no range, the whole video unless the estimate requires a range."""
+        sid = self._sequence_metadata_id(sequence_id)
+        if (start_frame is None) != (end_frame is None):
+            raise HextileClientError("Pass both start_frame and end_frame, or neither", kind="other", status_code=422)
+        if start_frame is None:
+            estimate = self.get_json(f"/api/sequences/{sid}/working-copy/estimate")
+            limit = estimate.get("max_frames") if isinstance(estimate, dict) else None
+            if not isinstance(estimate, dict) or type(estimate.get("frame_count")) is not int:
+                raise HextileClientError("Invalid working copy estimate", kind="other")
+            if estimate.get("range_required"):
+                raise HextileClientError(
+                    f"This video has {estimate['frame_count']} frames. Pass start_frame and end_frame "
+                    f"(end exclusive) for a range of at most {limit} frames.",
+                    kind="other", status_code=422)
+            start_frame, end_frame = 0, estimate["frame_count"]
+        body: dict[str, Any] = {"start_frame": start_frame, "end_frame": end_frame}
+        if name is not None:
+            body["name"] = name
+        return self.post_json(f"/api/sequences/{sid}/working-copy", body)
+
+    @staticmethod
+    def _working_copy_job_id(job_id: str) -> str:
+        if type(job_id) is not str or re.fullmatch(r"wc_[0-9a-f]{32}", job_id) is None:
+            raise HextileClientError("job_id must be a wc_ working copy job id", kind="other", status_code=422)
+        return job_id
+
+    def get_sequence_working_copy(self, job_id: str) -> Any:
+        return self.get_json(f"/api/sequences/working-copy/{self._working_copy_job_id(job_id)}")
+
+    def cancel_sequence_working_copy(self, job_id: str) -> Any:
+        return self.post_json(f"/api/sequences/working-copy/{self._working_copy_job_id(job_id)}/cancel")
+
     def create_sequence(
         self,
         folder_path: str,
@@ -8056,6 +8101,16 @@ class Client:
             result["upscale"] = public
         if type(data.get("source_available")) is bool:
             result["source_available"] = data["source_available"]
+        storage = data.get("storage")
+        if isinstance(storage, dict) and storage.get("layout") in ("video", "frames"):
+            result["storage"] = {key: storage[key] for key in ("layout", "ownership") if type(storage.get(key)) is str}
+        video = data.get("video_source")
+        if isinstance(video, dict):
+            public = {key: video[key] for key in ("path", "source_format") if type(video.get(key)) is str}
+            public.update({key: video[key] for key in ("duration_s", "width", "height")
+                           if type(video.get(key)) in (int, float)})
+            public.update({key: video[key] for key in ("has_audio", "online") if type(video.get(key)) is bool})
+            result["video_source"] = public
         return result
 
     def _sequence_run_action(self, sequence_id: str, run_id: str, action: str) -> Any:
