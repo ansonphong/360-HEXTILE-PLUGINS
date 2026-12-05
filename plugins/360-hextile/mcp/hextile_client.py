@@ -3762,6 +3762,7 @@ _PREFERENCE_BOOLS = (
     "edit_reframe_enabled",
     "edit_offset_enabled",
     "edit_mirror_enabled",
+    "edit_depinch_enabled",
     "show_chat_icon",
     "open_folder_on_complete",
     "export_sequential_naming",
@@ -3851,7 +3852,8 @@ def _preference_changes(value: Any) -> dict[str, Any]:
 
 # Preferences an older APP peer may not have; it ignores them in a PATCH.
 _NEWER_PREFERENCES = frozenset({
-    "edit_reframe_enabled", "edit_offset_enabled", "edit_mirror_enabled", "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
+    "edit_reframe_enabled", "edit_offset_enabled", "edit_mirror_enabled", "edit_depinch_enabled",
+    "edit_sd21_enabled", "edit_sdxl_enabled", "edit_sd35_enabled",
     "edit_telestyle_enabled", "edit_z_image_enabled",
     "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
     "edit_chroma_enabled", "edit_flux_schnell_enabled",
@@ -4196,7 +4198,16 @@ _RENDER_TRANSFORM_TIMESTAMP = re.compile(
 )
 _MIRROR_MODES = ("fold", "reflect")
 _MIRROR_DEFAULT_FORMAT = object()
-_RenderTransform = Literal["offset", "mirror"]
+_DEPINCH_PARAMS = ("pole", "strength", "curve", "radius")
+_RenderTransform = Literal["offset", "mirror", "depinch"]
+
+
+def _render_transform_label(operation: _RenderTransform) -> str:
+    return "De-Pinch" if operation == "depinch" else operation.capitalize()
+
+
+def _render_transform_plural(operation: _RenderTransform) -> str:
+    return f"{operation}es" if operation == "depinch" else f"{operation}s"
 
 
 def _render_transform_id(value: Any, pattern: str = RENDER_TRANSFORM_ID_PATTERN) -> bool:
@@ -4208,6 +4219,15 @@ def _render_transform_angle(value: Any) -> bool:
     return type(value) in {int, float} and -sys.float_info.max <= value <= sys.float_info.max
 
 
+def _valid_depinch_params(pole: Any, strength: Any, curve: Any, radius: Any) -> bool:
+    return (
+        pole in ("north", "south")
+        and _render_transform_angle(strength) and 0 <= strength <= 1
+        and _render_transform_angle(curve) and curve >= 1
+        and _render_transform_angle(radius) and 0 < radius <= 1
+    )
+
+
 def _render_transform_dimensions(value: Any) -> bool:
     return all(type(value.get(key)) is int and value[key] > 0 for key in ("width", "height"))
 
@@ -4215,7 +4235,7 @@ def _render_transform_dimensions(value: Any) -> bool:
 def _render_transform_refusal(exc: HextileClientError, operation: _RenderTransform) -> HextileClientError:
     if exc.kind in {ENDPOINT_UNVERIFIED, UNSUPPORTED_CONNECTIVITY}:
         return exc
-    label = operation.capitalize()
+    label = _render_transform_label(operation)
     detail = _safe_detail(exc.body)
     status = exc.status_code
     native_refusals = {
@@ -4273,6 +4293,12 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         return bake
 
     # The public catalog projects the source schema and descriptor version. It omits host_api.
+    expected_operations = {"bake", "bake-image"} if operation == "depinch" else {"bake"}
+    if operation == "depinch":
+        bake_image = access.get("bake-image")
+        if (type(bake_image) is not dict or type(bake_image.get("available")) is not bool
+                or bake_image.get("policy_state") != "qualified"):
+            return None
     implementation = package.get("implementation")
     if (
         package.get("version") != "1" or type(package.get("schema_version")) is not int
@@ -4280,8 +4306,8 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
         or type(implementation) is not dict or implementation.get("kind") != "bundled"
         or implementation.get("descriptor_version") != "1" or type(package.get("enabled")) is not bool
         or len(contributions) != 1 or type(tool.get("schema_version")) is not int or tool["schema_version"] != 1
-        or tool.get("enablement_setting") != "edit_mirror_enabled" or type(tool.get("available")) is not bool
-        or access.keys() != {"bake"}
+        or tool.get("enablement_setting") != f"edit_{operation}_enabled" or type(tool.get("available")) is not bool
+        or access.keys() != expected_operations
     ):
         return None
     return {**bake, "available": (
@@ -4291,7 +4317,7 @@ def _render_transform_bake_access(catalog: dict[str, Any], operation: _RenderTra
 
 def _render_transform_update_required(operation: _RenderTransform) -> HextileClientError:
     return HextileClientError(
-        f"Update 360 Hextile to use the supported {operation.capitalize()} plugin operation.",
+        f"Update 360 Hextile to use the supported {_render_transform_label(operation)} plugin operation.",
         status_code=501, kind="other", code=f"{operation}_update_required",
     )
 
@@ -4299,24 +4325,31 @@ def _render_transform_update_required(operation: _RenderTransform) -> HextileCli
 def _project_render_transform_node(node: dict[str, Any], operation: _RenderTransform) -> dict[str, Any]:
     params = node.get("params")
     parent = node.get("parent")
+    if operation == "depinch" and type(parent) is dict:
+        # Image promotion can store external lineage on a root node, including private paths.
+        parent = None
+    label = _render_transform_label(operation)
     created = node.get("created_at")
     if (not _render_transform_id(node.get("id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
             or parent is not None and not _render_transform_id(parent)
             or type(params) is not dict
             or not _render_transform_dimensions(node)
             or type(created) is not str or not _RENDER_TRANSFORM_TIMESTAMP.fullmatch(created)):
-        raise HextileClientError(f"Invalid committed {operation.capitalize()} node.", status_code=502, kind="other")
+        raise HextileClientError(f"Invalid committed {label} node.", status_code=502, kind="other")
     if operation == "mirror":
         yaw = params.get("axis_yaw")
         pitch = params.get("axis_pitch")
         fields = ("mode", "axis_yaw", "axis_pitch")
         valid = (params.get("mode") in _MIRROR_MODES and _render_transform_angle(yaw) and -180 < yaw <= 180
                  and _render_transform_angle(pitch) and -90 <= pitch <= 90)
+    elif operation == "depinch":
+        fields = _DEPINCH_PARAMS
+        valid = _valid_depinch_params(*(params.get(key) for key in fields))
     else:
         fields = ("yaw", "pitch", "roll")
         valid = all(_render_transform_angle(params.get(key)) for key in fields)
     if not valid:
-        raise HextileClientError(f"Invalid committed {operation.capitalize()} node.", status_code=502, kind="other")
+        raise HextileClientError(f"Invalid committed {label} node.", status_code=502, kind="other")
     return {
         "node_id": node["id"], "parent_id": parent, "created_at": created,
         **{key: params[key] for key in fields},
@@ -5268,11 +5301,13 @@ class Client:
 
         def project(result: Any) -> dict[str, Any]:
             preferences = _project_preferences(result, required_fields=body.keys())
-            for tool in ("offset", "mirror"):
+            for tool in ("offset", "mirror", "depinch"):
                 key = f"edit_{tool}_enabled"
                 requested = body.get(key)
                 if requested is not None and preferences[key] is not requested:
-                    raise _discovery_malformed(f"{tool.capitalize()} preference acknowledgement did not match the change")
+                    raise _discovery_malformed(
+                        f"{_render_transform_label(tool)} preference acknowledgement did not match the change",
+                    )
             return preferences
 
         return self._write_status(
@@ -5410,7 +5445,7 @@ class Client:
                 too_large_code="response_too_large", follow_redirects=False,
             )
             # Discovery redaction can obscure contradictory fields in a peer's catalog.
-            catalog = _checked_plugin_catalog(response) if operation == "mirror" else _project_plugin_catalog(response)
+            catalog = _project_plugin_catalog(response) if operation == "offset" else _checked_plugin_catalog(response)
         except HextileClientError as exc:
             if exc.kind == "app_down":
                 raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
@@ -5426,9 +5461,9 @@ class Client:
         access = _render_transform_bake_access(catalog, operation)
         if access is None:
             raise _render_transform_update_required(operation)
-        if operation == "mirror" and access["available"] is False:
+        if operation != "offset" and access["available"] is False:
             raise HextileClientError(
-                "Mirror is unavailable. Check get_plugin_catalog for its availability.",
+                f"{_render_transform_label(operation)} is unavailable. Check get_plugin_catalog for its availability.",
                 status_code=409, kind="http", code="plugin_operation_unavailable",
             )
 
@@ -5467,6 +5502,25 @@ class Client:
             body["output_format"] = output_format
         return self._apply_render_transform("mirror", render_id, body)
 
+    def apply_render_depinch(
+        self, render_id: str, parent_id: str, strength: float, curve: float,
+        pole: str = "north", radius: float = 1, output_format: str = "png",
+    ) -> dict[str, Any]:
+        """Bake one De-Pinch edit from an exact saved source."""
+        if not _render_transform_id(render_id) or not _render_transform_id(parent_id):
+            raise HextileClientError("De-Pinch needs an exact render_id and parent_id.", status_code=422, kind="other")
+        if not _valid_depinch_params(pole, strength, curve, radius):
+            raise HextileClientError(
+                "De-Pinch needs a north or south pole, strength in [0, 1], finite curve >= 1, and radius in (0, 1].",
+                status_code=422, kind="other",
+            )
+        if output_format not in ("png", "jpg"):
+            raise HextileClientError("De-Pinch output_format must be png or jpg.", status_code=422, kind="other")
+        return self._apply_render_transform("depinch", render_id, {
+            "parent_id": parent_id, "pole": pole, "strength": strength, "curve": curve,
+            "radius": radius, "output_format": output_format,
+        })
+
     def _apply_render_transform(
         self, operation: _RenderTransform, render_id: str, body: dict[str, Any],
     ) -> dict[str, Any]:
@@ -5496,9 +5550,9 @@ class Client:
         except http.client.HTTPException:
             pass
         kind = f"{operation}_outcome_unknown"
-        reconcile = f"list_render_{operation}s"
+        reconcile = f"list_render_{_render_transform_plural(operation)}"
         raise HextileClientError(
-            f"{operation.capitalize()} outcome is unknown.", status_code=status, kind=kind, code=kind,
+            f"{_render_transform_label(operation)} outcome is unknown.", status_code=status, kind=kind, code=kind,
             next_step=f"Use {reconcile} with the original render_id and parent_id to check the "
                       "committed nodes. Use the node_id if known. Report any ambiguity. Do not replay the write.",
             receipt={"state": "unknown", "render_id": render_id, "parent_id": body["parent_id"],
@@ -5519,11 +5573,19 @@ class Client:
         """Project a bounded page of final Mirror nodes even when bake is disabled."""
         return self._list_render_transforms("mirror", render_id, parent_id, node_id, limit, after_node_id)
 
+    def list_render_depinches(
+        self, render_id: str, parent_id: str | None = None, node_id: str | None = None,
+        limit: int = RENDER_TRANSFORM_PAGE_SIZE, after_node_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Project a bounded page of committed De-Pinch nodes, including native image promotions."""
+        return self._list_render_transforms("depinch", render_id, parent_id, node_id, limit, after_node_id)
+
     def _list_render_transforms(
         self, operation: _RenderTransform, render_id: str, parent_id: str | None, node_id: str | None,
         limit: int, after_node_id: str | None,
     ) -> dict[str, Any]:
-        label = operation.capitalize()
+        label = _render_transform_label(operation)
+        collection = _render_transform_plural(operation)
         if (not _render_transform_id(render_id)
                 or parent_id is not None and not _render_transform_id(parent_id)
                 or node_id is not None and not _render_transform_id(node_id, RENDER_TRANSFORM_NODE_ID_PATTERN)
@@ -5560,12 +5622,12 @@ class Client:
                 past_cursor = node.get("id") == after_node_id
                 continue
             if len(rows) == limit:
-                return {"render_id": render_id, f"{operation}s": rows, "next_after_node_id": rows[-1]["node_id"]}
+                return {"render_id": render_id, collection: rows, "next_after_node_id": rows[-1]["node_id"]}
             rows.append(_project_render_transform_node(node, operation))
         if not past_cursor:
             raise HextileClientError(f"{label} page cursor is stale. Start a new page.", status_code=409,
                                      kind="other", code=f"{operation}_cursor_stale")
-        return {"render_id": render_id, f"{operation}s": rows, "next_after_node_id": None}
+        return {"render_id": render_id, collection: rows, "next_after_node_id": None}
 
     def _reframe_path(self, render_id: str, shot_id: str | None = None) -> str:
         path = f"/api/renders/{urllib.parse.quote(render_id, safe='')}/reframes"

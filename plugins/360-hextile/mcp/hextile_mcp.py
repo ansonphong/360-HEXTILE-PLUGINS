@@ -165,6 +165,8 @@ TOOL_NAMES = (
     "list_render_offsets",
     "apply_render_mirror",
     "list_render_mirrors",
+    "apply_render_depinch",
+    "list_render_depinches",
     "get_layer_draft",
     "generate_layer",
     "get_layer_generation",
@@ -266,6 +268,7 @@ _READ_ONLY = frozenset(
         "read_reframe_shot",
         "list_render_offsets",
         "list_render_mirrors",
+        "list_render_depinches",
         "get_layer_draft",
         "get_layer_generation",
         "preflight_spot_clone",
@@ -337,6 +340,7 @@ _MUTATING = frozenset(
         "delete_reframe_shot",
         "apply_render_offset",
         "apply_render_mirror",
+        "apply_render_depinch",
         "generate_layer",
         "cancel_layer_generation",
         "rematte_layer",
@@ -604,6 +608,15 @@ _RENDER_TRANSFORM_PROPERTIES = {
         "output_format": {"enum": ["png", "jpg"], "default": "png"},
     },
     "list_render_mirrors": _RENDER_TRANSFORM_FILTERS,
+    "apply_render_depinch": {
+        "render_id": _RENDER_TRANSFORM_ID, "parent_id": _RENDER_TRANSFORM_ID,
+        "pole": {"enum": ["north", "south"], "default": "north"},
+        "strength": {"type": "number", "minimum": 0, "maximum": 1},
+        "curve": {"type": "number", "minimum": 1},
+        "radius": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1},
+        "output_format": {"enum": ["png", "jpg"], "default": "png"},
+    },
+    "list_render_depinches": _RENDER_TRANSFORM_FILTERS,
 }
 _REFRAME_SHOT_ID = {"type": "string", "pattern": r"^[0-9a-f]{12}$"}
 _REFRAME_DIMENSION = {"type": "integer", "minimum": 1, "maximum": 16384}
@@ -1439,6 +1452,7 @@ _PREFERENCE_CHANGES = {
         "edit_reframe_enabled": _PREFERENCE_BOOL,
         "edit_offset_enabled": _PREFERENCE_BOOL,
         "edit_mirror_enabled": _PREFERENCE_BOOL,
+        "edit_depinch_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
         "shader_revision_thumbnails": _PREFERENCE_BOOL,
@@ -2680,6 +2694,22 @@ TOOLS: list[dict[str, Any]] = [
         "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page. "
         "Saved axes use the APP's normalized degrees.",
         _RENDER_TRANSFORM_PROPERTIES["list_render_mirrors"],
+        required=["render_id"],
+    ),
+    _tool_def(
+        "apply_render_depinch",
+        "Bake De-Pinch on a saved render after user approval. Pass the exact render_id and source parent_id, "
+        "strength within [0, 1], and finite curve >= 1. Pole defaults to north, radius to 1, and output format to PNG. "
+        "Returns the committed node_id. If the outcome is unknown, use list_render_depinches with the original "
+        "render and parent. Report ambiguity without replaying the write.",
+        _RENDER_TRANSFORM_PROPERTIES["apply_render_depinch"],
+        required=["render_id", "parent_id", "strength", "curve"],
+    ),
+    _tool_def(
+        "list_render_depinches",
+        "List committed De-Pinch nodes for a saved render in reverse graph order, even when De-Pinch is disabled. "
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
+        _RENDER_TRANSFORM_PROPERTIES["list_render_depinches"],
         required=["render_id"],
     ),
     _tool_def(
@@ -4656,6 +4686,8 @@ class HextileMcpServer:
             "list_render_offsets": lambda args: self.client.list_render_offsets(**args),
             "apply_render_mirror": lambda args: self.client.apply_render_mirror(**args),
             "list_render_mirrors": lambda args: self.client.list_render_mirrors(**args),
+            "apply_render_depinch": lambda args: self.client.apply_render_depinch(**args),
+            "list_render_depinches": lambda args: self.client.list_render_depinches(**args),
             "get_layer_draft": self._get_layer_draft,
             "generate_layer": self._generate_layer,
             "get_layer_generation": self._get_layer_generation,

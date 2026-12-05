@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 195 tools
+### `hextile` MCP server — 197 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -373,6 +373,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `list_render_offsets` | Inspect a bounded page of committed render Offset nodes. |
 | `apply_render_mirror` | Bake Spherical Mirror on an exact saved source node after approval. |
 | `list_render_mirrors` | Inspect a bounded page of committed Spherical Mirror nodes. |
+| `apply_render_depinch` | Bake De-Pinch on an exact saved source node after approval. |
+| `list_render_depinches` | Inspect a bounded page of committed De-Pinch nodes. |
 
 </details>
 

@@ -118,6 +118,12 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - After approval, call `apply_render_mirror {"render_id":..,"parent_id":..,"mode":"fold","axis_yaw":30,"axis_pitch":-5}` with the exact saved source and retained axis. Use `"mode":"reflect"` for reflection. The APP defaults to PNG.
 - Inspect saved edits with `list_render_mirrors {"render_id":..,"parent_id":..}`. After an uncertain bake, compare the saved mode, normalized axis, and time with the original request before taking any further action.
 
+## De-Pinch
+
+- Check `hextile.edit.depinch#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_depinch_enabled` with `get_app_preferences {}`.
+- After approval, call `apply_render_depinch {"render_id":..,"parent_id":..,"pole":"south","strength":0.45,"curve":4.5,"radius":0.6}` on the exact source node. North pole, radius 1 and PNG are the defaults.
+- Inspect saves with `list_render_depinches {"render_id":..,"parent_id":..}`. After a lost reply, compare the parent, pole, strength, curve, radius and time with the original request. Report any ambiguity without replaying the bake.
+
 ## Studio workflows
 
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.
