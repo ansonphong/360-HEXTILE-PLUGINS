@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 199 tools
+### `hextile` MCP server — 201 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -377,6 +377,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `list_render_depinches` | Inspect a bounded page of committed De-Pinch nodes. |
 | `apply_render_mobius_warp` | Bake Möbius Warp on an exact saved source node after approval. |
 | `list_render_mobius_warps` | Inspect a bounded page of committed Möbius Warp nodes. |
+| `apply_render_kaleidoscope` | Bake radial or spherical Kaleidoscope on an exact saved source node after approval. |
+| `list_render_kaleidoscopes` | Inspect a bounded page of committed Kaleidoscope nodes. |
 
 </details>
 

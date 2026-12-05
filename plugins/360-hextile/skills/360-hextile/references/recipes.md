@@ -130,6 +130,12 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - After approval, call `apply_render_mobius_warp {"render_id":..,"parent_id":..,"yaw":30,"pitch":-5,"zoom":1.25,"twist":45,"twist_reach":0.6,"twist_curve":"smooth"}` on the exact source node. Angles are in degrees and output defaults to PNG.
 - Inspect commits with `list_render_mobius_warps {"render_id":..,"parent_id":..}`. After a lost reply, compare the saved parameters and creation time against the original request. Report ambiguity without replaying the bake.
 
+## Kaleidoscope
+
+- Check `hextile.edit.kaleidoscope#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_kaleidoscope_enabled` with `get_app_preferences {}`.
+- After approval, use `apply_render_kaleidoscope {"render_id":..,"parent_id":..,"mode":"radial","segments":12}` for radial slices, or use `"mode":"spherical"` with a spherical preset such as `"2_3_5"`.
+- After a lost reply, call `list_render_kaleidoscopes {"render_id":..,"parent_id":..}` with the original source. Compare mode, parameters and creation time before reporting the outcome. Never replay an uncertain bake.
+
 ## Studio workflows
 
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.

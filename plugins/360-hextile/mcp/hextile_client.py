@@ -4223,15 +4223,11 @@ _RENDER_TRANSFORMS_WITH_NODE_PARENT = ("depinch", "mobius_warp", "kaleidoscope")
 
 
 def _render_transform_label(operation: _RenderTransform) -> str:
-    return {
-        "depinch": "De-Pinch", "mobius_warp": "Möbius Warp", "kaleidoscope": "Kaleidoscope",
-    }.get(operation, operation.capitalize())
+    return {"depinch": "De-Pinch", "mobius_warp": "Möbius Warp"}.get(operation, operation.capitalize())
 
 
 def _render_transform_plural(operation: _RenderTransform) -> str:
-    return {
-        "depinch": "depinches", "mobius_warp": "mobius_warps", "kaleidoscope": "kaleidoscopes",
-    }.get(operation, f"{operation}s")
+    return f"{operation}es" if operation == "depinch" else f"{operation}s"
 
 
 def _render_transform_id(value: Any, pattern: str = RENDER_TRANSFORM_ID_PATTERN) -> bool:
@@ -5681,17 +5677,12 @@ class Client:
         if mode == "radial" and not (4 <= segments <= 48 and segments % 2 == 0):
             raise HextileClientError("Kaleidoscope radial segments must be an even integer from 4 to 48.",
                                      status_code=422, kind="other")
-        if not 2 <= order_n <= 24:
-            raise HextileClientError("Kaleidoscope order_n must be an integer from 2 to 24.",
+        if preset == "2_2_n" and not 2 <= order_n <= 24:
+            raise HextileClientError("Kaleidoscope 2_2_n needs an order_n from 2 to 24.",
                                      status_code=422, kind="other")
         if output_format not in ("png", "jpg"):
             raise HextileClientError("Kaleidoscope output_format must be png or jpg.",
                                      status_code=422, kind="other")
-        if mode == "spherical":
-            segments = _KALEIDOSCOPE_INACTIVE_SEGMENTS
-        else:
-            preset = _KALEIDOSCOPE_INACTIVE_PRESET
-            order_n = _KALEIDOSCOPE_INACTIVE_ORDER
         return self._apply_render_transform("kaleidoscope", render_id, {
             "parent_id": parent_id, "mode": mode, "aim_yaw": aim_yaw, "aim_pitch": aim_pitch,
             "phase": phase, "source_angle": source_angle, "segments": segments,

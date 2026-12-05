@@ -169,6 +169,8 @@ TOOL_NAMES = (
     "list_render_depinches",
     "apply_render_mobius_warp",
     "list_render_mobius_warps",
+    "apply_render_kaleidoscope",
+    "list_render_kaleidoscopes",
     "get_layer_draft",
     "generate_layer",
     "get_layer_generation",
@@ -272,6 +274,7 @@ _READ_ONLY = frozenset(
         "list_render_mirrors",
         "list_render_depinches",
         "list_render_mobius_warps",
+        "list_render_kaleidoscopes",
         "get_layer_draft",
         "get_layer_generation",
         "preflight_spot_clone",
@@ -345,6 +348,7 @@ _MUTATING = frozenset(
         "apply_render_mirror",
         "apply_render_depinch",
         "apply_render_mobius_warp",
+        "apply_render_kaleidoscope",
         "generate_layer",
         "cancel_layer_generation",
         "rematte_layer",
@@ -633,6 +637,19 @@ _RENDER_TRANSFORM_PROPERTIES = {
         "output_format": {"enum": ["png", "jpg"], "default": "png"},
     },
     "list_render_mobius_warps": _RENDER_TRANSFORM_FILTERS,
+    "apply_render_kaleidoscope": {
+        "render_id": _RENDER_TRANSFORM_ID, "parent_id": _RENDER_TRANSFORM_ID,
+        "mode": {"enum": ["radial", "spherical"], "default": "radial"},
+        "aim_yaw": {"type": "number", "default": 0},
+        "aim_pitch": {"type": "number", "minimum": -90, "maximum": 90, "default": 0},
+        "phase": {"type": "number", "default": 0},
+        "source_angle": {"type": "number", "default": 0},
+        "segments": {"type": "integer", "default": 12, "description": "Radial only, even from 4 to 48."},
+        "preset": {"enum": ["2_2_n", "2_3_3", "2_3_4", "2_3_5"], "default": "2_3_3"},
+        "order_n": {"type": "integer", "default": 6, "description": "Spherical 2_2_n only, from 2 to 24."},
+        "output_format": {"enum": ["png", "jpg"], "default": "png"},
+    },
+    "list_render_kaleidoscopes": _RENDER_TRANSFORM_FILTERS,
 }
 _REFRAME_SHOT_ID = {"type": "string", "pattern": r"^[0-9a-f]{12}$"}
 _REFRAME_DIMENSION = {"type": "integer", "minimum": 1, "maximum": 16384}
@@ -1470,6 +1487,7 @@ _PREFERENCE_CHANGES = {
         "edit_mirror_enabled": _PREFERENCE_BOOL,
         "edit_depinch_enabled": _PREFERENCE_BOOL,
         "edit_mobius_warp_enabled": _PREFERENCE_BOOL,
+        "edit_kaleidoscope_enabled": _PREFERENCE_BOOL,
         "vision_mode": _null_ok({"enum": ["auto", "resident", "on_demand"]}),
         "hdr_import_rolloff": _PREFERENCE_BOOL,
         "shader_revision_thumbnails": _PREFERENCE_BOOL,
@@ -2744,6 +2762,22 @@ TOOLS: list[dict[str, Any]] = [
         "List committed Möbius Warp nodes for a saved render in reverse graph order, even when the tool is disabled. "
         "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
         _RENDER_TRANSFORM_PROPERTIES["list_render_mobius_warps"],
+        required=["render_id"],
+    ),
+    _tool_def(
+        "apply_render_kaleidoscope",
+        "Bake Kaleidoscope on a saved render after user approval. Pass the exact render_id and source parent_id. "
+        "Choose radial or spherical, with angles in degrees. Returns the committed node_id. "
+        "If the outcome is unknown, use list_render_kaleidoscopes with the original render and parent. "
+        "Report ambiguity without replaying the write.",
+        _RENDER_TRANSFORM_PROPERTIES["apply_render_kaleidoscope"],
+        required=["render_id", "parent_id"],
+    ),
+    _tool_def(
+        "list_render_kaleidoscopes",
+        "List committed Kaleidoscope nodes for a saved render in reverse graph order, even when the tool is disabled. "
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
+        _RENDER_TRANSFORM_PROPERTIES["list_render_kaleidoscopes"],
         required=["render_id"],
     ),
     _tool_def(
@@ -4724,6 +4758,8 @@ class HextileMcpServer:
             "list_render_depinches": lambda args: self.client.list_render_depinches(**args),
             "apply_render_mobius_warp": lambda args: self.client.apply_render_mobius_warp(**args),
             "list_render_mobius_warps": lambda args: self.client.list_render_mobius_warps(**args),
+            "apply_render_kaleidoscope": lambda args: self.client.apply_render_kaleidoscope(**args),
+            "list_render_kaleidoscopes": lambda args: self.client.list_render_kaleidoscopes(**args),
             "get_layer_draft": self._get_layer_draft,
             "generate_layer": self._generate_layer,
             "get_layer_generation": self._get_layer_generation,
