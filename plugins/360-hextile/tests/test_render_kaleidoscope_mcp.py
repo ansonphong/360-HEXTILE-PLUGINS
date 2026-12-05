@@ -160,6 +160,21 @@ def test_recovery_normalizes_supported_historical_rows(params, normalized):
     }]
 
 
+@pytest.mark.parametrize("tool,op,params", [
+    (LIST, "kaleidoscope", DEFAULTS),
+    ("list_render_mobius_warps", "mobius_warp", {"yaw": 15, "pitch": 0, "zoom": 1.2}),
+])
+@pytest.mark.parametrize("parent", [NODE, {"kind": "node", "node_id": NODE}])
+def test_recovery_refuses_a_committed_node_that_is_its_own_parent(tool, op, params, parent):
+    server, _, calls = _server({("GET", GRAPH): _json(200, {"nodes": [{
+        "id": NODE, "op": op, "parent": parent, "params": params, **SIZE,
+        "status": "final", "created_at": "2026-12-04T00:00:00+00:00",
+    }]})})
+    reply = server.call_tool(tool, {"render_id": RENDER, "parent_id": NODE})
+    assert reply["isError"] and _payload(reply)["status_code"] == 502
+    assert [call["path"] for call in _native(calls)] == [GRAPH]
+
+
 def test_preferences_require_native_support_and_a_matching_acknowledgement():
     old = _preferences()
     old.pop(PREFERENCE, None)

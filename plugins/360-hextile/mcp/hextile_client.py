@@ -4220,6 +4220,7 @@ _RenderTransform = Literal["offset", "mirror", "depinch", "mobius_warp", "kaleid
 _RENDER_TRANSFORMS_WITH_IMAGE_BAKE = ("depinch", "mobius_warp")
 # These native edits commit final nodes whose parent is a same-graph node edge.
 _RENDER_TRANSFORMS_WITH_NODE_PARENT = ("depinch", "mobius_warp", "kaleidoscope")
+_RENDER_TRANSFORMS_REQUIRE_DISTINCT_CHILD = ("mobius_warp", "kaleidoscope")
 
 
 def _render_transform_label(operation: _RenderTransform) -> str:
@@ -4438,6 +4439,7 @@ def _project_render_transform_node(
     created = node.get("created_at")
     if (not _render_transform_id(node.get("id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
             or parent is not None and not _render_transform_id(parent)
+            or operation in _RENDER_TRANSFORMS_REQUIRE_DISTINCT_CHILD and node.get("id") == parent
             or type(params) is not dict
             or not _render_transform_dimensions(node)
             or type(created) is not str or not _RENDER_TRANSFORM_TIMESTAMP.fullmatch(created)):
@@ -5716,7 +5718,8 @@ class Client:
             )
             if (type(result) is dict and result.get("render_id") == render_id
                     and _render_transform_id(result.get("node_id"), RENDER_TRANSFORM_NODE_ID_PATTERN)
-                    and (operation != "kaleidoscope" or result["node_id"] != body["parent_id"])
+                    and (operation not in _RENDER_TRANSFORMS_REQUIRE_DISTINCT_CHILD
+                         or result["node_id"] != body["parent_id"])
                     and _render_transform_dimensions(result)):
                 return {
                     "render_id": render_id, "parent_id": body["parent_id"], "node_id": result["node_id"],

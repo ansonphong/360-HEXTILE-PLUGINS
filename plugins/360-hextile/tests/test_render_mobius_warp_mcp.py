@@ -118,6 +118,19 @@ def test_mobius_warp_returns_the_original_request_for_recovery_without_replaying
     assert SECRET not in result["content"][0]["text"]
 
 
+def test_mobius_warp_treats_an_acknowledgement_naming_the_parent_as_uncertain():
+    request = {**REQUEST, "parent_id": NODE}
+    server, _, calls = _server({
+        ("GET", CATALOG): _catalog(),
+        ("POST", BAKE_ROUTE): _json(200, {"render_id": RENDER, "node_id": NODE, **DIMENSIONS}),
+    })
+    reply = server.call_tool(APPLY, request)
+    error = _payload(reply)
+    assert reply["isError"] and error["code"] == "mobius_warp_outcome_unknown"
+    assert error["receipt"] == {"state": "unknown", "render_id": RENDER, "parent_id": NODE, "reconcile": LIST}
+    assert [call["path"] for call in _native(calls)] == [CATALOG, BAKE_ROUTE]
+
+
 def test_mobius_warp_recovers_current_and_legacy_commits_under_the_original_parent():
     assert _tool(LIST)["annotations"]["readOnlyHint"]
     saved = {
