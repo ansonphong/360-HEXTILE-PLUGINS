@@ -3786,9 +3786,11 @@ _PREFERENCE_ENUMS = {
     "sd35_quantization": frozenset({"none", "fp8", "nf4"}),
 }
 _PREFERENCE_STRINGS = frozenset({"default_pipeline", "export_filename_prefix"})
+# Timeline Shift / Ctrl+Shift arrow jumps, in seconds.
+_PREFERENCE_JUMPS = frozenset({"timeline_jump_s", "timeline_big_jump_s"})
 _PREFERENCE_UPDATE_FIELDS = frozenset(
     (*_PREFERENCE_BOOLS, *_PREFERENCE_ENUMS, *_PREFERENCE_STRINGS, "tile_history_keep_n",
-     "audio_monitor_latency_ms")
+     "audio_monitor_latency_ms", *_PREFERENCE_JUMPS)
 )
 _STATUS_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _CLEAR_ERROR_CODES = frozenset({"protected", "live_owner", "os_error"})
@@ -3840,6 +3842,11 @@ def _preference_value(key: str, value: Any, *, write: bool) -> Any:
             return value
         raise HextileClientError("audio_monitor_latency_ms must be an integer from 0 to 500",
                                  kind="other", status_code=422)
+    if key in _PREFERENCE_JUMPS:
+        if _finite_number(value) and 0.1 <= value <= 600:
+            return value
+        raise HextileClientError(f"{key} must be a number of seconds from 0.1 to 600",
+                                 kind="other", status_code=422)
     raise HextileClientError("Unexpected preference field", kind="other", status_code=422)
 
 
@@ -3860,6 +3867,7 @@ _NEWER_PREFERENCES = frozenset({
     "edit_telestyle_enabled", "edit_z_image_enabled",
     "edit_qwen_image_enabled", "edit_flux2_klein_enabled",
     "edit_chroma_enabled", "edit_flux_schnell_enabled",
+    *_PREFERENCE_JUMPS,
 })
 
 

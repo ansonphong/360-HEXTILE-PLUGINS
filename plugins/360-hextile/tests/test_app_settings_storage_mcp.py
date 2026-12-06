@@ -248,6 +248,18 @@ def test_preference_roundtrip_preserves_false_bools_and_strips_private_fields() 
     assert _native(calls) == [{"method": "GET", "path": "/api/settings", "query": "", "body": None}] * 2
 
 
+def test_timeline_jumps_roundtrip_as_seconds() -> None:
+    native = _preferences(timeline_jump_s=2.5, timeline_big_jump_s=600)
+    server, _client, calls = _server({
+        ("GET", "/api/settings"): (200, json.dumps(native).encode()),
+        ("PATCH", "/api/settings"): (200, json.dumps(native).encode()),
+    })
+    changes = {"timeline_jump_s": 2.5, "timeline_big_jump_s": 600}
+    body = _payload(server.call_tool("update_app_preferences", {"changes": changes}))
+    assert (body["timeline_jump_s"], body["timeline_big_jump_s"]) == (2.5, 600)
+    assert _native(calls)[-1]["body"] == changes
+
+
 def test_edit_sd21_enablement_roundtrips_and_omission_preserves() -> None:
     changes = _tool("update_app_preferences")["inputSchema"]["properties"]["changes"]["properties"]
     assert changes["edit_sd21_enabled"] == {"anyOf": [{"type": "boolean"}, {"type": "null"}]}
@@ -358,6 +370,10 @@ def test_preference_update_sends_only_the_partial_object(changes: dict[str, Any]
     {"audio_monitor_latency_ms": 501},
     {"audio_monitor_latency_ms": 1.5},
     {"audio_monitor_latency_ms": True},
+    {"timeline_jump_s": 0.05},
+    {"timeline_big_jump_s": 601},
+    {"timeline_jump_s": True},
+    {"timeline_jump_s": "1"},
     {"mcp_enabled": 0},
     {"mcp_enabled": "false"},
     {"edit_sd21_enabled": 1},

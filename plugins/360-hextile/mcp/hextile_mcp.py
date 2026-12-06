@@ -1513,6 +1513,8 @@ _PREFERENCE_CHANGES = {
         "error_reporting_enabled": _PREFERENCE_BOOL,
         "telemetry_enabled": _PREFERENCE_BOOL,
         "audio_monitor_latency_ms": _null_ok({"type": "integer", "minimum": 0, "maximum": 500}),
+        "timeline_jump_s": _null_ok({"type": "number", "minimum": 0.1, "maximum": 600}),
+        "timeline_big_jump_s": _null_ok({"type": "number", "minimum": 0.1, "maximum": 600}),
     },
 }
 
