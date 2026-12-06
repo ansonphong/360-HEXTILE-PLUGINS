@@ -2939,8 +2939,8 @@ TOOLS: list[dict[str, Any]] = [
         "[\"parameters\",\"glow\",\"label\"]; dropdown names [\"parameters\",\"mode\",\"option_labels\"] with value "
         "{\"0\":\"Blobs\",\"1\":\"Stripes\"} (send all labels); GLSL [\"code\"] with value "
         "{\"source.glsl\":\"...\",\"modules/x.glsl\":\"...\"} (all files; read them first with shader_get_asset_state "
-        "include [\"source\"]). Works on any My Library Shader by id, open or not. Set a value and save it as a Look in one "
-        "call: set [\"values\",\"<id>\"] plus create [\"looks\",\"warm\"] with value {name, values}. Parameter ids are "
+        "include [\"source\"]). Works on any My Library Shader by id, open or not. Set a value and save it as a Preset in one "
+        "call: set [\"values\",\"<id>\"] plus create [\"presets\",\"warm\"] with value {name, values}. Parameter ids are "
         "usually the label in snake_case. Send lease when the edit touches code, passes or "
         "space, or creates, deletes or reshapes a parameter: on screen copy it from get_live_context(view=\"shader\"); "
         "a Shader not on screen takes {\"holder\":\"agent\",\"generation\":0} (do not open_shader_workspace for it; "
@@ -3604,18 +3604,18 @@ SHADER_EXTENSION_TOOLS = [
     _tool_def("shader_stop_output_job", "Use to stop a running Shader still export. Pass shader, project_context_witness (freshness token, from get_live_context(view=\"shader\")), profile and the export's request_id (not the preflight id). 404 output_job_unknown is possible in the first seconds; small stills finish before a stop lands; a stopped export reports 409 dome_stopped.",
               {**_NATIVE_SHADER_TARGET, "request_id": _NATIVE_SHADER_REQUEST_ID,
                "profile": _OUTPUT_PROFILE}, ["shader", "project_context_witness", "request_id", "profile"]),
-    _tool_def("shader_export_bundle", "Use to export a saved Shader as a .hexshader file (with its Looks and credits). Pass shader, "
+    _tool_def("shader_export_bundle", "Use to export a saved Shader as a .hexshader file (with its Presets and credits). Pass shader, "
                                       "project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
-                                      "studio_surface_id, request_id, base, expected_looks and expected_provenance_hash (from "
-                                      "shader_get_looks and shader_get_credits; on-screen Shader only, credits are 403 off screen), plus optional absolute output_path (default: the app "
+                                      "studio_surface_id, request_id, base, expected_presets and expected_provenance_hash (from "
+                                      "shader_get_presets and shader_get_credits; on-screen Shader only, credits are 403 off screen), plus optional absolute output_path (default: the app "
                                       "output folder).",
               {**_OUTPUT_OWNER, "output_path": _ABS_PATH,
-               "expected_looks": {"type": "array", "maxItems": 32, "items": _shader_closed({
+               "expected_presets": {"type": "array", "maxItems": 32, "items": _shader_closed({
                    "id": _NATIVE_HISTORY_CHECKPOINT, "revision": {"type": "integer", "minimum": 1},
                    "envelope_hash": _SHADER_DIGEST})},
                "expected_provenance_hash": {"oneOf": [_SHADER_DIGEST, {"type": "null"}]}},
-              _OUTPUT_OWNER_REQUIRED + ["expected_looks", "expected_provenance_hash"]),
-    _tool_def("shader_export_to_project", "Use to copy a saved Shader (with Looks, resources, credits and originals) into another existing "
+              _OUTPUT_OWNER_REQUIRED + ["expected_presets", "expected_provenance_hash"]),
+    _tool_def("shader_export_to_project", "Use to copy a saved Shader (with Presets, resources, credits and originals) into another existing "
                                           "Project. Pass shader, project_context_witness (freshness token, from "
                                           "get_live_context(view=\"shader\")), studio_surface_id, request_id, base and destination_project.",
               {**_OUTPUT_OWNER, "destination_project": _ABS_PATH}, _OUTPUT_OWNER_REQUIRED),
@@ -3631,66 +3631,66 @@ SHADER_EXTENSION_TOOLS = [
                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
                "newest": {"type": "boolean"}},
               ["shader", "project_context_witness"]),
-    _tool_def("shader_get_looks", "Use to list a Shader's saved Looks (named value presets). Pass shader; "
+    _tool_def("shader_get_presets", "Use to list a Shader's saved Presets (named value snapshots). Pass shader; "
                                   "project_context_witness is optional (if omitted, a native shader_list_assets read supplies it). "
                                   "Returns ids and envelope hashes, no source or pixels.",
               _NATIVE_SHADER_TARGET, ["shader"]),
-    _tool_def("shader_save_look", "Use to save the Shader's current saved values as a named Look (to set a value and save "
-                                  "it as a Look in one call, use shader_edit: set [\"values\",\"<id>\"] plus create "
-                                  "[\"looks\",\"<look id>\"]). Pass shader, project_context_witness "
+    _tool_def("shader_save_preset", "Use to save the Shader's current saved values as a named Preset (to set a value and save "
+                                  "it as a Preset in one call, use shader_edit: set [\"values\",\"<id>\"] plus create "
+                                  "[\"presets\",\"<preset id>\"]). Pass shader, project_context_witness "
                                   "(freshness token, from get_live_context(view=\"shader\")), a fresh request_id and title. base is "
-                                  "optional (omitted = the saved head; the person's edits still win). Optional look_id (or id) plus "
-                                  "expected_look_envelope_hash replaces an existing Look. Library Shader: library_intent and "
+                                  "optional (omitted = the saved head; the person's edits still win). Optional preset_id (or id) plus "
+                                  "expected_preset_envelope_hash replaces an existing Preset. Library Shader: library_intent and "
                                   "confirmation_scope are filled for you. Open Shader: studio_surface_id. The reply's base feeds "
                                   "the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
                "title": {"type": "string", "minLength": 1, "maxLength": 256},
-               "include_overrides": {"type": "boolean"}, "look_id": _NATIVE_HISTORY_CHECKPOINT,
-               "expected_look_envelope_hash": _SHADER_DIGEST,
+               "include_overrides": {"type": "boolean"}, "preset_id": _NATIVE_HISTORY_CHECKPOINT,
+               "expected_preset_envelope_hash": _SHADER_DIGEST,
                "seen": _SEEN},
               ["shader", "project_context_witness", "request_id", "title"]),
-    _tool_def("shader_apply_look", "Use to apply a saved Look: shader_apply_look {shader, name} (or look_id); "
-                                   "a name and look_id that disagree are refused. "
+    _tool_def("shader_apply_preset", "Use to apply a saved Preset: shader_apply_preset {shader, name} (or preset_id); "
+                                   "a name and preset_id that disagree are refused. "
                                    "If project_context_witness is omitted, a native shader_list_assets read supplies it. "
                                    "If request_id is omitted, a UUIDv4 is minted and returned with the witness. Recover a lost "
                                    "reply with shader_get_operation {shader, scope:\"asset\", request_id, "
                                    "project_context_witness} using the reply's values; never resend the short form. "
                                    "Explicit project_context_witness and request_id are also accepted. base is optional, as is "
-                                   "expected_look_envelope_hash (omitted = the saved head and the Look as it is now; "
+                                   "expected_preset_envelope_hash (omitted = the saved head and the Preset as it is now; "
                                    "the person's edits still win). Library Shader: library_intent and confirmation_scope are filled "
                                    "for you. Open Shader: studio_surface_id. GLSL changes need separate policy. "
                                    "The reply's base feeds the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "look_id": _NATIVE_HISTORY_CHECKPOINT, "expected_look_envelope_hash": _SHADER_DIGEST,
+               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_envelope_hash": _SHADER_DIGEST,
                "name": {"type": "string", "minLength": 1, "maxLength": 256,
-                        "description": "The Look's title, instead of look_id."},
-               "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as look_id (the shader_get_looks field)."},
-               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_look_envelope_hash."},
+                        "description": "The Preset's title, instead of preset_id."},
+               "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as preset_id (the shader_get_presets field)."},
+               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_envelope_hash."},
                "seen": _SEEN},
               ["shader"]),
-    _tool_def("shader_rename_look", "Use to rename a saved Look. Pass shader, project_context_witness (freshness token, from "
-                                    "get_live_context(view=\"shader\")), request_id, the Look by name (its current title) or "
-                                    "look_id, and title (the new name). base is optional, and so is expected_look_envelope_hash. "
+    _tool_def("shader_rename_preset", "Use to rename a saved Preset. Pass shader, project_context_witness (freshness token, from "
+                                    "get_live_context(view=\"shader\")), request_id, the Preset by name (its current title) or "
+                                    "preset_id, and title (the new name). base is optional, and so is expected_preset_envelope_hash. "
                                     "Library Shader: library_intent and confirmation_scope are filled for you. Open Shader: studio_surface_id. The reply's base feeds the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "look_id": _NATIVE_HISTORY_CHECKPOINT, "expected_look_envelope_hash": _SHADER_DIGEST,
+               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_envelope_hash": _SHADER_DIGEST,
                "name": {"type": "string", "minLength": 1, "maxLength": 256,
-                        "description": "The Look's title, instead of look_id."},
-               "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as look_id (the shader_get_looks field)."},
-               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_look_envelope_hash."},
+                        "description": "The Preset's title, instead of preset_id."},
+               "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as preset_id (the shader_get_presets field)."},
+               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_envelope_hash."},
                "title": {"type": "string", "minLength": 1, "maxLength": 256},
                "seen": _SEEN},
               ["shader", "project_context_witness", "request_id", "title"]),
-    _tool_def("shader_delete_look", "Use to delete a saved Look. Pass shader, project_context_witness (freshness token, from "
-                                    "get_live_context(view=\"shader\")), request_id and the Look by name (its title) or look_id. "
-                                    "base is optional, and so is expected_look_envelope_hash. Library Shader: library_intent and confirmation_scope are filled for you. Open Shader: studio_surface_id. Old revisions "
+    _tool_def("shader_delete_preset", "Use to delete a saved Preset. Pass shader, project_context_witness (freshness token, from "
+                                    "get_live_context(view=\"shader\")), request_id and the Preset by name (its title) or preset_id. "
+                                    "base is optional, and so is expected_preset_envelope_hash. Library Shader: library_intent and confirmation_scope are filled for you. Open Shader: studio_surface_id. Old revisions "
                                     "keep their copy. The reply's base feeds the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "look_id": _NATIVE_HISTORY_CHECKPOINT, "expected_look_envelope_hash": _SHADER_DIGEST,
+               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_envelope_hash": _SHADER_DIGEST,
                "name": {"type": "string", "minLength": 1, "maxLength": 256,
-                        "description": "The Look's title, instead of look_id."},
-               "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as look_id (the shader_get_looks field)."},
-               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_look_envelope_hash."},
+                        "description": "The Preset's title, instead of preset_id."},
+               "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as preset_id (the shader_get_presets field)."},
+               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_envelope_hash."},
                "seen": _SEEN},
               ["shader", "project_context_witness", "request_id"]),
     _tool_def("shader_checkpoint", "Seals the current version as a named restore point; edits otherwise autosave without new "
@@ -3719,7 +3719,7 @@ SHADER_EXTENSION_TOOLS = [
                "target": _NATIVE_HISTORY_TARGET, "checkpoint_id": _NATIVE_HISTORY_CHECKPOINT,
                "steps_back": {"type": "integer", "minimum": 1, "maximum": 1000}},
               ["shader", "project_context_witness", "request_id"]),
-    _tool_def("shader_copy_revision", "Use to save an old revision or checkpoint as a separate new Shader (keeps credits, Looks, "
+    _tool_def("shader_copy_revision", "Use to save an old revision or checkpoint as a separate new Shader (keeps credits, Presets, "
                                       "resources). Pass shader, project_context_witness (freshness token, from "
                                       "get_live_context(view=\"shader\")), base, request_id, destination_origin (\"user\" or \"project\"), "
                                       "target (from shader_get_history) or checkpoint_id, optional title; creates a Shader with a random id. Library Shader: library_intent \"saved\" and "
@@ -3944,7 +3944,7 @@ SHADER_EXTENSION_TOOLS = [
               {**_MOUNTED_SHADER_FIELDS, "target": _NATIVE_SHADER_TARGET["shader"],
                "force": {"type": "boolean", "default": False}},
               ["request_id", "project_context_witness", "target"]),
-    _tool_def("shader_save_as", "Use to save a copy of the open Shader as a new Library Shader (keeps Looks, credits and "
+    _tool_def("shader_save_as", "Use to save a copy of the open Shader as a new Library Shader (keeps Presets, credits and "
                                 "resources; unsaved edits are included). Pass shader, project_context_witness (freshness token, "
                                 "from get_live_context(view=\"shader\")), studio_surface_id, request_id and optional title. The "
                                 "copy becomes selected only after the app confirms. Replies pending; the Workshop switches to the copy; confirm with shader_list_assets (shader_get_operation may say unknown); go back with shader_open_asset.",
@@ -3964,7 +3964,7 @@ SHADER_EXTENSION_TOOLS = [
                "title": {"type": "string", "minLength": 1, "maxLength": 256,
                          "description": "Optional saved title for either a new starter or pasted source."}},
               ["request_id", "project_context_witness", "action"]),
-    _tool_def("shader_fork_asset", "Use to make an editable copy of a saved Shader, keeping its credits, Looks, resources and "
+    _tool_def("shader_fork_asset", "Use to make an editable copy of a saved Shader, keeping its credits, Presets, resources and "
                                    "history. Pass request_id, project_context_witness (freshness token, from "
                                    "get_live_context(view=\"shader\")), action \"fork\", shader and expected_document_hash "
                                    "(base.document_hash); optional checkpoint_id. The copy is saved but not opened. For a plain copy "
@@ -4799,11 +4799,11 @@ class HextileMcpServer:
             "shader_export_to_project": self._shader_export_to_project,
             "shader_list_assets": self._shader_list_assets,
             "shader_get_history": self._shader_get_history,
-            "shader_get_looks": self._shader_get_looks,
-            "shader_save_look": self._shader_save_look,
-            "shader_apply_look": self._shader_apply_look,
-            "shader_rename_look": self._shader_rename_look,
-            "shader_delete_look": self._shader_delete_look,
+            "shader_get_presets": self._shader_get_presets,
+            "shader_save_preset": self._shader_save_preset,
+            "shader_apply_preset": self._shader_apply_preset,
+            "shader_rename_preset": self._shader_rename_preset,
+            "shader_delete_preset": self._shader_delete_preset,
             "shader_checkpoint": self._shader_checkpoint,
             "shader_restore_revision": self._shader_restore_revision,
             "shader_copy_revision": self._shader_copy_revision,
@@ -4912,8 +4912,8 @@ class HextileMcpServer:
                         "get_live_context only describes the Shader on screen: shader_edit and shader_get_asset_state work on any "
                         "My Library Shader by id without opening it, and its project_context_witness is project-wide (valid for every Shader). "
                         "A Shader not on screen takes lease {\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace for it "
-                        "(read the lease there only after a 409 stale_lease). Set a value and save it as a Look in one shader_edit "
-                        "(set [\"values\",\"<id>\"] plus create [\"looks\",\"<look id>\"]). "
+                        "(read the lease there only after a 409 stale_lease). Set a value and save it as a Preset in one shader_edit "
+                        "(set [\"values\",\"<id>\"] plus create [\"presets\",\"<preset id>\"]). "
                         "A 403 \"No document is open\" or connected:false means nothing is open: do not poll or retry; "
                         "ask the user to open a document or the Shader Workshop, then try once. "
                         "Every Shader write reply carries base: pass it to the next write instead of re-reading. "
@@ -5834,19 +5834,19 @@ class HextileMcpServer:
                              f"Thumbnail of {ref}")
         return self.client.get_shader_history(args)
 
-    def _shader_get_looks(self, args: dict[str, Any]) -> Any:
-        return self.client.get_shader_looks(self._with_witness(args) if "shader" in args else args)
+    def _shader_get_presets(self, args: dict[str, Any]) -> Any:
+        return self.client.get_shader_presets(self._with_witness(args) if "shader" in args else args)
 
-    def _shader_save_look(self, args: dict[str, Any]) -> Any:
-        return self.client.save_shader_look(args)
+    def _shader_save_preset(self, args: dict[str, Any]) -> Any:
+        return self.client.save_shader_preset(args)
 
-    def _shader_apply_look(self, args: dict[str, Any]) -> Any:
+    def _shader_apply_preset(self, args: dict[str, Any]) -> Any:
         filled = self._with_witness(args)
         minted = "request_id" not in filled
         if minted:
             filled["request_id"] = str(uuid.uuid4())
         try:
-            result = self.client.apply_shader_look(filled, minted=minted)
+            result = self.client.apply_shader_preset(filled, minted=minted)
         except HextileClientError as exc:
             # The client tags every post-send error of a minted call with its request_id; a
             # pre-send refusal (no POST) carries no request_id to recover.
@@ -5864,11 +5864,11 @@ class HextileMcpServer:
                 result["request_id"] = filled["request_id"]
         return result
 
-    def _shader_rename_look(self, args: dict[str, Any]) -> Any:
-        return self.client.rename_shader_look(args)
+    def _shader_rename_preset(self, args: dict[str, Any]) -> Any:
+        return self.client.rename_shader_preset(args)
 
-    def _shader_delete_look(self, args: dict[str, Any]) -> Any:
-        return self.client.delete_shader_look(args)
+    def _shader_delete_preset(self, args: dict[str, Any]) -> Any:
+        return self.client.delete_shader_preset(args)
 
     def _shader_checkpoint(self, args: dict[str, Any]) -> Any:
         return self.client.shader_checkpoint(args)

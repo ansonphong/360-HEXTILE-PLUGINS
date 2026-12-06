@@ -11,13 +11,13 @@ One line per task. Long examples (Recipes A–J, sequence JSON, library, Fractal
 
 ## Placeholders
 
-- `W` = `project_context_witness`. `B` = `base` (`{"kind":"saved","working_revision":N,"document_hash":..,"source_hash":..}`). Every write reply returns the next `base`: chain with it, no re-reads. Looks, checkpoint and restore may omit `base`. `S` = `{"origin":"user","shaderId":"<id>"}`. `U` = a fresh UUIDv4.
+- `W` = `project_context_witness`. `B` = `base` (`{"kind":"saved","working_revision":N,"document_hash":..,"source_hash":..}`). Every write reply returns the next `base`: chain with it, no re-reads. Presets, checkpoint and restore may omit `base`. `S` = `{"origin":"user","shaderId":"<id>"}`. `U` = a fresh UUIDv4.
 - `L` = the lease `{"holder":"agent","generation":0}`. On screen, copy `lease` from `get_live_context {"view":"shader"}`. A Shader not on screen takes `L` as written: do not call `open_shader_workspace` for it; read the lease there only after a 409 `stale_lease`. It goes at the top level of `shader_edit`, never inside an edit:
   `{"shader_id":"S","request_id":"U","lease":{"holder":"agent","generation":0},"edits":[{"op":"set","address":["code"],"value":{"source.glsl":"<full file>"}}]}`
 - `shader_edit` and `shader_get_asset_state` work on any My Library Shader by id without opening it; `get_live_context` only describes the Shader on screen. `W` is project-wide: one witness works for every Shader.
 - On-screen Shader: `W` and `B` (= `saved_base`) come from `get_live_context {"view":"shader"}`. Any other Shader (or `get_live_context` shows a different one): `shader_list_assets {"search":"<name>"}` gives `W`, `S`, `base`; send the row's `base` as-is (not `saved_base`).
 - Every `shader_*` write except `shader_edit` takes a UUIDv4 `request_id`. `shader_edit` takes any unique string.
-- Library `library_intent` and `confirmation_scope` are filled for you on Looks, history tools and rename; send them only for delete (`"library_intent":"saved","confirmation_scope":{"operation":"delete","shader":S}`).
+- Library `library_intent` and `confirmation_scope` are filled for you on Presets, history tools and rename; send them only for delete (`"library_intent":"saved","confirmation_scope":{"operation":"delete","shader":S}`).
 - "On screen" = mounted in the Workshop, else 403 `authority`.
 
 ## Who can be edited
@@ -64,11 +64,11 @@ All: `shader_edit {"shader_id":"<id>","request_id":"<unique>","edits":[<entry>]}
 - Helper module → add `"modules/lib/noise.glsl"` to the map; `#include "modules/lib/noise.glsl"` in `source.glsl` (full declared path).
 - Compile error → `prepare_failed` with `file:line:col`, nothing saved; fix, new request id.
 
-## Looks and history
+## Presets and history
 
-- Set a value and save it as a Look, in one call → `shader_edit {"shader_id":"<id>","request_id":"<unique>","edits":[{"op":"set","address":["values","travel_speed"],"value":0.4},{"op":"create","address":["looks","warm"],"value":{"name":"Warm","values":{"travel_speed":0.4}}}]}` (Look id: lowercase, no spaces). Parameter ids are usually the label in snake_case ("Travel speed" → `travel_speed`); a wrong id returns 400 `unknown_id` and saves nothing. Set → Look → set → apply is 4 calls: `shader_list_assets` (for `S`, `W`), this edit, the next value edit, `shader_apply_look {"shader":S,"name":"Warm"}`.
-- Save a Look → `shader_save_look {"shader":S,"project_context_witness":W,"request_id":U,"title":"Warm"}` (on screen add `studio_surface_id`). It creates a revision.
-- Apply a Look → `shader_apply_look {"shader":S,"name":"Warm"}`; the reply includes a minted `request_id` and the `project_context_witness` used. Recover with `shader_get_operation {shader, scope:"asset", request_id, project_context_witness}` using the reply's values; never resend the short form. `shader_get_looks` rows (`id`, `envelope_hash`) also work as `look_id`/`id`, hash optional. Rename / delete still require `project_context_witness` and `request_id`; rename needs `name` (or `look_id`) plus `title`.
+- Set a value and save it as a Preset, in one call → `shader_edit {"shader_id":"<id>","request_id":"<unique>","edits":[{"op":"set","address":["values","travel_speed"],"value":0.4},{"op":"create","address":["presets","warm"],"value":{"name":"Warm","values":{"travel_speed":0.4}}}]}` (Preset id: lowercase, no spaces). Parameter ids are usually the label in snake_case ("Travel speed" → `travel_speed`); a wrong id returns 400 `unknown_id` and saves nothing. Set → Preset → set → apply is 4 calls: `shader_list_assets` (for `S`, `W`), this edit, the next value edit, `shader_apply_preset {"shader":S,"name":"Warm"}`.
+- Save a Preset → `shader_save_preset {"shader":S,"project_context_witness":W,"request_id":U,"title":"Warm"}` (on screen add `studio_surface_id`). It creates a revision.
+- Apply a Preset → `shader_apply_preset {"shader":S,"name":"Warm"}`; the reply includes a minted `request_id` and the `project_context_witness` used. Recover with `shader_get_operation {shader, scope:"asset", request_id, project_context_witness}` using the reply's values; never resend the short form. `shader_get_presets` rows (`id`, `envelope_hash`) also work as `preset_id`/`id`, hash optional. Rename / delete still require `project_context_witness` and `request_id`; rename needs `name` (or `preset_id`) plus `title`.
 - History → `shader_get_history {"shader":S,"project_context_witness":W,"kind":"revisions","newest":true,"limit":5}`; its thumbnail image → `shader_get_history {"shader":S,"project_context_witness":W,"thumbnail_of":"rev:N"}`.
 - Previous version → `shader_restore_revision {"shader":S,"project_context_witness":W,"request_id":U,"steps_back":1}` steps back one restore point (one agent session, or one sealed point). Undoing a single edit means sending the inverse shader_edit. `shader_copy_revision` makes a new Shader; or a `target` `{"document_ref":"rev:34","document_hash":".."}` from history. Writes a new revision.
 

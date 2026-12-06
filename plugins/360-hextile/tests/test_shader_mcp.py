@@ -310,7 +310,7 @@ def test_shader_output_extensions_use_closed_profiles_and_image_block(monkeypatc
         client.preflight_shader_still({**still, "profile": ["png-master/1"]})
     for destination in (r"C:\out\frame.hexshader", "C:/out/frame.hexshader",
                         r"\\server\share\frame.hexshader", "/data/frame.hexshader"):
-        bundle = {**owner, "output_path": destination, "expected_looks": [], "expected_provenance_hash": None}
+        bundle = {**owner, "output_path": destination, "expected_presets": [], "expected_provenance_hash": None}
         saved = {"request_id": request_id, "state": "saved", "output_name": "frame.hexshader",
                  "output_path": destination, "resource_count": 0, "resource_bytes": 0}
         monkeypatch.setattr(client, "request_json", lambda *a, row=saved, **k: row)
@@ -951,11 +951,11 @@ def test_v2_saved_output_owner_and_bundle_receipt_round_trip(monkeypatch) -> Non
                 "output": {"width": 4, "height": 2}}),
             ("shader_export_still", {"profile": "png-master/1", "preflight_request_id": request_id}),
             ("shader_capture_sequence_input", {}),
-            ("shader_export_bundle", {"expected_looks": [], "expected_provenance_hash": None})):
+            ("shader_export_bundle", {"expected_presets": [], "expected_provenance_hash": None})):
         jsonschema.validate({**owner, **extra}, descriptor(name)["inputSchema"])
     client = Client(opener=lambda *_a, **_k: pytest.fail("request_json is injected"))
     destination = "D:/Temp/frame.hexshader"
-    bundle = {**owner, "expected_looks": [], "expected_provenance_hash": None,
+    bundle = {**owner, "expected_presets": [], "expected_provenance_hash": None,
               "output_path": destination}
     receipt = {"request_id": request_id, "state": "saved", "stack": "v2",
                "output_name": "frame.hexshader", "output_path": destination,
@@ -1350,7 +1350,7 @@ def test_native_shader_extension_routes_are_explicit_and_closed() -> None:
     from hextile_mcp import SHADER_EXTENSION_TOOLS
 
     names = {tool["name"] for tool in SHADER_EXTENSION_TOOLS}
-    assert {"shader_list_assets", "shader_get_history", "shader_get_looks",
+    assert {"shader_list_assets", "shader_get_history", "shader_get_presets",
             "shader_get_project_conventions"} <= names
     assert "shader_get_proposal" not in names
     assert "shader_get_workspace" not in names
@@ -1362,7 +1362,7 @@ def test_native_shader_extension_routes_are_explicit_and_closed() -> None:
             "shader_open_asset", "shader_create_asset", "shader_fork_asset",
             "shader_duplicate_asset",
             "shader_save_as", "shader_import_bundle", "shader_get_operation"} <= names
-    assert {"shader_save_look", "shader_apply_look", "shader_rename_look", "shader_delete_look",
+    assert {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset",
             "shader_checkpoint", "shader_restore_revision", "shader_copy_revision",
             "shader_history_retention"} <= names
     assert "shader_apply_mutation" not in names
@@ -2087,7 +2087,7 @@ def test_native_shader_discovery_transport_rejects_unbounded_results(monkeypatch
                                "entries": [], "next_cursor": None} if path.endswith("/history")
                          else {"schema": 1, "shader": {"origin": "user", "shaderId": "aurora"},
                                "project_context_witness": "wit", "provenance": "saved",
-                               "entries": []} if path.endswith("/looks")
+                               "entries": []} if path.endswith("/presets")
                          else {"schema": 1, "project_context_witness": "wit", "project": {},
                                "entries": [], "next_cursor": None}))
     assert client.list_shader_assets({"project_context_witness": "wit", "shelf": "user"})["entries"] == []
@@ -2096,8 +2096,8 @@ def test_native_shader_discovery_transport_rejects_unbounded_results(monkeypatch
     ref = {"shader": {"origin": "user", "shaderId": "aurora"}, "project_context_witness": "wit"}
     assert client.get_shader_history(ref)["entries"] == []
     assert calls[1][1].endswith("/history")
-    assert client.get_shader_looks(ref)["entries"] == []
-    assert calls[2][1].endswith("/looks")
+    assert client.get_shader_presets(ref)["entries"] == []
+    assert calls[2][1].endswith("/presets")
     assert client.get_shader_project_conventions({"project_context_witness": "wit"})["schema"] == 1
     assert calls[3][1].endswith("/project-conventions")
     with pytest.raises(HextileClientError):
@@ -2984,16 +2984,16 @@ def test_v2_receipts_compile_credits_and_named_fields(monkeypatch) -> None:
                                     "base": base, "expected_working_digest": digest, "action": "remove"})
     assert "missing slot_id" in str(slotted.value)
 
-    look = {"request_id": request_id, "shader": ref, "project_context_witness": "wit", "base": base,
-            "expected_working_digest": digest, "library_intent": "saved", "look_id": "look_1",
-            "expected_look_envelope_hash": digest,
-            "confirmation_scope": {"operation": "shader_apply_look", "shader": ref}}
-    fat = {"schema": 1, "request_id": request_id, "operation": "shader_apply_look", "state": "saved",
+    preset = {"request_id": request_id, "shader": ref, "project_context_witness": "wit", "base": base,
+            "expected_working_digest": digest, "library_intent": "saved", "preset_id": "preset_1",
+            "expected_preset_envelope_hash": digest,
+            "confirmation_scope": {"operation": "shader_apply_preset", "shader": ref}}
+    fat = {"schema": 1, "request_id": request_id, "operation": "shader_apply_preset", "state": "saved",
            "shader": ref, "receipt": {"results": [
                _merge_row(),
                {"op": "set", "address": ["code"], "outcome": "rewritten", "value": {"source.glsl": glsl}}]}}
     monkeypatch.setattr(client, "request_json", lambda *a, **k: fat)
-    applied = client.apply_shader_look(look)
+    applied = client.apply_shader_preset(preset)
     assert "kept_count" not in applied["receipt"]
     assert applied["receipt"]["results"][0]["outcome"] == "kept"
     assert applied["receipt"]["results"][1]["value"]["files"][0]["bytes"] == len(glsl.encode("utf-8"))
@@ -3079,10 +3079,10 @@ def test_open_reply_states_exact_poll_arguments_and_scope_errors_name_the_field(
 def test_working_digest_documented_and_defaulted_on_write_tools(monkeypatch) -> None:
     from hextile_mcp import SHADER_EXTENSION_TOOLS
 
-    names = {"shader_save_look", "shader_apply_look", "shader_rename_look", "shader_delete_look",
+    names = {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset",
              "shader_checkpoint", "shader_restore_revision", "shader_copy_revision", "shader_history_retention",
              "shader_stage_resource", "shader_set_resource", "shader_rename_asset"}
-    head_base = {"shader_save_look", "shader_apply_look", "shader_rename_look", "shader_delete_look",
+    head_base = {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset",
                  "shader_checkpoint", "shader_restore_revision"}
     for row in SHADER_EXTENSION_TOOLS:
         if row["name"] in names:
@@ -3157,7 +3157,7 @@ def test_edit_result_carries_skip_reasons_and_an_unchanged_save() -> None:
         _edit_result({**partial, "results": [{**row, "reason": 7}]})
 
 
-def test_look_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monkeypatch) -> None:
+def test_preset_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monkeypatch) -> None:
     from hextile_client import _flat_sequence_base
 
     client = Client("http://127.0.0.1:9")
@@ -3167,20 +3167,20 @@ def test_look_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monkey
 
     def reply(method, path, body=None, **kwargs):
         sent.append((method, path, body))
-        if path.endswith("/looks"):
+        if path.endswith("/presets"):
             return {"schema": 1, "shader": shader, "project_context_witness": "w", "provenance": "saved",
-                    "entries": [{"id": "look_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
-        return {"request_id": body["request_id"], "operation": "shader_apply_look", "state": "saved"}
+                    "entries": [{"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+        return {"request_id": body["request_id"], "operation": "shader_apply_preset", "state": "saved"}
 
     monkeypatch.setattr(client, "request_json", reply)
     request_id = "b5897a63-59a1-4d8f-aecb-36ba083fc1ea"
-    client.apply_shader_look({"shader": shader, "project_context_witness": "w", "request_id": request_id,
+    client.apply_shader_preset({"shader": shader, "project_context_witness": "w", "request_id": request_id,
                               "name": "warm"})
     assert sent[-1][2] == {"shader": shader, "project_context_witness": "w", "request_id": request_id,
-                           "look_id": "look_1", "expected_look_envelope_hash": digest, "library_intent": "saved",
-                           "confirmation_scope": {"operation": "shader_apply_look", "shader": shader}}
-    with pytest.raises(HextileClientError, match='No Look "Cold"'):
-        client.apply_shader_look({"shader": shader, "project_context_witness": "w", "request_id": request_id,
+                           "preset_id": "preset_1", "expected_preset_envelope_hash": digest, "library_intent": "saved",
+                           "confirmation_scope": {"operation": "shader_apply_preset", "shader": shader}}
+    with pytest.raises(HextileClientError, match='No Preset "Cold"'):
+        client.apply_shader_preset({"shader": shader, "project_context_witness": "w", "request_id": request_id,
                                   "name": "Cold"})
     with pytest.raises(HextileClientError, match="use base from the previous write reply"):
         client.copy_shader_revision({"shader": shader, "project_context_witness": "w", "request_id": request_id,
@@ -3192,42 +3192,42 @@ def test_look_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monkey
         _flat_sequence_base({"base": base, "working_revision": 2})
 
 
-def test_look_resolution_refuses_a_name_and_look_id_that_disagree(monkeypatch) -> None:
+def test_preset_resolution_refuses_a_name_and_preset_id_that_disagree(monkeypatch) -> None:
     client = Client("http://127.0.0.1:9")
-    entries = [{"id": "look_1", "title": "Dusk", "envelope_hash": "sha256:" + "1" * 64},
-               {"id": "look_2", "title": "Dawn", "envelope_hash": "sha256:" + "2" * 64},
-               {"id": "look_3", "title": "Dawn", "envelope_hash": "sha256:" + "3" * 64}]
-    monkeypatch.setattr(client, "get_shader_looks", lambda _args: {"entries": entries})
+    entries = [{"id": "preset_1", "title": "Dusk", "envelope_hash": "sha256:" + "1" * 64},
+               {"id": "preset_2", "title": "Dawn", "envelope_hash": "sha256:" + "2" * 64},
+               {"id": "preset_3", "title": "Dawn", "envelope_hash": "sha256:" + "3" * 64}]
+    monkeypatch.setattr(client, "get_shader_presets", lambda _args: {"entries": entries})
     base = {"shader": {"origin": "user", "shaderId": "aurora"}, "project_context_witness": "wit"}
-    ok = client._resolve_look({**base, "look_id": "look_1", "name": "Dusk"})
-    assert ok["look_id"] == "look_1" and ok["expected_look_envelope_hash"] == entries[0]["envelope_hash"]
-    for bad, status in (({"look_id": "look_1", "name": "Dawn"}, 409),
-                        ({"look_id": "look_2", "name": "Dawn"}, 409),
-                        ({"look_id": "look_1", "name": "Nowhere"}, 409)):
+    ok = client._resolve_preset({**base, "preset_id": "preset_1", "name": "Dusk"})
+    assert ok["preset_id"] == "preset_1" and ok["expected_preset_envelope_hash"] == entries[0]["envelope_hash"]
+    for bad, status in (({"preset_id": "preset_1", "name": "Dawn"}, 409),
+                        ({"preset_id": "preset_2", "name": "Dawn"}, 409),
+                        ({"preset_id": "preset_1", "name": "Nowhere"}, 409)):
         with pytest.raises(HextileClientError) as caught:
-            client._resolve_look({**base, **bad})
+            client._resolve_preset({**base, **bad})
         assert caught.value.status_code == status
-    with pytest.raises(HextileClientError, match="send look_id"):
-        client._resolve_look({**base, "name": "Dawn"})
+    with pytest.raises(HextileClientError, match="send preset_id"):
+        client._resolve_preset({**base, "name": "Dawn"})
 
 
-def test_apply_look_conflict_is_422_only_for_the_minted_short_form(monkeypatch) -> None:
+def test_apply_preset_conflict_is_422_only_for_the_minted_short_form(monkeypatch) -> None:
     client = Client("http://127.0.0.1:9")
-    entries = [{"id": "look_1", "title": "Dusk", "envelope_hash": "sha256:" + "1" * 64},
-               {"id": "look_2", "title": "Dawn", "envelope_hash": "sha256:" + "2" * 64}]
-    monkeypatch.setattr(client, "get_shader_looks", lambda _args: {"entries": entries})
+    entries = [{"id": "preset_1", "title": "Dusk", "envelope_hash": "sha256:" + "1" * 64},
+               {"id": "preset_2", "title": "Dawn", "envelope_hash": "sha256:" + "2" * 64}]
+    monkeypatch.setattr(client, "get_shader_presets", lambda _args: {"entries": entries})
     args = {"shader": {"origin": "user", "shaderId": "aurora"}, "project_context_witness": "wit",
-            "request_id": "11111111-1111-4111-8111-111111111111", "look_id": "look_1", "name": "Dawn"}
+            "request_id": "11111111-1111-4111-8111-111111111111", "preset_id": "preset_1", "name": "Dawn"}
     for minted, status in ((False, 409), (True, 422)):
         with pytest.raises(HextileClientError) as caught:
-            client._shader_history_args(args, "shader_apply_look", minted=minted)
+            client._shader_history_args(args, "shader_apply_preset", minted=minted)
         assert caught.value.status_code == status
 
 
-def test_apply_look_short_form_uses_the_long_form_native_body(monkeypatch) -> None:
+def test_apply_preset_short_form_uses_the_long_form_native_body(monkeypatch) -> None:
     from hextile_mcp import SHADER_EXTENSION_TOOLS
 
-    tool = next(row for row in SHADER_EXTENSION_TOOLS if row["name"] == "shader_apply_look")
+    tool = next(row for row in SHADER_EXTENSION_TOOLS if row["name"] == "shader_apply_preset")
     assert tool["inputSchema"]["required"] == ["shader"]
     assert "oneOf" not in tool["inputSchema"]
     shader = {"origin": "user", "shaderId": "aurora"}
@@ -3240,16 +3240,16 @@ def test_apply_look_short_form_uses_the_long_form_native_body(monkeypatch) -> No
         if path.endswith("/assets"):
             return {"schema": 1, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
-        if path.endswith("/looks"):
+        if path.endswith("/presets"):
             return {"schema": 1, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "look_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
-        assert path.endswith("/looks/apply")
-        return {"request_id": body["request_id"], "operation": "shader_apply_look", "state": "saved"}
+                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+        assert path.endswith("/presets/apply")
+        return {"request_id": body["request_id"], "operation": "shader_apply_preset", "state": "saved"}
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
-    short = server.call_tool("shader_apply_look", {"shader": shader, "name": "Warm"})
+    short = server.call_tool("shader_apply_preset", {"shader": shader, "name": "Warm"})
     assert short.get("isError") is not True
     short_reply = json.loads(short["content"][0]["text"])
     import uuid
@@ -3259,25 +3259,25 @@ def test_apply_look_short_form_uses_the_long_form_native_body(monkeypatch) -> No
     assert calls[0] == ("GET", "/api/shaders/agent-operations/assets", None, {"params": {}})
     short_body = calls[-1][2]
     assert short_body == {"shader": shader, "project_context_witness": "wit",
-                          "request_id": short_reply["request_id"], "look_id": "look_1",
-                          "expected_look_envelope_hash": digest, "library_intent": "saved",
-                          "confirmation_scope": {"operation": "shader_apply_look", "shader": shader}}
+                          "request_id": short_reply["request_id"], "preset_id": "preset_1",
+                          "expected_preset_envelope_hash": digest, "library_intent": "saved",
+                          "confirmation_scope": {"operation": "shader_apply_preset", "shader": shader}}
 
     calls.clear()
-    long = server.call_tool("shader_apply_look", {
+    long = server.call_tool("shader_apply_preset", {
         "shader": shader, "project_context_witness": "wit", "request_id": short_reply["request_id"],
         "name": "Warm"})
     assert long.get("isError") is not True
-    assert [call[1] for call in calls] == ["/api/shaders/agent-operations/looks",
-                                           "/api/shaders/agent-operations/looks/apply"]
+    assert [call[1] for call in calls] == ["/api/shaders/agent-operations/presets",
+                                           "/api/shaders/agent-operations/presets/apply"]
     assert calls[-1][2] == short_body
     assert "project_context_witness" not in json.loads(long["content"][0]["text"])
 
 
-def test_asset_state_and_looks_fill_an_omitted_witness_like_apply_look(monkeypatch) -> None:
+def test_asset_state_and_presets_fill_an_omitted_witness_like_apply_preset(monkeypatch) -> None:
     from hextile_mcp import SHADER_EXTENSION_TOOLS
 
-    for name in ("shader_get_asset_state", "shader_get_looks"):
+    for name in ("shader_get_asset_state", "shader_get_presets"):
         tool = next(row for row in SHADER_EXTENSION_TOOLS if row["name"] == name)
         assert tool["inputSchema"]["required"] == ["shader"]
     shader = {"origin": "user", "shaderId": "aurora"}
@@ -3293,7 +3293,7 @@ def test_asset_state_and_looks_fill_an_omitted_witness_like_apply_look(monkeypat
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
-    for name, path in (("shader_get_asset_state", "/asset-state"), ("shader_get_looks", "/looks")):
+    for name, path in (("shader_get_asset_state", "/asset-state"), ("shader_get_presets", "/presets")):
         calls.clear()
         server.call_tool(name, {"shader": shader})
         assert calls[0] == ("GET", "/api/shaders/agent-operations/assets", {})
@@ -3304,7 +3304,7 @@ def test_asset_state_and_looks_fill_an_omitted_witness_like_apply_look(monkeypat
         assert not any(call[1].endswith("/assets") for call in calls)
 
 
-def test_apply_look_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypatch) -> None:
+def test_apply_preset_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypatch) -> None:
     shader = {"origin": "user", "shaderId": "aurora"}
     client = Client("http://127.0.0.1:9")
     calls = []
@@ -3315,36 +3315,36 @@ def test_apply_look_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypatch
         if path.endswith("/assets"):
             return {"schema": 1, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
-        if path.endswith("/looks"):
+        if path.endswith("/presets"):
             return {"schema": 1, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "look_1", "title": "Warm", "revision": 2, "envelope_hash": digest},
-                        {"id": "look_2", "title": "Cool", "revision": 3, "envelope_hash": digest},
-                        {"id": "look_3", "title": "Cool", "revision": 4, "envelope_hash": digest}]}
+                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest},
+                        {"id": "preset_2", "title": "Cool", "revision": 3, "envelope_hash": digest},
+                        {"id": "preset_3", "title": "Cool", "revision": 4, "envelope_hash": digest}]}
         raise AssertionError(f"unexpected request: {method} {path}")
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
-    for look_id in ("look_2", "missing"):
-        mixed = server.call_tool("shader_apply_look", {
-            "shader": shader, "name": "Warm", "look_id": look_id})
+    for preset_id in ("preset_2", "missing"):
+        mixed = server.call_tool("shader_apply_preset", {
+            "shader": shader, "name": "Warm", "preset_id": preset_id})
         assert mixed["isError"] is True
         mixed_error = json.loads(mixed["content"][0]["text"])
         assert mixed_error["status_code"] == 422
-        assert "name" in mixed_error["error"] and "look_id" in mixed_error["error"]
-    ambiguous = server.call_tool("shader_apply_look", {"shader": shader, "name": "Cool"})
+        assert "name" in mixed_error["error"] and "preset_id" in mixed_error["error"]
+    ambiguous = server.call_tool("shader_apply_preset", {"shader": shader, "name": "Cool"})
     assert ambiguous["isError"] is True
-    assert "2 Looks are named" in json.loads(ambiguous["content"][0]["text"])["error"]
-    mixed_ambiguous = server.call_tool("shader_apply_look", {
-        "shader": shader, "name": "Cool", "look_id": "look_2"})
+    assert "2 Presets are named" in json.loads(ambiguous["content"][0]["text"])["error"]
+    mixed_ambiguous = server.call_tool("shader_apply_preset", {
+        "shader": shader, "name": "Cool", "preset_id": "preset_2"})
     mixed_ambiguous_error = json.loads(mixed_ambiguous["content"][0]["text"])
     assert mixed_ambiguous_error["status_code"] == 422
-    assert "name" in mixed_ambiguous_error["error"] and "look_id" in mixed_ambiguous_error["error"]
-    assert all(path != "/api/shaders/agent-operations/looks/apply" for _, path in calls)
+    assert "name" in mixed_ambiguous_error["error"] and "preset_id" in mixed_ambiguous_error["error"]
+    assert all(path != "/api/shaders/agent-operations/presets/apply" for _, path in calls)
 
 
 @pytest.mark.parametrize("failure", ["oversize", "refusal", "incomplete", "timeout"])
-def test_apply_look_short_form_error_returns_recovery_values(monkeypatch, failure) -> None:
+def test_apply_preset_short_form_error_returns_recovery_values(monkeypatch, failure) -> None:
     import uuid
 
     shader = {"origin": "user", "shaderId": "aurora"}
@@ -3356,31 +3356,31 @@ def test_apply_look_short_form_error_returns_recovery_values(monkeypatch, failur
         if path.endswith("/assets"):
             return {"schema": 1, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
-        if path.endswith("/looks"):
+        if path.endswith("/presets"):
             return {"schema": 1, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "look_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
-        if path.endswith("/looks/apply"):
+                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+        if path.endswith("/presets/apply"):
             posts.append(body)
             if failure == "oversize":
-                return {"request_id": body["request_id"], "operation": "shader_apply_look",
+                return {"request_id": body["request_id"], "operation": "shader_apply_preset",
                         "state": "saved", "padding": "x" * 32768}
             if failure == "refusal":
-                detail = {"code": "look_stale", "message": "Look changed",
-                          "next_step": "Read the Looks and choose again."}
+                detail = {"code": "preset_stale", "message": "Preset changed",
+                          "next_step": "Read the Presets and choose again."}
                 raise HextileClientError("HTTP 409", status_code=409,
                                          body=json.dumps({"detail": detail}), kind="http")
             if failure == "incomplete":
                 raise http.client.IncompleteRead(b"partial", 20)
             raise HextileClientError("timed out", kind="app_down")
         if "/operations/" in path:
-            return {"request_id": path.rsplit("/", 1)[-1], "operation": "shader_apply_look",
+            return {"request_id": path.rsplit("/", 1)[-1], "operation": "shader_apply_preset",
                     "state": "saved"}
         raise AssertionError(f"unexpected request: {method} {path}")
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
-    result = server.call_tool("shader_apply_look", {"shader": shader, "name": "Warm"})
+    result = server.call_tool("shader_apply_preset", {"shader": shader, "name": "Warm"})
     assert result["isError"] is True
     error = json.loads(result["content"][0]["text"])
     assert len(posts) == 1
@@ -3391,7 +3391,7 @@ def test_apply_look_short_form_error_returns_recovery_values(monkeypatch, failur
     assert (error["request_id"], error["project_context_witness"]) == (request_id, "wit")
     if failure == "refusal":
         assert (error["code"], error["message"], error["next_step"]) == (
-            "look_stale", "Look changed", "Read the Looks and choose again.")
+            "preset_stale", "Preset changed", "Read the Presets and choose again.")
     elif failure == "oversize":
         assert error["error"] == "Shader history receipt exceeds result limit"
         assert "shader_get_operation" in error["next_step"] and "never resend" in error["next_step"]
@@ -3406,7 +3406,7 @@ def test_apply_look_short_form_error_returns_recovery_values(monkeypatch, failur
         assert recovered["isError"] is False
 
 
-def test_apply_look_pre_send_refusals_carry_no_request_id(monkeypatch) -> None:
+def test_apply_preset_pre_send_refusals_carry_no_request_id(monkeypatch) -> None:
     shader = {"origin": "user", "shaderId": "aurora"}
     digest = "sha256:" + "e" * 64
     client = Client("http://127.0.0.1:9")
@@ -3416,20 +3416,20 @@ def test_apply_look_pre_send_refusals_carry_no_request_id(monkeypatch) -> None:
         if path.endswith("/assets"):
             return {"schema": 1, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
-        if path.endswith("/looks"):
+        if path.endswith("/presets"):
             return {"schema": 1, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "look_1", "title": "Warm", "revision": 2, "envelope_hash": digest},
-                        {"id": "look_2", "title": "Cool", "revision": 3, "envelope_hash": digest},
-                        {"id": "look_3", "title": "Cool", "revision": 4, "envelope_hash": digest}]}
+                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest},
+                        {"id": "preset_2", "title": "Cool", "revision": 3, "envelope_hash": digest},
+                        {"id": "preset_3", "title": "Cool", "revision": 4, "envelope_hash": digest}]}
         posts.append(path)
         raise AssertionError(f"unexpected request: {method} {path}")
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
     for extra, status in (({"name": "Nope"}, 404), ({"name": "Warm", "bogus": 1}, 422),
-                          ({"name": "Cool"}, 409), ({"name": "Warm", "look_id": "look_2"}, 422)):
-        result = server.call_tool("shader_apply_look", {"shader": shader, **extra})
+                          ({"name": "Cool"}, 409), ({"name": "Warm", "preset_id": "preset_2"}, 422)):
+        result = server.call_tool("shader_apply_preset", {"shader": shader, **extra})
         assert result["isError"] is True
         text = result["content"][0]["text"]
         assert json.loads(text)["status_code"] == status
@@ -3438,7 +3438,7 @@ def test_apply_look_pre_send_refusals_carry_no_request_id(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("failure", ["success", "refusal", "timeout", "incomplete", "oversize"])
-def test_apply_look_explicit_long_form_replies_are_unchanged(monkeypatch, failure) -> None:
+def test_apply_preset_explicit_long_form_replies_are_unchanged(monkeypatch, failure) -> None:
     # Expected payloads are the replies of 5d7dfca, before the short-form recovery handling.
     shader = {"origin": "user", "shaderId": "aurora"}
     digest = "sha256:" + "e" * 64
@@ -3446,34 +3446,34 @@ def test_apply_look_explicit_long_form_replies_are_unchanged(monkeypatch, failur
     client = Client("http://127.0.0.1:9")
 
     def reply(method, path, body=None, **kwargs):
-        if path.endswith("/looks"):
+        if path.endswith("/presets"):
             return {"schema": 1, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "look_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
-        assert path.endswith("/looks/apply"), path
+                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+        assert path.endswith("/presets/apply"), path
         if failure == "refusal":
-            detail = {"code": "look_stale", "message": "Look changed",
-                      "next_step": "Read the Looks and choose again."}
+            detail = {"code": "preset_stale", "message": "Preset changed",
+                      "next_step": "Read the Presets and choose again."}
             raise HextileClientError("HTTP 409", status_code=409, body=json.dumps({"detail": detail}), kind="http")
         if failure == "timeout":
             raise HextileClientError("timed out", kind="app_down")
         if failure == "incomplete":
             raise http.client.IncompleteRead(b"partial", 20)
-        return {"request_id": request_id, "operation": "shader_apply_look", "state": "saved",
+        return {"request_id": request_id, "operation": "shader_apply_preset", "state": "saved",
                 **({"padding": "x" * 32768} if failure == "oversize" else {})}
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
-    result = server.call_tool("shader_apply_look", {
+    result = server.call_tool("shader_apply_preset", {
         "shader": shader, "project_context_witness": "wit", "request_id": request_id, "name": "Warm"})
     payload = json.loads(result["content"][0]["text"])
     expected = {
-        "success": {"request_id": request_id, "operation": "shader_apply_look", "state": "saved"},
-        "refusal": {"ok": False, "error": "Look changed", "kind": "http", "status_code": 409,
-                    "receipt": {"code": "look_stale", "message": "Look changed",
-                                "next_step": "Read the Looks and choose again."},
-                    "code": "look_stale", "message": "Look changed",
-                    "next_step": "Read the Looks and choose again."},
+        "success": {"request_id": request_id, "operation": "shader_apply_preset", "state": "saved"},
+        "refusal": {"ok": False, "error": "Preset changed", "kind": "http", "status_code": 409,
+                    "receipt": {"code": "preset_stale", "message": "Preset changed",
+                                "next_step": "Read the Presets and choose again."},
+                    "code": "preset_stale", "message": "Preset changed",
+                    "next_step": "Read the Presets and choose again."},
         "timeout": {"ok": False, "error": "Shader history outcome unknown; read shader_get_operation by "
                     "original request_id. Do not submit again.", "kind": "shader_operation_outcome_unknown",
                     "status_code": None, "receipt": {"request_id": request_id}},

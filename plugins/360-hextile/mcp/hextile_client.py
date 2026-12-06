@@ -1674,7 +1674,7 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
         "release_preview": (common, set()),
         "get_job": (common | {"profile"}, set()),
         "stop_job": (common | {"profile"}, set()),
-        "bundle": (_OUTPUT_OWNER | {"expected_looks", "expected_provenance_hash"}, {"output_path", "expected_edit_sequence"}),
+        "bundle": (_OUTPUT_OWNER | {"expected_presets", "expected_provenance_hash"}, {"output_path", "expected_edit_sequence"}),
         "project": (_OUTPUT_OWNER, {"destination_project", "expected_edit_sequence"}),
     }
     required, optional = fields[operation]
@@ -1758,7 +1758,7 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
 
 
 def _default_working_digest(args: Mapping[str, Any]) -> Mapping[str, Any]:
-    """Fill an omitted expected_working_digest from base.document_hash; the _v2_agent routes (looks, apply, rename, delete, restore, resources) check only this digest for freshness, not base."""
+    """Fill an omitted expected_working_digest from base.document_hash; the _v2_agent routes (presets, apply, rename, delete, restore, resources) check only this digest for freshness, not base."""
     if isinstance(args, Mapping) and "expected_working_digest" not in args:
         base = args.get("base")
         digest = base.get("document_hash") if isinstance(base, Mapping) else None
@@ -1878,17 +1878,17 @@ def _native_read_args(args: Mapping[str, Any], required: set[str], optional: set
 _BASE_REQUIRED = ("base is required: use base from the previous write reply, shader_get_asset_state "
                   "or shader_list_assets.")
 # Writes that may omit base and run against the saved head: per-unit merge keeps the person's edits.
-_HEAD_BASE_OPERATIONS = {"shader_save_look", "shader_apply_look", "shader_rename_look", "shader_delete_look",
+_HEAD_BASE_OPERATIONS = {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset",
                          "shader_checkpoint_save", "shader_checkpoint_rename", "shader_checkpoint_remove",
                          "shader_restore_revision"}
 def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
     common = {"shader", "project_context_witness", "base", "expected_working_digest"}
     owner = {"library_intent", "confirmation_scope", "studio_surface_id", "expected_edit_sequence"}
     fields = {
-        "shader_save_look": ({"title"}, {"include_overrides", "look_id", "expected_look_envelope_hash"}),
-        "shader_apply_look": ({"look_id", "expected_look_envelope_hash"}, set()),
-        "shader_rename_look": ({"look_id", "expected_look_envelope_hash", "title"}, set()),
-        "shader_delete_look": ({"look_id", "expected_look_envelope_hash"}, set()),
+        "shader_save_preset": ({"title"}, {"include_overrides", "preset_id", "expected_preset_envelope_hash"}),
+        "shader_apply_preset": ({"preset_id", "expected_preset_envelope_hash"}, set()),
+        "shader_rename_preset": ({"preset_id", "expected_preset_envelope_hash", "title"}, set()),
+        "shader_delete_preset": ({"preset_id", "expected_preset_envelope_hash"}, set()),
         "shader_checkpoint_save": (set(), {"title", "target"}),
         "shader_checkpoint_rename": ({"checkpoint_id", "expected_name", "title"}, set()),
         "shader_checkpoint_remove": ({"checkpoint_id", "expected_name"}, set()),
@@ -1910,8 +1910,8 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
         required = required - {"base", "expected_working_digest"}
     elif "base" not in args:
         raise HextileClientError(_BASE_REQUIRED, status_code=422, kind="other")
-    looks = {"shader_save_look", "shader_apply_look", "shader_rename_look", "shader_delete_look"}
-    if operation in looks:
+    presets = {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset"}
+    if operation in presets:
         optional = optional | {"seen"}
     _closed_argument_error("Invalid Shader history fields", args, required, optional | owner)
     if "seen" in args and not _shader_seen(args["seen"]):
@@ -1952,10 +1952,10 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
     for key in ("title", "expected_name"):
         if key in args and (type(args[key]) is not str or not 1 <= len(args[key]) <= 256):
             raise HextileClientError("Invalid Shader history name", status_code=422, kind="other")
-    for key in ("look_id", "checkpoint_id"):
+    for key in ("preset_id", "checkpoint_id"):
         if key in args and (type(args[key]) is not str or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args[key])):
             raise HextileClientError("Invalid Shader history ID", status_code=422, kind="other")
-    for key in ("expected_look_envelope_hash", "preview_token"):
+    for key in ("expected_preset_envelope_hash", "preview_token"):
         if key in args and (type(args[key]) is not str or not _WORKSPACE_DIGEST.fullmatch(args[key])):
             raise HextileClientError("Invalid Shader history hash", status_code=422, kind="other")
     if "target" in args and (not isinstance(args["target"], Mapping)
@@ -1971,10 +1971,10 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
     if "steps_back" in args and (type(args["steps_back"]) is not int or not 1 <= args["steps_back"] <= 1000):
         raise HextileClientError("steps_back must be a whole number from 1 (1 = the revision before the current one)",
                                  status_code=422, kind="other")
-    if operation == "shader_save_look" and (("look_id" in args) != ("expected_look_envelope_hash" in args)):
-        raise HextileClientError("Look replacement needs an envelope hash", status_code=422, kind="other")
+    if operation == "shader_save_preset" and (("preset_id" in args) != ("expected_preset_envelope_hash" in args)):
+        raise HextileClientError("Preset replacement needs an envelope hash", status_code=422, kind="other")
     if "include_overrides" in args and type(args["include_overrides"]) is not bool:
-        raise HextileClientError("Invalid Look overrides choice", status_code=422, kind="other")
+        raise HextileClientError("Invalid Preset overrides choice", status_code=422, kind="other")
     if "mode" in args and args["mode"] not in {"current", "checkpoints"}:
         raise HextileClientError("Invalid history retention mode", status_code=422, kind="other")
     if "preview_operation" in args and args["preview_operation"] not in {"compact", "uncompact"}:
@@ -2021,7 +2021,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
         "history": {"schema", "shader", "project_context_witness", "kind", "current",
                     "inventory_generation", "entries", "next_cursor", "total"},
-        "looks": {"schema", "shader", "project_context_witness", "provenance", "entries"},
+        "presets": {"schema", "shader", "project_context_witness", "provenance", "entries"},
         "conventions": {"schema", "project_context_witness", "digest", "writable",
                         "default_profile_id", "profiles", "reason"},
     }[kind]
@@ -2030,7 +2030,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                   "capability", "writable", "save_state"},
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
         "history": {"schema", "shader", "project_context_witness", "kind", "entries", "next_cursor"},
-        "looks": {"schema", "shader", "project_context_witness", "provenance", "entries"},
+        "presets": {"schema", "shader", "project_context_witness", "provenance", "entries"},
         "conventions": {"schema", "project_context_witness", "digest", "writable", "profiles"},
     }[kind]
     entry_allowed = {
@@ -2039,7 +2039,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                     "schema", "timestamp", "hash_suffix", "restore_eligible", "copy_eligible",
                     "eligibility_reason", "id", "name", "actor", "error", "target_family", "seal",
                     "package_missing", "changed", "changed_count", "restored_from", "thumbnail"},
-        "looks": {"id", "title", "revision", "content_hash", "envelope_hash", "manifest_hash",
+        "presets": {"id", "title", "revision", "content_hash", "envelope_hash", "manifest_hash",
                   "frozen_document_revision", "frozen_document_hash"},
     }.get(kind)
     if (type(data) is not dict or size > limit or data.get("schema") != 1 or
@@ -2060,15 +2060,15 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                                              for reason in data["human_only"].values())))
 
                                       or ("bundle_state" in data and (type(data["bundle_state"]) is not dict
-                                          or set(data["bundle_state"]) != {"expected_looks", "expected_provenance_hash"}
-                                          or type(data["bundle_state"]["expected_looks"]) is not list
-                                          or len(data["bundle_state"]["expected_looks"]) > 32
+                                          or set(data["bundle_state"]) != {"expected_presets", "expected_provenance_hash"}
+                                          or type(data["bundle_state"]["expected_presets"]) is not list
+                                          or len(data["bundle_state"]["expected_presets"]) > 32
                                           or any(type(row) is not dict or set(row) != {"id", "revision", "envelope_hash"}
                                                  or type(row["id"]) is not str or not 1 <= len(row["id"]) <= 128
                                                  or type(row["revision"]) is not int or row["revision"] < 1
                                                  or type(row["envelope_hash"]) is not str
                                                  or _WORKSPACE_DIGEST.fullmatch(row["envelope_hash"]) is None
-                                                 for row in data["bundle_state"]["expected_looks"])
+                                                 for row in data["bundle_state"]["expected_presets"])
                                           or data["bundle_state"]["expected_provenance_hash"] is not None
                                           and (type(data["bundle_state"]["expected_provenance_hash"]) is not str
                                                or _WORKSPACE_DIGEST.fullmatch(data["bundle_state"]["expected_provenance_hash"]) is None))))) or
@@ -6884,28 +6884,28 @@ class Client:
         except (urllib.error.URLError, ConnectionError, socket.timeout, TimeoutError, OSError) as exc:
             raise HextileClientError(APP_DOWN_MSG, status_code=None, body=str(exc), kind="app_down") from exc
 
-    def get_shader_looks(self, args: Mapping[str, Any]) -> dict:
+    def get_shader_presets(self, args: Mapping[str, Any]) -> dict:
         _native_read_args(args, {"shader", "project_context_witness"})
-        return _native_read_result(self._shader_request("GET", "/api/shaders/agent-operations/looks", params={
+        return _native_read_result(self._shader_request("GET", "/api/shaders/agent-operations/presets", params={
             "origin": args["shader"]["origin"], "shader_id": args["shader"]["shaderId"],
-            "project_context_witness": args["project_context_witness"]}), kind="looks", entries=128)
+            "project_context_witness": args["project_context_witness"]}), kind="presets", entries=128)
 
     def _shader_history_args(self, args: Mapping[str, Any], operation: str, *,
                              minted: bool = False) -> Mapping[str, Any]:
-        """Fill what the Shader already says: Library owner fields, and a Look named or listed by shader_get_looks."""
+        """Fill what the Shader already says: Library owner fields, and a Preset named or listed by shader_get_presets."""
         if not isinstance(args, Mapping):
             return args
         args = dict(args)
-        if operation in {"shader_apply_look", "shader_rename_look", "shader_delete_look", "shader_save_look"}:
-            for alias, field in (("id", "look_id"), ("envelope_hash", "expected_look_envelope_hash")):
+        if operation in {"shader_apply_preset", "shader_rename_preset", "shader_delete_preset", "shader_save_preset"}:
+            for alias, field in (("id", "preset_id"), ("envelope_hash", "expected_preset_envelope_hash")):
                 if alias in args:
                     value = args.pop(alias)
                     if field in args and args[field] != value:
                         raise HextileClientError(f"{alias} and {field} disagree; send one", status_code=422, kind="other")
                     args[field] = value
-        if operation in {"shader_apply_look", "shader_rename_look", "shader_delete_look"} and (
-                "name" in args or "expected_look_envelope_hash" not in args):
-            args = self._resolve_look(args, conflict_status=422 if minted else 409)
+        if operation in {"shader_apply_preset", "shader_rename_preset", "shader_delete_preset"} and (
+                "name" in args or "expected_preset_envelope_hash" not in args):
+            args = self._resolve_preset(args, conflict_status=422 if minted else 409)
         if ("library_intent" not in args and "studio_surface_id" not in args
                 and isinstance(args.get("shader"), Mapping)):
             args["library_intent"] = "saved"
@@ -6915,43 +6915,43 @@ class Client:
             args["confirmation_scope"] = {"operation": scope, "shader": dict(args["shader"])}
         return args
 
-    def _resolve_look(self, args: dict, *, conflict_status: int = 409) -> dict:
-        """One Look by look_id or name, with its current envelope hash when none was sent."""
+    def _resolve_preset(self, args: dict, *, conflict_status: int = 409) -> dict:
+        """One Preset by preset_id or name, with its current envelope hash when none was sent."""
         name = args.pop("name", None)
         if name is not None and (type(name) is not str or not name.strip()):
-            raise HextileClientError("name must be a Look title", status_code=422, kind="other")
-        if name is None and "look_id" not in args:
-            raise HextileClientError("Send look_id or name (a Look title from shader_get_looks)",
+            raise HextileClientError("name must be a Preset title", status_code=422, kind="other")
+        if name is None and "preset_id" not in args:
+            raise HextileClientError("Send preset_id or name (a Preset title from shader_get_presets)",
                                      status_code=422, kind="other")
-        looks = self.get_shader_looks({key: args[key] for key in ("shader", "project_context_witness") if key in args})
-        rows = [row for row in looks.get("entries", []) if isinstance(row, Mapping)]
+        presets = self.get_shader_presets({key: args[key] for key in ("shader", "project_context_witness") if key in args})
+        rows = [row for row in presets.get("entries", []) if isinstance(row, Mapping)]
         named: list = []
         if name is not None:
             named = [row for row in rows if row.get("title") == name] or [
                 row for row in rows if isinstance(row.get("title"), str)
                 and row["title"].casefold() == name.strip().casefold()]
-        if "look_id" in args:
-            found = [row for row in rows if row.get("id") == args["look_id"]]
+        if "preset_id" in args:
+            found = [row for row in rows if row.get("id") == args["preset_id"]]
             if name is not None and (found or conflict_status == 422):
                 if len(named) > 1:
                     raise HextileClientError(
-                        f"look_id and name disagree: {len(named)} Looks are named {json.dumps(name)}; "
-                        "send look_id only", status_code=conflict_status, kind="other")
+                        f"preset_id and name disagree: {len(named)} Presets are named {json.dumps(name)}; "
+                        "send preset_id only", status_code=conflict_status, kind="other")
                 if (found or named) and (not found or not named or named[0].get("id") != found[0].get("id")):
                     raise HextileClientError(
-                        f"look_id {json.dumps(args['look_id'])} and name {json.dumps(name)} disagree; "
+                        f"preset_id {json.dumps(args['preset_id'])} and name {json.dumps(name)} disagree; "
                         "send one of them or matching values", status_code=conflict_status, kind="other")
         else:
             found = named
         titles = ", ".join(json.dumps(row.get("title")) for row in rows[:20]) or "none"
         if not found:
-            raise HextileClientError(f"No Look {json.dumps(name or args['look_id'])} on this Shader. Looks: {titles}",
+            raise HextileClientError(f"No Preset {json.dumps(name or args['preset_id'])} on this Shader. Presets: {titles}",
                                      status_code=404, kind="other")
         if len(found) > 1:
-            raise HextileClientError(f"{len(found)} Looks are named {json.dumps(name)}; send look_id instead",
+            raise HextileClientError(f"{len(found)} Presets are named {json.dumps(name)}; send preset_id instead",
                                      status_code=409, kind="other")
-        args["look_id"] = found[0]["id"]
-        args.setdefault("expected_look_envelope_hash", found[0].get("envelope_hash"))
+        args["preset_id"] = found[0]["id"]
+        args.setdefault("expected_preset_envelope_hash", found[0].get("envelope_hash"))
         return args
 
     def _shader_history_write(self, args: Mapping[str, Any], operation: str, path: str, *,
@@ -6965,7 +6965,7 @@ class Client:
             if checked.pop("action", None) != operation.removeprefix("shader_history_"):
                 raise HextileClientError("Invalid retention action", status_code=422, kind="other")
         _native_history_args(operation, checked)
-        # Only a handler-minted request_id (shader_apply_look short form) gets recovery guidance;
+        # Only a handler-minted request_id (shader_apply_preset short form) gets recovery guidance;
         # an explicit request_id keeps the long form's replies unchanged.
         recovery = ('Recover with shader_get_operation {shader, scope:"asset", request_id, '
                     "project_context_witness} using the reply's values; never resend.")
@@ -7006,18 +7006,18 @@ class Client:
             raise HextileClientError("Shader history receipt exceeds result limit", kind="other")
         return receipt
 
-    def save_shader_look(self, args: Mapping[str, Any]) -> dict:
-        return self._shader_history_write(args, "shader_save_look", "/api/shaders/agent-operations/looks/save")
+    def save_shader_preset(self, args: Mapping[str, Any]) -> dict:
+        return self._shader_history_write(args, "shader_save_preset", "/api/shaders/agent-operations/presets/save")
 
-    def apply_shader_look(self, args: Mapping[str, Any], *, minted: bool = False) -> dict:
-        return self._shader_history_write(args, "shader_apply_look", "/api/shaders/agent-operations/looks/apply",
+    def apply_shader_preset(self, args: Mapping[str, Any], *, minted: bool = False) -> dict:
+        return self._shader_history_write(args, "shader_apply_preset", "/api/shaders/agent-operations/presets/apply",
                                           minted=minted)
 
-    def rename_shader_look(self, args: Mapping[str, Any]) -> dict:
-        return self._shader_history_write(args, "shader_rename_look", "/api/shaders/agent-operations/looks/rename")
+    def rename_shader_preset(self, args: Mapping[str, Any]) -> dict:
+        return self._shader_history_write(args, "shader_rename_preset", "/api/shaders/agent-operations/presets/rename")
 
-    def delete_shader_look(self, args: Mapping[str, Any]) -> dict:
-        return self._shader_history_write(args, "shader_delete_look", "/api/shaders/agent-operations/looks/delete")
+    def delete_shader_preset(self, args: Mapping[str, Any]) -> dict:
+        return self._shader_history_write(args, "shader_delete_preset", "/api/shaders/agent-operations/presets/delete")
 
     def shader_checkpoint(self, args: Mapping[str, Any]) -> dict:
         action = args.get("action")
