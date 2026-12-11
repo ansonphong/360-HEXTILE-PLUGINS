@@ -2822,6 +2822,14 @@ def _shader_video_plan(value: Any) -> dict[str, Any] | None:
     return out
 
 
+def _playable_video(data: Mapping[str, Any]) -> bool | None:
+    """Whether a finished MP4 of this rendered sequence can play now. Never its path."""
+    if "playback_video" not in data:
+        return None
+    video = data["playback_video"]
+    return isinstance(video, Mapping) and video.get("online") is True
+
+
 def _shader_video_output(value: Any) -> dict[str, Any] | None:
     """Closed status projection of the Shader ``video_output`` record (design §5, §8)."""
     if type(value) is not dict or value.get("status") not in _VIDEO_OUTPUT_STATUSES:
@@ -6508,6 +6516,9 @@ class Client:
             result["video_output"] = video
         if type(data.get("cancel_allowed")) is bool:
             result["cancel_allowed"] = data["cancel_allowed"]
+        playable = _playable_video(data)
+        if playable is not None:
+            result["playable_video"] = playable
         diagnostic = _shader_render_diagnostic(data.get("diagnostic"), sequence_id=sequence_id)
         if diagnostic is not None:
             result["diagnostic"] = diagnostic
@@ -8389,6 +8400,9 @@ class Client:
                            if type(video.get(key)) in (int, float)})
             public.update({key: video[key] for key in ("has_audio", "online") if type(video.get(key)) is bool})
             result["video_source"] = public
+        playable = _playable_video(data)
+        if playable is not None:
+            result["playable_video"] = playable
         return result
 
     def _sequence_run_action(self, sequence_id: str, run_id: str, action: str) -> Any:

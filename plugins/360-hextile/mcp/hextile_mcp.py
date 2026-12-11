@@ -3003,7 +3003,7 @@ TOOLS: list[dict[str, Any]] = [
         "diagnostic reports the last confirmed phase, output verification, known reason and next action. "
         "Stop polling a stopped attempt. Inspect existing output before Continue, using the original request and inspection fingerprint. Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. "
         "Reframe reports its frozen camera block in accepted_settings.output. "
-        "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id. "
+        "An MP4 render reports video_output (status, encode_id, frames_encoded/total_frames, loops, codec, encoder, rate_control, depth, file, soundtrack, soundtrack_tracks, frames_removal, reason) and cancel_allowed; playable_video says whether the finished MP4 file is there to play; poll while it is queued, encoding or verifying, and cancel or retry the encode by its observed encode_id. "
         "An MP4 export reports the same fields as folder_export.video_output.",
         {"sequence_id": {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"},
          "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 0}},
