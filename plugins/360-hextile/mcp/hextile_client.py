@@ -3495,11 +3495,12 @@ _PROCESSOR_KEYS = frozenset({
 # A drive letter is one letter. The s:/ inside https:// is a scheme separator.
 _EMBEDDED_WIN_DRIVE = re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")
 _EMBEDDED_FILE_URI = re.compile(r"(?i)file:(?://|\\\\|/|[A-Za-z]:)")
+_DISCOVERY_ROUTE_ROOTS = ("create", "api", "render", "sequence", "shader", "fractal", "project")
 # A slash starts an absolute path unless it continues a token, the second slash
-# of http:// or https://, or a /create or /api route. A later locator still matches.
+# of http:// or https://, or a known route. A later locator still matches.
 _EMBEDDED_POSIX = re.compile(
     r"(?i)(?<![A-Za-z0-9._~:-])(?<!https:/)(?<!http:/)"
-    r"/(?!create(?:/|[^A-Za-z0-9._~-]|$)|api(?:/|[^A-Za-z0-9._~-]|$))[A-Za-z0-9._~-]"
+    r"/(?!(?:" + "|".join(_DISCOVERY_ROUTE_ROOTS) + r")(?:/|[^A-Za-z0-9._~-]|$))[A-Za-z0-9._~-]"
 )
 _CONFIG_SCHEMA_MARKERS = frozenset({
     "type", "properties", "$ref", "$defs", "allOf", "anyOf", "oneOf",
@@ -3510,14 +3511,15 @@ _CONFIG_SCHEMA_MARKERS = frozenset({
 def _discovery_filesystem_locator(value: str) -> bool:
     """Absolute filesystem locators, including those embedded in freeform text.
 
-    Whole-string /create and /api routes and relative ids such as plugins/... stay.
+    Whole-string known routes (including query and hash) and relative ids stay.
     """
     if "\\\\" in value or value.lower().startswith("file:") or _EMBEDDED_FILE_URI.search(value):
         return True
     if _EMBEDDED_WIN_DRIVE.search(value) or _EMBEDDED_POSIX.search(value):
         return True
-    return value.startswith("/") and not (
-        value.startswith("/create/") or value.startswith("/api/") or value in {"/create", "/api"}
+    return value.startswith("/") and not any(
+        value == f"/{root}" or value.startswith((f"/{root}/", f"/{root}?", f"/{root}#"))
+        for root in _DISCOVERY_ROUTE_ROOTS
     )
 
 

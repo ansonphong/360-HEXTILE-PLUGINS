@@ -422,6 +422,29 @@ def test_processor_list_and_plugin_catalog_drop_private_locators() -> None:
     ]
 
 
+def test_plugin_catalog_keeps_workshop_routes_and_drops_file_paths() -> None:
+    roots = ("render", "sequence", "shader", "fractal", "project")
+    routes = [
+        route
+        for root in roots
+        for route in (
+            f"/{root}", f"/{root}/workshop", f"/{root}?scene=s1",
+            f"/{root}/workshop?detail=1", f"/{root}#section",
+            f"/{root}/workshop#section",
+        )
+    ] + ["/create/shader", "/api/plugins/catalog"]
+    private = [
+        "/home/x", "/mnt/d/private/plugin.json", r"C:\Users\phong\private",
+        r"\\server\share", "file:/mnt/d/private/plugin.json",
+        "see /home/me/a.png", "/rendering/x", "/projects-old", "/shaderfoo",
+    ]
+    catalog = {"packages": [{"id": "hextile", "addresses": routes + private}]}
+    _server_instance, client, _calls = _server({
+        ("GET", "/api/plugins/catalog"): (200, json.dumps(catalog).encode()),
+    })
+    assert client.get_plugin_catalog()["packages"][0]["addresses"] == routes
+
+
 def test_master_switch_blocks_discovery_before_the_schema_read(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
 
