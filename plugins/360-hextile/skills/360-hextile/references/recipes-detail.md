@@ -100,7 +100,7 @@ Use `get_app_preferences {}` to read `edit_reframe_enabled`. With approval, chan
 
 ## Fractal (open Fractal first)
 
-All writes copy the `witness` block from `get_fractal_context` unchanged and add a `client_request_id`. `get_fractal_context` replies `Fractal workshop is not mounted.` (503) until a Fractal scene is open; ask the user to open one.
+All writes copy the `witness` block from `get_fractal_context` unchanged and add a `client_request_id`. `get_fractal_context` replies `Fractal workshop is not mounted.` (503) until a Fractal scene is open; ask the user to open one (a ticket for a closed workshop is refused at once; see `recipes`).
 
 - To see what is open → `get_fractal_context {}`.
 - To change a value → `apply_fractal_edits {"client_request_id":"c1","witness":{..},"expected_draft_generation":N,"ops":[{"op":"set_base","target":"<id>","value":0.5}]}`.

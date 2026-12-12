@@ -53,7 +53,7 @@ on `shader_preflight_still_export`, `shader_export_still`,
 `preflight_shader_sequence`, `render_shader_sequence`, and
 `shader_request_preview` stays native. A route is available only while that
 discovery row says `available:true`. A qualification fixture does not make it
-available. No mounted capable Workshop refuses with `no_capable_client`; a
+available. No mounted capable Workshop refuses with `no_capable_client` (a closed workshop is refused at once: see `recipes`, "A ticket for a closed workshop"); a
 desktop writer without the desktop app refuses with `desktop_only`. The agent
 does not produce frames. APP delivers `shader_render_produce` on the existing
 mounted channel, and the Workshop claims that grant. Status keeps `route`,
