@@ -2247,6 +2247,13 @@ def test_live_shader_context_accepts_v2_and_refuses_the_old_compact_shape(monkey
     with_credits = {**compact, "agent_open": {**with_policy["agent_open"], "allow_apply_credits": True}}
     monkeypatch.setattr(client, "get_json", lambda *args, **kwargs: with_credits)
     assert client.get_live_context(view="shader") == with_credits
+    workshops = {"render": "closed", "sequence": "closed", "shader": "open", "fractal": "closed"}
+    with_workshops = {**compact, "workshops": workshops}
+    monkeypatch.setattr(client, "get_json", lambda *args, **kwargs: with_workshops)
+    assert client.get_live_context(view="shader") == with_workshops
+    monkeypatch.setattr(client, "get_json", lambda *args, **kwargs: {**compact, "workshops": {"render": "closed"}})
+    with pytest.raises(HextileClientError):
+        client.get_live_context(view="shader")
     bad_credits = {**compact, "agent_open": {**with_policy["agent_open"], "allow_apply_credits": "yes"}}
     monkeypatch.setattr(client, "get_json", lambda *args, **kwargs: bad_credits)
     with pytest.raises(HextileClientError):
@@ -2279,6 +2286,18 @@ def test_live_shader_context_accepts_v2_and_refuses_the_old_compact_shape(monkey
         client.get_live_context(view="shader")
     assert caught.value.kind == "unsupported"
 
+
+def test_apply_config_delta_reports_closed_render_without_a_ticket(monkeypatch) -> None:
+    client = Client("http://127.0.0.1:9")
+    detail = {"code": "workshop_closed", "message": "Open Renders first",
+              "next_step": "Open Renders, then read live context again."}
+    def refused(*_args, **_kwargs):
+        raise HextileClientError("HTTP 409", kind="http", status_code=409,
+                                 body=json.dumps({"detail": detail}))
+    monkeypatch.setattr(client, "post_json", refused)
+    with pytest.raises(HextileClientError) as caught:
+        client.apply_config_delta(config_partial={"prompt": {"global": "x"}}, doc_generation="old")
+    assert caught.value.receipt == detail
 
 
 def test_call_tool_allows_exact_shader_status_through_unavailable_preflight(monkeypatch) -> None:

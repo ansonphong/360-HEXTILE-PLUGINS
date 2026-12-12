@@ -3552,11 +3552,18 @@ def _valid_shader_connection(result: Any) -> bool:
     """The v2 live Shader description. Unknown shapes never become compact success."""
     required = {"view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled"}
     optional = {"title", "writable", "project_context_witness", "studio_surface_id", "agent_open",
-                "saved_base", "next", "preview", "reframe_active_camera_id"}
+                "saved_base", "next", "preview", "reframe_active_camera_id", "workshops"}
     if (type(result) is not dict or not required <= set(result) <= required | optional
             or result["view"] != "shader" or result["stack"] not in {"v1", "v2"}
             or type(result["connected"]) is not bool or type(result["mcp_enabled"]) is not bool):
         return False
+    if "workshops" in result:
+        states = result["workshops"]
+        if (type(states) is not dict
+                or set(states) != {"render", "sequence", "shader", "fractal"}
+                or any(type(state) is not str or state not in {"open", "closed"}
+                       for state in states.values())):
+            return False
     if "title" in result and result["title"] is not None and (
             type(result["title"]) is not str or not result["title"].strip()
             or len(result["title"]) > 256):
@@ -6230,15 +6237,18 @@ class Client:
                 status_code=None,
                 kind="other",
             )
-        return self.post_json(
-            "/api/agent/apply-live",
-            {
-                "config_partial": dict(config_partial),
-                "doc_generation": str(doc_generation),
-                "explanation": explanation,
-            },
-            headers={"X-Hextile-Agent": "mcp"},
-        )
+        try:
+            return self.post_json(
+                "/api/agent/apply-live",
+                {
+                    "config_partial": dict(config_partial),
+                    "doc_generation": str(doc_generation),
+                    "explanation": explanation,
+                },
+                headers={"X-Hextile-Agent": "mcp"},
+            )
+        except HextileClientError as exc:
+            _raise_plain_refusal(exc)
 
     @staticmethod
     def _shader_parameter_headers(session_id: str) -> dict[str, str]:
