@@ -4916,8 +4916,10 @@ class Client:
                 )
             except HextileClientError as exc:
                 if exc.status_code != 503 or exc.code != "library_loading":
-                    if loading_error is not None and exc.kind == "app_down" and time.monotonic() >= deadline:
-                        # The final attempt may run out of time before the gate responds.
+                    if (loading_error is not None and req.get_method() == "GET" and exc.kind == "app_down"
+                            and time.monotonic() >= deadline):
+                        # A read's final attempt may run out of time before the gate responds.
+                        # A write that timed out may have run, so it keeps its real error.
                         cause = exc.__cause__
                         if isinstance(cause, urllib.error.URLError):
                             cause = cause.reason

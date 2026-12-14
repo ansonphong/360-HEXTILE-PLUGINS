@@ -115,3 +115,21 @@ def test_long_operation_first_attempt_keeps_its_own_timeout(clock):
 
     assert client.post_json(ROUTE, {}, timeout=hextile_client.LONG_OPERATION_TIMEOUT_S) == {"ok": True}
     assert opener.call_args.kwargs["timeout"] == hextile_client.LONG_OPERATION_TIMEOUT_S
+
+
+def test_write_timeout_after_gate_keeps_its_real_error(clock):
+    calls = []
+
+    def opener(req, *, timeout):
+        calls.append(timeout)
+        if len(calls) == 1:
+            clock.now += 10.0
+            raise http_error(503, LIBRARY_LOADING)
+        clock.now += timeout
+        raise urllib.error.URLError(TimeoutError("timed out"))
+
+    client = Client(opener=opener, timeout=60.0)
+    with pytest.raises(HextileClientError) as caught:
+        client.post_json(ROUTE, {"prompt": "x"})
+    assert caught.value.code != "library_loading"
+    assert len(calls) == 2
