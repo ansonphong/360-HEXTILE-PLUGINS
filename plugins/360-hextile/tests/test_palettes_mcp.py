@@ -155,3 +155,19 @@ def test_generate_is_a_read_only_native_proxy(server):
     error, _ = call(mcp, "generate_colors", {"mode": "harmony", "base": "#ff0000", "rule": "triad", "count": 3})
     assert not error
     assert call(mcp, "list_palettes", {"scope": "global"})[1]["total"] == 0
+
+
+def test_positions_alpha_and_group_null_reach_the_store(server):
+    mcp, _ = server
+    r0 = call(mcp, "list_palettes", {"scope": "global"})[1]["revision"]
+    error, saved = call(mcp, "save_palettes", {"scope": "global", "revision": r0, "palettes": [
+        {"name": "Fade", "colors": ["#FF000080", "#00f"], "positions": [0.2, 0.8], "group": "Warm"}]})
+    assert not error
+    fade = saved["palettes"][0]
+    assert fade["colors"] == ["#ff000080", "#0000ff"] and fade["positions"] == [0.2, 0.8]
+    error, cleared = call(mcp, "save_palettes", {"scope": "global", "revision": saved["revision"], "palettes": [
+        {"id": fade["id"], "colors": ["#ff0000", "#0000ff"], "positions": None, "group": None}]})
+    assert not error
+    assert cleared["palettes"][0] == {"id": fade["id"], "name": "Fade", "colors": ["#ff0000", "#0000ff"]}
+    error, refused = call(mcp, "generate_colors", {"mode": "harmony", "base": "#ff0000", "rule": "analogous", "spacing": 90})
+    assert error and refused["code"] == "invalid_palette"
