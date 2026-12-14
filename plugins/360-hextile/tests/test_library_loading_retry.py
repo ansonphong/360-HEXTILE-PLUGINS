@@ -105,3 +105,13 @@ def test_cancellation_after_library_gate_propagates(clock):
         Client(opener=opener).get_json(ROUTE)
 
     assert opener.call_count == 2
+
+
+def test_long_operation_first_attempt_keeps_its_own_timeout(clock):
+    response = io.BytesIO(b'{"ok":true}')
+    response.status = 200
+    opener = Mock(return_value=response)
+    client = Client(opener=opener)
+
+    assert client.post_json(ROUTE, {}, timeout=hextile_client.LONG_OPERATION_TIMEOUT_S) == {"ok": True}
+    assert opener.call_args.kwargs["timeout"] == hextile_client.LONG_OPERATION_TIMEOUT_S

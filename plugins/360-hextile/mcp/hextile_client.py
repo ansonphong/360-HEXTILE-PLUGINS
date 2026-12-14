@@ -4883,8 +4883,10 @@ class Client:
         loading_error = None
         while True:
             try:
+                # Only a resend after the loading gate is bounded by the shared deadline.
+                attempt_timeout = per_request_timeout if loading_error is None else min(per_request_timeout, remaining)
                 return self._request_json_once(
-                    req, path, min(per_request_timeout, remaining),
+                    req, path, attempt_timeout,
                     max_bytes=max_bytes, too_large_code=too_large_code, follow_redirects=follow_redirects,
                 )
             except HextileClientError as exc:

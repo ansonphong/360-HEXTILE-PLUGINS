@@ -216,11 +216,11 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `shader_export_bundle` | Publish an accepted saved .hexshader Bundle with exact Looks and provenance at an optional absolute output_path or the host output default. |
 | `shader_export_to_project` | Copy the exact accepted saved Shader, Looks, resources, credits and originals to the separately selected existing Project. |
 | `shader_get_history` | Read bounded retained Shader revision or checkpoint metadata; a stale cursor requires restart. |
-| `shader_get_looks` | Read bounded saved Look identities without source or pixel data. |
-| `shader_save_look` | Save the exact durable Shader values and authored state as a named Look; optional replacement binds the old Look envelope. |
-| `shader_apply_look` | Apply one exact compatible saved Look through the native writer; source formula changes require their separate policy. |
-| `shader_rename_look` | Rename one saved Look with its exact envelope hash. |
-| `shader_delete_look` | Remove one exact saved Look while retaining historical revision pins. |
+| `shader_get_presets` | Read bounded saved Look identities without source or pixel data. |
+| `shader_save_preset` | Save the exact durable Shader values and authored state as a named Look; optional replacement binds the old Look envelope. |
+| `shader_apply_preset` | Apply one exact compatible saved Look through the native writer; source formula changes require their separate policy. |
+| `shader_rename_preset` | Rename one saved Look with its exact envelope hash. |
+| `shader_delete_preset` | Remove one exact saved Look while retaining historical revision pins. |
 | `shader_checkpoint` | Save, rename or remove one exact checkpoint name through the bound native history action. |
 | `shader_restore_revision` | Restore one exact retained revision or checkpoint as the next revision; an uncertain result requires original request ID recovery. |
 | `shader_copy_revision` | Save an independent copy of one exact retained revision or checkpoint, preserving credits, Looks and resources. |
