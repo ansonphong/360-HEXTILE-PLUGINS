@@ -120,7 +120,7 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 
 ## Queued render passes
 
-- Queue a pass → `queue_render_pass {"render_id":..,"scope":"current_pass","config":{..},"active_pass_index":0}`. Use `scope` `current_pass` or `all_passes`; `config` is the full HextileConfig snapshot. This stores work for the APP editor's Run and starts no GPU work.
+- Queue a pass → `queue_render_pass {"render_id":..,"scope":"current_pass","config":{..},"active_pass_index":0}`. Use `scope` `current_pass` or `all_passes`; `config` is the full HextileConfig snapshot. This stores a waiting pass and starts no GPU work; the user loads it into the editor with Load in the APP, then renders it with Render.
 - Read the queue → `list_queued_passes {"render_id":..}`. Remove one → `remove_queued_pass {"render_id":..,"queued_pass_id":..}`.
 
 ## Reframe Quick Shots

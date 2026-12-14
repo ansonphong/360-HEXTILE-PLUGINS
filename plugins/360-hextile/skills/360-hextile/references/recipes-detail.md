@@ -55,7 +55,7 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 
 1. Use `list_runs {}` to find the saved render. Call `queue_render_pass` with the exact `render_id`, `scope` (`current_pass` runs only the active pass; `all_passes` runs every pass), the full `HextileConfig` object as `config`, and the active pass index. The APP validates the snapshot before storing it; nothing renders yet.
 2. Call `list_queued_passes {"render_id":..}` to read summaries (id, scope, active pass index, creation time). Use `remove_queued_pass {"render_id":..,"queued_pass_id":..}` to delete one entry. A 404 means it is already gone.
-3. Running a queued pass is an editor action in the APP. No MCP tool runs it, and composing one from a config write plus the native pass endpoint would race the open editor.
+3. A waiting pass is loaded with Load in the APP (it opens the render, applies the pass's settings and leaves the queue once they are saved), then rendered with Render. These are editor actions: no MCP tool loads or runs a queued pass, and composing one from a config write plus the native pass endpoint would race the open editor.
 
 ## Reframe capture, recovery, and file export
 
