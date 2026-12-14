@@ -34,6 +34,7 @@ from typing import Any, Callable, Collection, Literal, Mapping, Optional
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT_S = 30.0
 LONG_OPERATION_TIMEOUT_S = 300.0  # Export, sequence extraction, and local vision
+_LIBRARY_LOADING_DEADLINE_S = 30.0
 _ENDPOINT_LEAF = "360-hextile"
 _ENDPOINT_HOST = "127.0.0.1"
 _ENDPOINT_MIN_PORT = 1024
@@ -4876,16 +4877,56 @@ class Client:
         req = urllib.request.Request(
             url, data=data, headers=req_headers, method=method
         )
-        to = self.timeout if timeout is None else timeout
+        per_request_timeout = self.timeout if timeout is None else timeout
+        remaining = _LIBRARY_LOADING_DEADLINE_S
+        deadline = time.monotonic() + remaining
+        loading_error = None
+        while True:
+            try:
+                return self._request_json_once(
+                    req, path, min(per_request_timeout, remaining),
+                    max_bytes=max_bytes, too_large_code=too_large_code, follow_redirects=follow_redirects,
+                )
+            except HextileClientError as exc:
+                if exc.status_code != 503 or exc.code != "library_loading":
+                    if loading_error is not None and exc.kind == "app_down" and time.monotonic() >= deadline:
+                        # The final attempt may run out of time before the gate responds.
+                        cause = exc.__cause__
+                        if isinstance(cause, urllib.error.URLError):
+                            cause = cause.reason
+                        if isinstance(cause, TimeoutError):
+                            raise loading_error from exc
+                    raise
+                loading_error = exc
+
+            # The typed gate refused before dispatch, so even writes can be resent.
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(0.5, remaining))
+                remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise loading_error
+
+    def _request_json_once(
+        self,
+        req: urllib.request.Request,
+        path: str,
+        timeout: float,
+        *,
+        max_bytes: Optional[int],
+        too_large_code: str,
+        follow_redirects: bool,
+    ) -> Any:
+        method = req.get_method()
         try:
             if self._opener is not None:
-                resp_cm = self._opener(req, timeout=to)
+                resp_cm = self._opener(req, timeout=timeout)
             elif not follow_redirects:
-                resp_cm = urllib.request.build_opener(_NoRedirect()).open(req, timeout=to)
+                resp_cm = urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
             elif self.keep_alive:
-                resp_cm = self._open_kept(req, to)
+                resp_cm = self._open_kept(req, timeout)
             else:
-                resp_cm = urllib.request.urlopen(req, timeout=to)
+                resp_cm = urllib.request.urlopen(req, timeout=timeout)
             with resp_cm as resp:
                 raw = resp.read() if max_bytes is None else resp.read(max_bytes + 1)
                 if max_bytes is not None and len(raw) > max_bytes:
@@ -4911,15 +4952,40 @@ class Client:
         except HextileClientError:
             raise
         except urllib.error.HTTPError as exc:
-            if method == "POST" and path in (
+            preflight = method == "POST" and path in (
                 "/api/shaders/sequences/preflight", "/api/shaders/agent-operations/output/still/preflight",
-            ):
+            )
+            if preflight:
+                limit = _SHADER_PREFLIGHT_ERROR_CAP
+            elif path == "/api/agent/hotkeys/requests" or path.startswith("/api/agent/shader-workspaces/"):
+                limit = 64 * 1024  # Structured conflict details.
+            else:
+                limit = _ERROR_BODY_SNIPPET
+            read_limit = limit + 1 if preflight or exc.code == 503 else limit
+            try:
+                with exc:
+                    raw = exc.read(read_limit) or b""
+            except Exception:
+                raw = None
+            if exc.code == 503 and raw and len(raw) <= limit:
+                try:
+                    data = json.loads(raw)
+                except (ValueError, RecursionError):
+                    data = None
+                detail = data.get("detail") if isinstance(data, dict) else None
+                if isinstance(detail, dict) and detail.get("code") == "library_loading":
+                    raise HextileClientError(
+                        "360 Hextile is still loading its library. Try again in a moment.",
+                        status_code=503,
+                        body=raw.decode("utf-8", "replace"),
+                        code="library_loading",
+                    ) from exc
+            if preflight:
                 error_body = None
                 try:
-                    raw = exc.read(_SHADER_PREFLIGHT_ERROR_CAP + 1)
-                    if len(raw) <= _ERROR_BODY_SNIPPET:
+                    if raw is not None and len(raw) <= _ERROR_BODY_SNIPPET:
                         error_body = raw.decode("utf-8", "replace")
-                    elif len(raw) <= _SHADER_PREFLIGHT_ERROR_CAP:
+                    elif raw is not None and len(raw) <= _SHADER_PREFLIGHT_ERROR_CAP:
                         # Extended bodies belong only to the checked diagnostic
                         # projection. Legacy plain refusals keep their old limit.
                         data = json.loads(raw)
@@ -4932,13 +4998,7 @@ class Client:
                 # expose the raw host response through the public tool error.
                 raise HextileClientError("Shader export preflight was refused.", status_code=exc.code,
                                          body=error_body, kind="http") from exc
-            snippet = ""
-            try:
-                # Hotkeys has bounded structured conflict details, not a log snippet.
-                limit = 64 * 1024 if path == "/api/agent/hotkeys/requests" or path.startswith("/api/agent/shader-workspaces/") else _ERROR_BODY_SNIPPET
-                snippet = (exc.read(limit) or b"").decode("utf-8", "replace")
-            except Exception:
-                snippet = str(exc.reason or "")
+            snippet = raw[:limit].decode("utf-8", "replace") if raw is not None else str(exc.reason or "")
             if exc.code == 404 and "/api/workflows/run" in path:
                 raise HextileClientError(
                     UPGRADE_MSG,
