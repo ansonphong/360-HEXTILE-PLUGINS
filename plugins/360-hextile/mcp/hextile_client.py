@@ -4839,6 +4839,31 @@ class Client:
             raise HextileClientError("Expected a JSON body", kind="other", status_code=422) from exc
         return self.request_json(method, path, args.get("body"), params=args.get("query"))
 
+    def palette_request(self, method: str, path: str, body: Optional[Mapping[str, Any]] = None,
+                        *, params: Optional[Mapping[str, Any]] = None) -> Any:
+        """Proxy one Color Library route, preserving its typed refusal and current revision."""
+        try:
+            if params:
+                # FastAPI's list[str] query parameter needs repeated ids= keys.
+                query = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None}, doseq=True)
+                if query:
+                    path = f"{path}?{query}"
+            return self.request_json(method, f"/api/palettes{path}", body)
+        except HextileClientError as exc:
+            try:
+                detail = json.loads(exc.body or "{}").get("detail")
+            except (ValueError, TypeError):
+                detail = None
+            if isinstance(detail, dict):
+                code = detail.get("code")
+                if isinstance(code, str) and 0 < len(code) <= 64:
+                    exc.code = code
+                revision = detail.get("revision")
+                if (exc.status_code == 409 and isinstance(revision, str)
+                        and re.fullmatch(r"[0-9a-f]{64}", revision)):
+                    exc.recovery_values = {"revision": revision}
+            raise
+
     # ── low-level ───────────────────────────────────────────────────────
 
     def request_json(

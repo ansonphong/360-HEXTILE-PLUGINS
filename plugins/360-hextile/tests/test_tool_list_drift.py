@@ -210,6 +210,15 @@ EXPECTED_TOOLS = (
     "local_file_write_abort",
     "local_file_write_commit",
     "local_file_write_status",
+    "list_palettes",
+    "generate_colors",
+    "save_palettes",
+    "move_palettes",
+    "rename_palette_group",
+    "copy_palettes",
+    "import_palettes",
+    "export_palettes",
+    "delete_palettes",
 )
 
 FRACTAL_CANONICAL_AHEAD = frozenset({
@@ -441,7 +450,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 151 and len(SHADER_EXTENSION_TOOLS) == 54
+    assert len(TOOLS) == 160 and len(SHADER_EXTENSION_TOOLS) == 54
 
 
 def test_trusted_local_file_contract() -> None:
@@ -1352,7 +1361,7 @@ def test_mcp_initialize() -> None:
     )
     assert resp is not None
     assert resp["result"]["serverInfo"]["name"] == "hextile"
-    assert resp["result"]["serverInfo"]["version"] == "0.6.27"
+    assert resp["result"]["serverInfo"]["version"] == "0.6.31"
     assert resp["result"]["protocolVersion"] == "2024-11-05"
     assert "tools" in resp["result"]["capabilities"]
     instructions = resp["result"]["instructions"]

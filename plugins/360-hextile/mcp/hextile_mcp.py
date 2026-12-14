@@ -52,7 +52,7 @@ from hextile_client import (  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "hextile"
-SERVER_VERSION = "0.6.27"
+SERVER_VERSION = "0.6.31"
 ACTIVITY_SCHEMA = "hextile.agent.activity.v1"
 CHILD_TOKEN_ENV = "HEXTILE_MCP_CHILD_TOKEN"
 MCP_STATUS_TTL_S = 5.0
@@ -221,11 +221,22 @@ TOOL_NAMES = (
     "local_file_write_abort",
     "local_file_write_commit",
     "local_file_write_status",
+    "list_palettes",
+    "generate_colors",
+    "save_palettes",
+    "move_palettes",
+    "rename_palette_group",
+    "copy_palettes",
+    "import_palettes",
+    "export_palettes",
+    "delete_palettes",
 )
 
 # OPEN-4 annotations (read-only vs mutating).
 _READ_ONLY = frozenset(
     {
+        "list_palettes",
+        "generate_colors",
         "list_hotkeys",
         "inspect_hotkey",
         "list_workflows",
@@ -306,6 +317,13 @@ _READ_ONLY = frozenset(
 _MUTATING = frozenset(
     {
         "call_hextile_api",
+        "save_palettes",
+        "move_palettes",
+        "rename_palette_group",
+        "copy_palettes",
+        "import_palettes",
+        "export_palettes",
+        "delete_palettes",
         "update_app_preferences",
         "clear_disposable_cache",
         "set_hotkey_bindings",
@@ -402,6 +420,7 @@ _BATCH_TOOLS = frozenset(
 _DESTRUCTIVE = frozenset(
     {
         "delete_reframe_shot",
+        "delete_palettes",
         "remove_queued_pass",
         "call_hextile_api",
         "clear_disposable_cache",
@@ -514,6 +533,7 @@ GUIDE_NAMES = (
 )
 _GUIDE_INDEX = (
     "A workflow starts with get_capabilities. "
+    "For Color Library palettes, first list_palettes and read get_guide(name=\"recipes\"); keep the returned revision for each write. "
     "A read-only \"what Shader is open?\" question is only get_live_context(view=\"shader\") and does not call get_capabilities. "
     "Shader edits use shader_edit, which saves itself; register_shader_update is only for the file-workspace flow. One-line recipes: get_guide(name=\"recipes\"); full steps per recipe: get_guide(name=\"recipes-detail\"). "
     "Read merge. Watch compile. Only the human moves the lease. "
@@ -4179,12 +4199,67 @@ for _name, _variants in {
 }.items():
     next(tool for tool in SHADER_EXTENSION_TOOLS if tool["name"] == _name)["inputSchema"]["oneOf"] = _variants
 
+
+_PALETTE_SCOPE = {"type": "string", "enum": ["global", "project"],
+                  "description": "global is My Library; project is the open Project."}
+_PALETTE_READ_SCOPE = {"type": "string", "enum": ["builtin", "global", "project"],
+                       "description": "builtin is the read-only bundled library; global is My Library; project is the open Project."}
+_PALETTE_REVISION = {"type": "string", "pattern": "^[0-9a-f]{64}$",
+                     "description": "Exact revision from the last list_palettes or successful write for this destination scope. On 409 stale_revision, list again and redo; never auto-retry a create without listing."}
+_PALETTE_IDS = {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "maxItems": 500,
+                "uniqueItems": True, "description": "Palette ids from list_palettes, in desired order where relevant."}
+_PALETTE_PATCH = {"type": "object", "additionalProperties": False, "properties": {
+    "id": {"type": "string", "description": "Existing palette id for an edit; omit to create a new palette."},
+    "name": {"type": "string", "description": "Display name; supply for a new palette or to rename an existing one."},
+    "colors": {"type": "array", "items": {"type": "string", "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"}, "minItems": 1, "maxItems": 64,
+               "description": "Complete ordered color list; each accepts 3, 6 or 8 hex digits with optional # (normalized by the APP). Supply the full new list to edit colors, never a partial color patch."},
+    "positions": {"type": ["array", "null"], "items": {"type": "number", "minimum": 0, "maximum": 1},
+                  "description": "Optional ordered 0..1 stop positions, one per color; null clears saved positions."},
+    "group": {"type": ["string", "null"], "description": "Optional group name; null removes the palette from its group."},
+}}
+_PALETTE_TOOLS = [
+    _tool_def("list_palettes", "Read Color Library palettes in builtin (read-only), global (My Library), or project scope. Returns scope, 64-hex revision for writable scopes (null for builtin), total matches before limit, groups, palettes and optional notice. No cursor/paging: raise limit to 500 if total exceeds returned palettes. Keep revision for the next write.",
+              {"scope": _PALETTE_READ_SCOPE, "query": {"type": "string", "description": "Case-insensitive name or group search."},
+               "group": {"type": "string", "description": "Only this group (case-insensitive)."},
+               "ids": _PALETTE_IDS, "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}, ["scope"]),
+    _tool_def("generate_colors", "Generate colors without saving. Harmony returns colors and base_index; mix returns only the evenly spaced in-between colors. Then use save_palettes to keep them. Hex colors are #RRGGBB; rule spacing must be within the chosen rule's range.",
+              {"mode": {"enum": ["harmony", "mix"]}, "base": {"type": "string", "description": "Harmony base #RRGGBB."},
+               "rule": {"enum": ["analogous", "mono", "shades", "comp", "split", "triad", "square", "compound", "tetra"]},
+               "count": {"type": "integer", "minimum": 2, "maximum": 12, "default": 5},
+               "spacing": {"type": "number", "description": "Harmony rule spacing; omit for the rule default."},
+               "from": {"type": "string", "description": "Mix starting #RRGGBB."},
+               "to": {"type": "string", "description": "Mix ending #RRGGBB."},
+               "steps": {"type": "integer", "minimum": 1, "maximum": 62, "default": 1}}, ["mode"]),
+    _tool_def("save_palettes", "Create or edit 1..500 palettes atomically in global or project scope. Omit id for create; id edits that palette. Send full colors array when changing colors; name/group/positions may be patched. Pass the destination revision from last list/write, then keep the returned revision. On 409 stale_revision list again; after a lost reply list before considering any resend, especially a create.",
+              {"scope": _PALETTE_SCOPE, "revision": _PALETTE_REVISION,
+               "palettes": {"type": "array", "items": _PALETTE_PATCH, "minItems": 1, "maxItems": 500}}, ["scope", "revision", "palettes"]),
+    _tool_def("move_palettes", "Reorder ids inside one ungrouped or named part; selecting exactly one entire named group moves that group before another group's first palette, or to the end with before:null. Other cross-part moves return invalid_move. Returns revision and order.",
+              {"scope": _PALETTE_SCOPE, "revision": _PALETTE_REVISION, "ids": _PALETTE_IDS,
+               "before": {"type": ["string", "null"], "description": "Palette id before which to move, or null for end of the part/group order."}}, ["scope", "revision", "ids", "before"]),
+    _tool_def("rename_palette_group", "Rename, merge, or ungroup a whole group in global or project scope. to is a new/existing group name; null ungroups. Returns revision and changed count.",
+              {"scope": _PALETTE_SCOPE, "revision": _PALETTE_REVISION, "group": {"type": "string", "description": "Existing source group name."},
+               "to": {"type": ["string", "null"], "description": "Target group name, or null to ungroup."}}, ["scope", "revision", "group", "to"]),
+    _tool_def("copy_palettes", "Copy palette ids from builtin, global or project into global or project. revision belongs to destination scope; source is read at call time. Returns new revision, palettes and id_map of source to new ids. To move between scopes, copy then explicitly delete originals after checking the copy.",
+              {"from": _PALETTE_READ_SCOPE, "to": _PALETTE_SCOPE, "ids": _PALETTE_IDS, "revision": _PALETTE_REVISION}, ["from", "to", "ids", "revision"]),
+    _tool_def("import_palettes", "Import palettes from exactly one absolute local path or text in JSON, ASE, GPL or hex format into global/project. Optional format overrides detection and group assigns all imports. Returns revision, palettes and notices. List after a lost reply before retrying.",
+              {"scope": _PALETTE_SCOPE, "revision": _PALETTE_REVISION, "path": {"type": "string", "description": "Absolute file path on the APP machine; use instead of text."},
+               "text": {"type": "string", "description": "Palette file text; use instead of path (ASE requires path)."},
+               "format": {"enum": ["json", "ase", "gpl", "hex"]}, "group": {"type": "string"}}, ["scope", "revision"]),
+    _tool_def("export_palettes", "Export selected ids (or all, up to 500) from builtin/global/project as JSON, ASE, GPL or hex. With absolute path writes a file; overwrite defaults false. Without path returns text except ASE, which requires a path. Returns path/format/count/bytes for file or format/text inline.",
+              {"scope": _PALETTE_READ_SCOPE, "ids": _PALETTE_IDS, "format": {"enum": ["json", "ase", "gpl", "hex"]},
+               "path": {"type": "string", "description": "Absolute destination path on the APP machine; existing parent folder required."},
+               "overwrite": {"type": "boolean", "default": False}}, ["scope", "format"]),
+    _tool_def("delete_palettes", "Destructively delete the named palette ids from global or project. Pass revision from last list/write. Returns next revision and deleted ids/count. Confirm the exact ids before calling; after a lost reply list before retrying.",
+              {"scope": _PALETTE_SCOPE, "revision": _PALETTE_REVISION, "ids": _PALETTE_IDS}, ["scope", "revision", "ids"]),
+]
+
 TOOLS.insert(0, _tool_def("call_hextile_api", "Use to call a Hextile app endpoint that no named tool covers. Pass method, a relative /api/... "
                                               "path (or GET /openapi.json), optional query and body. Prefer a named tool when one exists. "
                                               "Mutations are not retried: after a lost reply, check the matching status endpoint.",
     {"method": {"enum": ["GET", "POST", "PATCH", "PUT", "DELETE"]},
      "path": {"type": "string", "minLength": 1},
      "query": {"type": "object"}, "body": {}}, ["method", "path"]))
+TOOLS.extend(_PALETTE_TOOLS)
 assert {t["name"] for t in TOOLS} == set(TOOL_NAMES)
 assert _READ_ONLY | _MUTATING == set(TOOL_NAMES)
 assert _BATCH_TOOLS <= set(TOOL_NAMES)
@@ -4629,6 +4704,7 @@ _CLOSED_ARGUMENT_KEYS = {
     "make_sequence_working_copy": frozenset({"sequence_id", "start_frame", "end_frame", "name"}),
     "get_sequence_working_copy": frozenset({"job_id"}),
     "cancel_sequence_working_copy": frozenset({"job_id"}),
+    **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _PALETTE_TOOLS},
     "get_app_preferences": frozenset(),
     "update_app_preferences": frozenset({"changes"}),
     "get_storage_summary": frozenset({"refresh"}),
@@ -4729,6 +4805,7 @@ class HextileMcpServer:
             "list_processors": self._list_processors,
             "get_processor_schema": self._get_processor_schema,
             "get_plugin_catalog": self._get_plugin_catalog,
+            **{name: (lambda args, name=name: self._palette_tool(name, args)) for name in ('list_palettes', 'generate_colors', 'save_palettes', 'move_palettes', 'rename_palette_group', 'copy_palettes', 'import_palettes', 'export_palettes', 'delete_palettes')},
             "get_app_preferences": self._get_app_preferences,
             "update_app_preferences": self._update_app_preferences,
             "get_storage_summary": self._get_storage_summary,
@@ -5466,6 +5543,25 @@ class HextileMcpServer:
     def _get_plugin_catalog(self, args: dict[str, Any]) -> Any:
         _closed_tool_args(args, _DISCOVERY_ARGUMENT_KEYS["get_plugin_catalog"])
         return self.client.get_plugin_catalog()
+
+    def _palette_tool(self, name: str, args: dict[str, Any]) -> Any:
+        routes = {
+            "list_palettes": ("GET", ""), "generate_colors": ("POST", "/generate"),
+            "save_palettes": ("PUT", ""), "move_palettes": ("POST", "/move"),
+            "rename_palette_group": ("POST", "/group"), "copy_palettes": ("POST", "/copy"),
+            "import_palettes": ("POST", "/import"), "export_palettes": ("POST", "/export"),
+            "delete_palettes": ("POST", "/delete"),
+        }
+        method, path = routes[name]
+        if name == "list_palettes":
+            return self.client.palette_request(method, path, params=args)
+        body = dict(args)
+        if name == "save_palettes":
+            body["items"] = body.pop("palettes")
+        elif name == "rename_palette_group":
+            body["old"] = body.pop("group")
+            body["new"] = body.pop("to")
+        return self.client.palette_request(method, path, body)
 
     def _get_app_preferences(self, args: dict[str, Any]) -> Any:
         _closed_tool_args(args, _CLOSED_ARGUMENT_KEYS["get_app_preferences"])

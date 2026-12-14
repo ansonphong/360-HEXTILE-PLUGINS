@@ -7,7 +7,7 @@
 - Orient with one read: `get_live_context(view="shader")` for the Shader Workshop, `get_live_context` for the Studio, `get_fractal_context` for Fractal.
 - Edit a Shader by `shader_id` with `shader_edit` (one call can batch several edits), no open step, no Save; it saves itself.
 - 403 `No document is open` or `connected:false`: never poll it; ask the user to open a document, then try once.
-- Lost reply: resend the same request with the same `request_id`; it returns the recorded result.
+- Lost reply: resend the same request with the same `request_id` for tools that supply one. Color Library writes have no request id: list first and never auto-retry a create without listing.
 
 ## Top recipes
 
@@ -100,6 +100,15 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 
 | Tool | When to use | Mutates? |
 |------|-------------|----------|
+| `list_palettes` | List builtin, global (My Library), or project palettes; keep the revision and check total against the returned count (limit up to 500) | no |
+| `generate_colors` | Generate harmony or evenly spaced mix colors without saving; use save_palettes to keep them | no |
+| `save_palettes` | Create or edit 1–500 palettes atomically in global/project with the last revision; send full colors when changing colors | **yes** |
+| `move_palettes` | Reorder palettes in one part or exactly one whole group before another group | **yes** |
+| `rename_palette_group` | Rename, merge, or ungroup an entire palette group | **yes** |
+| `copy_palettes` | Duplicate from builtin/global/project to global/project using destination revision | **yes** |
+| `import_palettes` | Import JSON, ASE, GPL or hex by absolute path or text into global/project | **yes** |
+| `export_palettes` | Export JSON, ASE, GPL or hex as text or to an absolute path (ASE needs path) | **yes** |
+| `delete_palettes` | Destructively remove exact palette ids with current revision | **yes** |
 | `call_hextile_api` | Call the configured local native API with GET/POST/PATCH/PUT/DELETE at `/api/...`, or GET `/openapi.json`; optional query/body JSON. Named tools remain preferred. | **yes** |
 | `get_capabilities` | Handshake before a session | no |
 | `get_config_schema` | Read one workflow config model's JSON schema, or the name index when `model` is omitted. PromptSettings uses the wire field `global`. Not the current file, not `/api/config`, and not `validate_config` | no |

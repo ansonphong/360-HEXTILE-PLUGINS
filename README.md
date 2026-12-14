@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 205 tools
+### `hextile` MCP server — 214 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -413,6 +413,23 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `remove_hotkey_binding` | Remove exactly one assigned Hotkey chord using the revision from a fresh read. |
 | `restore_hotkey` | Restore one customized Hotkey to its factory bindings using the revision from a fresh read. |
 | `reset_hotkeys` | Clear all Hotkey binding overrides, including inert unknown IDs. |
+
+</details>
+
+<details>
+<summary><strong>Color Library</strong> (9)</summary>
+
+| Tool | What it does |
+|:--|:--|
+| `list_palettes` | Read builtin, global or project palettes and the revision for later writes. |
+| `generate_colors` | Generate harmony or in-between colors without saving. |
+| `save_palettes` | Create or edit global/project palettes atomically at a revision. |
+| `move_palettes` | Reorder palettes within a part or move a whole group. |
+| `rename_palette_group` | Rename, merge or ungroup a palette group. |
+| `copy_palettes` | Copy palettes from builtin/global/project to global/project. |
+| `import_palettes` | Import JSON, ASE, GPL or hex palettes from text or a path. |
+| `export_palettes` | Export JSON, ASE, GPL or hex palettes to text or a path. |
+| `delete_palettes` | Destructively remove exact palette ids at a revision. |
 
 </details>
 
