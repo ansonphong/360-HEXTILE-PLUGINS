@@ -95,6 +95,9 @@ EXPECTED_TOOLS = (
     "search_library_prompts",
     "cancel_run",
     "retry_run",
+    "queue_render_pass",
+    "list_queued_passes",
+    "remove_queued_pass",
     "generate_seed",
     "get_seed_job",
     "list_seed_history",
@@ -438,7 +441,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 148 and len(SHADER_EXTENSION_TOOLS) == 54
+    assert len(TOOLS) == 151 and len(SHADER_EXTENSION_TOOLS) == 54
 
 
 def test_trusted_local_file_contract() -> None:
@@ -1581,6 +1584,60 @@ def test_list_runs_sends_lifecycle_query() -> None:
     assert seen["url"].rstrip("/").endswith("renders") or "/renders/" in seen["url"]
 
 
+def test_queued_pass_tools_use_exact_routes_and_typed_schemas() -> None:
+    qid = "a" * 32
+    seen: list[tuple[str, str, Any]] = []
+    replies = iter([
+        (200, json.dumps({"queued_pass": {
+            "id": qid, "scope": "current_pass", "active_pass_index": 1, "created_at": "t",
+        }}).encode()),
+        (200, json.dumps([{
+            "id": qid, "scope": "current_pass", "active_pass_index": 1, "created_at": "t",
+        }]).encode()),
+        (204, b""),
+    ])
+
+    class _Resp:
+        def __init__(self, status: int, body: bytes) -> None:
+            self.status = status
+            self._body = body
+
+        def read(self) -> bytes:
+            return self._body
+
+        def getcode(self) -> int:
+            return self.status
+
+        def __enter__(self) -> "_Resp":
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+    def opener(req: Any, timeout: Any = None) -> _Resp:
+        seen.append((req.get_method(), req.full_url, json.loads(req.data) if req.data else None))
+        return _Resp(*next(replies))
+
+    client = Client(opener=opener)
+    client.queue_render_pass("render 1", "current_pass", {"pipeline": "sd21"}, active_pass_index=1)
+    client.list_queued_passes("render 1")
+    assert client.remove_queued_pass("render 1", qid) is None
+    assert seen == [
+        ("POST", "http://127.0.0.1:8000/api/renders/render%201/queued-passes",
+         {"scope": "current_pass", "config": {"pipeline": "sd21"}, "active_pass_index": 1}),
+        ("GET", "http://127.0.0.1:8000/api/renders/render%201/queued-passes", None),
+        ("DELETE", f"http://127.0.0.1:8000/api/renders/render%201/queued-passes/{qid}", None),
+    ]
+    queue = _tool_schema("queue_render_pass")
+    assert queue["properties"]["scope"]["enum"] == ["current_pass", "all_passes"]
+    assert queue["properties"]["active_pass_index"] == {"type": "integer", "minimum": 0, "default": 0}
+    assert queue["required"] == ["render_id", "scope", "config"]
+    assert _tool_schema("list_queued_passes")["required"] == ["render_id"]
+    assert _tool_schema("remove_queued_pass")["required"] == ["render_id", "queued_pass_id"]
+    assert _tool("list_queued_passes")["annotations"]["readOnlyHint"] is True
+    assert _tool("remove_queued_pass")["annotations"]["destructiveHint"] is True
+
+
 def test_get_guide_reads_real_markdown() -> None:
     listed = load_guide("index")
     assert set(listed["guides"]) == set(GUIDE_NAMES)
@@ -2036,11 +2093,15 @@ def test_codex_install_copies_references(tmp_path: Path) -> None:
     assert "Authority" in dest.read_text(encoding="utf-8")
 
 
-def _tool_schema(name: str) -> dict[str, Any]:
+def _tool(name: str) -> dict[str, Any]:
     for tool in TOOLS:
         if tool["name"] == name:
-            return tool["inputSchema"]
+            return tool
     raise AssertionError(f"missing tool {name}")
+
+
+def _tool_schema(name: str) -> dict[str, Any]:
+    return _tool(name)["inputSchema"]
 
 
 def test_every_tool_input_schema_is_a_top_level_object() -> None:

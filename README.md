@@ -127,12 +127,12 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 202 tools
+### `hextile` MCP server — 205 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
 <details>
-<summary><strong>Workflows and renders</strong> (17)</summary>
+<summary><strong>Workflows and renders</strong> (20)</summary>
 
 | Tool | What it does |
 |:--|:--|
@@ -153,6 +153,9 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `search_library_prompts` | Search saved global and tile prompts in render and sequence library rows. |
 | `cancel_run` | Stop a running render (status → cancelled). |
 | `retry_run` | Retry a crashed/failed render (POST /api/renders/{id}/retry). |
+| `queue_render_pass` | Save a full config snapshot as a queued pass on an existing render. |
+| `list_queued_passes` | Read a render's queued-pass summaries. |
+| `remove_queued_pass` | Delete one queued pass from a render. |
 
 </details>
 

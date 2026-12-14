@@ -142,6 +142,9 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `search_library_prompts` | Search saved render/sequence prompt text; page exact IDs and snippets with `cursor` | no |
 | `cancel_run` | Request cancellation of a Render run | **yes** |
 | `retry_run` | Retry a crashed/failed run; `vram_recovery=true` explicitly permits guarded idle-holder eviction for that exact render | **yes** |
+| `queue_render_pass` | Save a full config snapshot as a queued pass on an existing render (current or all passes); starts nothing | **yes** |
+| `list_queued_passes` | Read a render's queued-pass summaries in queue order | no |
+| `remove_queued_pass` | Delete one queued pass from a render; no render or file changes | **yes** |
 | `list_360_loras` | Discover `path` + `base_model` for seeds | no |
 | `generate_seed` | Submit a 360-LoRA job with a caller-supplied UUID | **yes** |
 | `get_seed_job` | Read exact seed job progress, original-index results, and errors | no |

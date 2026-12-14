@@ -51,6 +51,12 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 
 - Read the frame preview → `shader_request_preview`, `shader_get_preview`, `shader_release_preview` (schema only). GPU Doctor → `request_shader_doctor {"request_id":U,"origin":"user","shader_id":"<id>","project_context_witness":W,"studio_surface_id":"<sid>"}` (flat, no `shader` object) then `get_shader_doctor`.
 
+## Queue a render pass
+
+1. Use `list_runs {}` to find the saved render. Call `queue_render_pass` with the exact `render_id`, `scope` (`current_pass` runs only the active pass; `all_passes` runs every pass), the full `HextileConfig` object as `config`, and the active pass index. The APP validates the snapshot before storing it; nothing renders yet.
+2. Call `list_queued_passes {"render_id":..}` to read summaries (id, scope, active pass index, creation time). Use `remove_queued_pass {"render_id":..,"queued_pass_id":..}` to delete one entry. A 404 means it is already gone.
+3. Running a queued pass is an editor action in the APP. No MCP tool runs it, and composing one from a config write plus the native pass endpoint would race the open editor.
+
 ## Reframe capture, recovery, and file export
 
 1. Use `get_plugin_catalog {}` to inspect `hextile.reframe#tool` and its capture availability or refusal reason. `get_live_context {}` can identify the active desktop tool. For explicit-pose capture and export an open viewer is optional. Spotlight, Track, applying a pose to the viewer, and revealing a shot in the OS remain desktop actions.

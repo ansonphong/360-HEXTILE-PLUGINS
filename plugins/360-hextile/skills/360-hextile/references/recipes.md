@@ -100,6 +100,11 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Stop → `control_shader_sequence {"sequence_id":"seq_..","action":"stop","run_id":"<render_observation.run_id from get_shader_sequence>"}`; resume needs no `run_id`. More: recipes-detail.
 - Library card picture → `set_sequence_cover {"sequence_id":..,"frame":12}` (frame Sequence) or `{"time_s":1.5}` (video Sequence); `{"clear":true}` resets to the automatic picture. Reply has `cover_rev`.
 
+## Queued render passes
+
+- Queue a pass → `queue_render_pass {"render_id":..,"scope":"current_pass","config":{..},"active_pass_index":0}`. Use `scope` `current_pass` or `all_passes`; `config` is the full HextileConfig snapshot. This stores work for the APP editor's Run and starts no GPU work.
+- Read the queue → `list_queued_passes {"render_id":..}`. Remove one → `remove_queued_pass {"render_id":..,"queued_pass_id":..}`.
+
 ## Reframe Quick Shots
 
 - Find Reframe availability → `get_plugin_catalog {}` for `hextile.reframe#tool`. Use `get_live_context {}` for the active desktop tool and `get_app_preferences {}` for `edit_reframe_enabled`.

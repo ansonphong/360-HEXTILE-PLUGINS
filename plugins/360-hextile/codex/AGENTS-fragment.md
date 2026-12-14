@@ -139,6 +139,9 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `search_library_prompts` | Search saved render/sequence prompt text; page exact IDs and snippets with `cursor` | no |
 | `cancel_run` | Request cancellation of a Render run | **yes** |
 | `retry_run` | Retry a crashed/failed run; `vram_recovery=true` explicitly permits guarded idle-holder eviction for that exact render | **yes** |
+| `queue_render_pass` | Save a full config snapshot as a queued pass on an existing render (current or all passes); starts nothing | **yes** |
+| `list_queued_passes` | Read a render's queued-pass summaries in queue order | no |
+| `remove_queued_pass` | Delete one queued pass from a render; no render or file changes | **yes** |
 | `list_360_loras` | Discover `path` + `base_model` for seeds | no |
 | `generate_seed` | Submit a 360-LoRA job with a caller-supplied UUID | **yes** |
 | `get_seed_job` | Read exact seed job progress, original-index results, and errors | no |
@@ -186,6 +189,16 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `list_reframe_shots` | List saved Quick Shots newest first with a bounded page and continuation cursor | no |
 | `read_reframe_shot` | Read one shot's saved pose or bounded JPEG preview | no |
 | `delete_reframe_shot` | Delete one explicitly confirmed Quick Shot by render and shot id | **yes** |
+| `apply_render_offset` | Apply a spherical rotation to an exact saved source node after approval | **yes** |
+| `list_render_offsets` | Inspect a bounded page of committed Offset nodes and reconcile an uncertain write | no |
+| `apply_render_mirror` | Bake Spherical Mirror on an exact saved source node after approval | **yes** |
+| `list_render_mirrors` | Inspect committed Spherical Mirror nodes and reconcile an uncertain bake | no |
+| `apply_render_depinch` | Bake De-Pinch on an exact saved source node after approval | **yes** |
+| `list_render_depinches` | Inspect committed De-Pinch nodes and reconcile an uncertain bake | no |
+| `apply_render_mobius_warp` | Bake Möbius Warp on an exact saved source node after approval | **yes** |
+| `list_render_mobius_warps` | Inspect committed Möbius Warp nodes and reconcile an uncertain bake | no |
+| `apply_render_kaleidoscope` | Bake radial or spherical Kaleidoscope on an exact saved source node after approval | **yes** |
+| `list_render_kaleidoscopes` | Inspect committed Kaleidoscope nodes and reconcile an uncertain bake | no |
 | `get_layer_draft` | Inspect exact saved HEAD, draft, revision, active layer source pairs and take fingerprints | no |
 | `generate_layer` | Start one Generate Layer job on a saved render with stable request_id; no automatic land/commit | **yes** |
 | `get_layer_generation` | Poll an exact layer job, including ready or released terminal state | no |

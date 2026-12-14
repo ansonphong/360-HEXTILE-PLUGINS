@@ -106,6 +106,9 @@ TOOL_NAMES = (
     "search_library_prompts",
     "cancel_run",
     "retry_run",
+    "queue_render_pass",
+    "list_queued_passes",
+    "remove_queued_pass",
     "generate_seed",
     "get_seed_job",
     "list_seed_history",
@@ -244,6 +247,7 @@ _READ_ONLY = frozenset(
         "get_render_config",
         "get_logs",
         "list_runs",
+        "list_queued_passes",
         "search_library_prompts",
         "list_seed_history",
         "get_seed_job",
@@ -317,6 +321,8 @@ _MUTATING = frozenset(
         "generate_seed",
         "cancel_run",
         "retry_run",
+        "queue_render_pass",
+        "remove_queued_pass",
         "cancel_seed",
         "install_model",
         "repair_model",
@@ -396,6 +402,7 @@ _BATCH_TOOLS = frozenset(
 _DESTRUCTIVE = frozenset(
     {
         "delete_reframe_shot",
+        "remove_queued_pass",
         "call_hextile_api",
         "clear_disposable_cache",
         "remove_hotkey_binding",
@@ -453,6 +460,7 @@ _HOTKEY_OPS = dict(zip(
     ("list", "inspect", "set", "remove", "restore", "reset"),
 ))
 _SPOT_CLONE_TOOLS = frozenset({"preflight_spot_clone", "clone_spot", "get_spot_clone"})
+_QUEUED_PASS_TOOLS = frozenset({"queue_render_pass", "list_queued_passes", "remove_queued_pass"})
 _LOCAL_FILE_DIAGNOSTICS = frozenset({"get_local_access_status", "local_file_write_status"})
 _ABS_PATH = {
     "type": "string", "minLength": 1, "maxLength": 4096,
@@ -1926,6 +1934,38 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
         required=["run_id"],
+    ),
+    _tool_def(
+        "queue_render_pass",
+        "Use to save a queued render pass on an existing render. Pass render_id, scope "
+        "(current_pass runs only the active pass; all_passes runs every pass), the full HextileConfig "
+        "as config, and the active pass index. Stores a snapshot only; it starts no GPU work. "
+        "After a lost reply, call list_queued_passes before retrying.",
+        {
+            "render_id": {"type": "string", "minLength": 1},
+            "scope": {"type": "string", "enum": ["current_pass", "all_passes"]},
+            "config": {"type": "object"},
+            "active_pass_index": {"type": "integer", "minimum": 0, "default": 0},
+        },
+        required=["render_id", "scope", "config"],
+    ),
+    _tool_def(
+        "list_queued_passes",
+        "Use to read a render's queued passes in queue order. Pass render_id. Each summary has id, "
+        "scope, active_pass_index and created_at. Read-only.",
+        {"render_id": {"type": "string", "minLength": 1}},
+        required=["render_id"],
+    ),
+    _tool_def(
+        "remove_queued_pass",
+        "Use to delete one queued pass from a render. Pass render_id and queued_pass_id. Removes only "
+        "the queued snapshot; no render or output file changes. After a lost reply, call "
+        "list_queued_passes before retrying.",
+        {
+            "render_id": {"type": "string", "minLength": 1},
+            "queued_pass_id": {"type": "string", "minLength": 1},
+        },
+        required=["render_id", "queued_pass_id"],
     ),
     _tool_def(
         "generate_seed",
@@ -4439,7 +4479,8 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
         if not isinstance(shader, Mapping) and isinstance(witness, Mapping):
             shader = witness.get("shader")
         kind, value = "shader", shader.get("shaderId") if isinstance(shader, Mapping) else args.get("shader_id")
-    elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _REFRAME_PROPERTIES or name in _RENDER_TRANSFORM_PROPERTIES
+    elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _QUEUED_PASS_TOOLS
+          or name in _REFRAME_PROPERTIES or name in _RENDER_TRANSFORM_PROPERTIES
           or name in {"export_render_file", "export_to_unreal_project"}):
         kind, value = "render", args.get("render_id")
     if type(value) is str and _ACTIVITY_ID.fullmatch(value):
@@ -4710,6 +4751,9 @@ class HextileMcpServer:
             "search_library_prompts": self._search_library_prompts,
             "cancel_run": self._cancel_run,
             "retry_run": self._retry_run,
+            "queue_render_pass": self._queue_render_pass,
+            "list_queued_passes": self._list_queued_passes,
+            "remove_queued_pass": self._remove_queued_pass,
             "generate_seed": self._generate_seed,
             "get_seed_job": self._get_seed_job,
             "list_seed_history": self._list_seed_history,
@@ -6520,6 +6564,37 @@ class HextileMcpServer:
                 "run_id is required", status_code=None, kind="other"
             )
         return self.client.retry_run(str(run_id), vram_recovery=args.get("vram_recovery") is True)
+
+    def _queue_render_pass(self, args: dict[str, Any]) -> Any:
+        render_id = args.get("render_id")
+        scope = args.get("scope")
+        config = args.get("config")
+        if not render_id or scope not in {"current_pass", "all_passes"} or not isinstance(config, dict):
+            raise HextileClientError(
+                "queue_render_pass requires render_id, scope current_pass or all_passes, and a config object.",
+                status_code=422, kind="other", code="invalid_arguments",
+            )
+        return self.client.queue_render_pass(
+            str(render_id), scope, config,
+            active_pass_index=args.get("active_pass_index", 0),
+        )
+
+    def _list_queued_passes(self, args: dict[str, Any]) -> Any:
+        render_id = args.get("render_id")
+        if not render_id:
+            raise HextileClientError(
+                "render_id is required", status_code=None, kind="other"
+            )
+        return self.client.list_queued_passes(str(render_id))
+
+    def _remove_queued_pass(self, args: dict[str, Any]) -> Any:
+        render_id = args.get("render_id")
+        queued_pass_id = args.get("queued_pass_id")
+        if not render_id or not queued_pass_id:
+            raise HextileClientError(
+                "render_id and queued_pass_id are required", status_code=None, kind="other"
+            )
+        return self.client.remove_queued_pass(str(render_id), str(queued_pass_id))
 
     def _generate_seed(self, args: dict[str, Any]) -> Any:
         request_id = args.get("request_id")

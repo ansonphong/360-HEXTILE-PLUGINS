@@ -8175,6 +8175,26 @@ class Client:
             params={"lifecycle_status": status},
         )
 
+    def queue_render_pass(self, render_id: str, scope: str, config: Mapping[str, Any],
+                          active_pass_index: int = 0) -> Any:
+        """POST /api/renders/{id}/queued-passes — store a config snapshot."""
+        rid = urllib.parse.quote(render_id, safe="")
+        return self.post_json(
+            f"/api/renders/{rid}/queued-passes",
+            {"scope": scope, "config": config, "active_pass_index": active_pass_index},
+        )
+
+    def list_queued_passes(self, render_id: str) -> Any:
+        """GET /api/renders/{id}/queued-passes — summaries in queue order."""
+        rid = urllib.parse.quote(render_id, safe="")
+        return self.get_json(f"/api/renders/{rid}/queued-passes")
+
+    def remove_queued_pass(self, render_id: str, queued_pass_id: str) -> Any:
+        """DELETE /api/renders/{id}/queued-passes/{qid} → 204."""
+        rid = urllib.parse.quote(render_id, safe="")
+        qid = urllib.parse.quote(queued_pass_id, safe="")
+        return self.delete_json(f"/api/renders/{rid}/queued-passes/{qid}")
+
     def search_library_prompts(self, body: Mapping[str, Any]) -> Any:
         """POST a bounded render/sequence prompt search page."""
         return self.post_json("/api/renders/library-prompts/search", body)
