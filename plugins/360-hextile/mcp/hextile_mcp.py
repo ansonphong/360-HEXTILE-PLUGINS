@@ -3587,15 +3587,15 @@ SHADER_EXTENSION_TOOLS = [
                            "pattern": r"^(all|[A-Za-z0-9_-]{1,128}(,[A-Za-z0-9_-]{1,128}){0,49})$"}}),
     _tool_def("shader_get_asset_state", "Use to read a Shader's saved values and its saved base (working_revision, document_hash, "
                                         "source_hash: the exact saved version, needed by most write tools), plus title, tags, writable "
-                                        "and inputs (with name, render_name and source when My Library knows where the image came from). "
-                                        "Pass shader {origin, shaderId}; project_context_witness is optional (project-wide; if "
+                                        "and inputs. Pass shader {origin, shaderId}; project_context_witness is optional (project-wide; if "
                                         "omitted, a native shader_list_assets read supplies it). Any shelf, open or not "
                                         "(Built-ins too). include [\"parameters\"] adds every parameter definition (label, help, group, "
                                         "range, options); include [\"source\"] adds the saved GLSL as {\"source.glsl\": text, "
-                                        "\"modules/x.glsl\": text} (up to 192 KB). reframe_cameras lists the saved Reframe cameras in order "
+                                        "\"modules/x.glsl\": text} (up to 192 KB); include [\"input_sources\"] adds, per image input of a My Library Shader, "
+                                        "where the image came from {name, render_name, source}. reframe_cameras lists the saved Reframe cameras in order "
                                         "(only when the Shader has any).",
-              {**_NATIVE_SHADER_TARGET, "include": {"type": "array", "uniqueItems": True, "maxItems": 2,
-                                                    "items": {"enum": ["source", "parameters"]}}},
+              {**_NATIVE_SHADER_TARGET, "include": {"type": "array", "uniqueItems": True, "maxItems": 3,
+                                                    "items": {"enum": ["source", "parameters", "input_sources"]}}},
               ["shader"]),
     _tool_def("shader_request_preview", "Use to render a full-size preview of a saved Shader and inspect it. Pass shader, "
                                         "project_context_witness (freshness token, from get_live_context(view=\"shader\")), "

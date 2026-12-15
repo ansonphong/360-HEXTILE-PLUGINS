@@ -2018,7 +2018,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                   "document_schema", "draft_state", "writable", "save_state", "reasons",
                   "saved_values", "unaccepted_values", "mounted_values",
                   "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters",
-                  "reframe_cameras"},
+                  "reframe_cameras", "input_sources"},
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
         "history": {"schema", "shader", "project_context_witness", "kind", "current",
                     "inventory_generation", "entries", "next_cursor", "total"},
@@ -2047,6 +2047,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
             (kind == "state" and ("source" in data and (type(data["source"]) is not dict or any(
                 type(name) is not str or type(text) is not str for name, text in data["source"].items()))
                 or "parameters" in data and type(data["parameters"]) is not dict
+                or "input_sources" in data and type(data["input_sources"]) is not dict
                 or "source_omitted" in data and type(data["source_omitted"]) is not str)) or
             set(data) - allowed or required - set(data) or
             (kind == "state" and "inputs" in data and not _valid_compact_inputs(data.get("inputs"))) or
@@ -6937,8 +6938,8 @@ class Client:
     def get_shader_asset_state(self, args: Mapping[str, Any]) -> Any:
         include = args.get("include", []) if isinstance(args, Mapping) else []
         if (type(include) is not list or len(set(include)) != len(include)
-                or any(item not in {"source", "parameters"} for item in include)):
-            raise HextileClientError('include takes "source" and/or "parameters"', status_code=422, kind="other")
+                or any(item not in {"source", "parameters", "input_sources"} for item in include)):
+            raise HextileClientError('include takes "source", "parameters" and/or "input_sources"', status_code=422, kind="other")
         _native_shader_args("state", {key: value for key, value in args.items() if key != "include"})
         params = {"origin": args["shader"]["origin"], "shader_id": args["shader"]["shaderId"],
                   "project_context_witness": args["project_context_witness"]}
