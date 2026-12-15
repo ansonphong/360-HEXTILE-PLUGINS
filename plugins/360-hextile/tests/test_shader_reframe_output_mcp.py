@@ -318,25 +318,16 @@ def test_sequence_status_and_saved_settings_keep_reframe(monkeypatch):
 
 CAMERAS = [dict(id="cam-a", name="Camera A", **{key: value for key, value in POSE.items()}),
            dict(id="cam-b", name="Camera B", **{**POSE, "pan": 90.0})]
-STATE = dict(schema=1, shader=SHADER, project_context_witness="w", status="saved", provenance="saved",
+STATE = dict(schema=2, shader=SHADER, project_context_witness="w", status="saved", provenance="saved",
              base=BASE, capability={}, writable=True, save_state="saved", saved_values={})
-# The pre-change closed allowlists (state, Shader live context, sequence status outer keys).
-OLD_STATE_KEYS = {"schema", "shader", "project_context_witness", "status", "provenance", "base",
-                  "capability", "working_digest", "owner_generation", "title", "tags",
-                  "document_schema", "draft_state", "writable", "save_state", "reasons",
-                  "saved_values", "unaccepted_values", "mounted_values",
-                  "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters"}
-OLD_LIVE_KEYS = {"view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled",
-                 "title", "writable", "project_context_witness", "studio_surface_id", "agent_open",
-                 "saved_base", "next", "preview"}
-LIVE = dict(view="shader", stack="v2", connected=True, shader=dict(origin="user", shader_id="saved", shaderId="saved"),
+LIVE = dict(schema=2, view="shader", stack="v2", connected=True, shader=dict(origin="user", shader_id="saved", shaderId="saved"),
             lease=None, commit=3, revision=2, mcp_enabled=True, project_context_witness="w",
             studio_surface_id="surface")
 
 
-def test_no_camera_reads_are_unchanged_for_older_clients_and_widened_client_reads_cameras():
-    assert set(STATE) <= OLD_STATE_KEYS and client._native_read_result(deepcopy(STATE), kind="state") == STATE
-    assert set(LIVE) <= OLD_LIVE_KEYS and client._valid_shader_connection(dict(LIVE))
+def test_format_two_reads_keep_reframe_render_views():
+    assert client._native_read_result(deepcopy(STATE), kind="state") == STATE
+    assert client._valid_shader_connection(dict(LIVE))
     equirect = dict(sequence_id="seq_" + "e" * 32, status="completed",
                     output=dict(projection="equirectangular", pan=0, tilt=0, roll=0))
     projected = client.Client.__new__(client.Client)
@@ -354,8 +345,7 @@ def test_no_camera_reads_are_unchanged_for_older_clients_and_widened_client_read
 
 
 def test_tool_descriptions_name_the_camera_id_flow():
-    assert '["reframe","<id>"]' in _tool("shader_edit")["description"].replace("\\", "")
-    assert '["order","reframe"]' in _tool("shader_edit")["description"].replace("\\", "")
+    assert "Use expected_working_digest for Reframe changes" in _tool("shader_edit")["description"]
     for name in ("shader_preflight_still_export", "shader_request_preview", "preflight_shader_sequence"):
         assert "camera_id" in _tool(name)["description"]
     assert "reframe_cameras" in _tool("shader_get_asset_state")["description"]
@@ -363,11 +353,12 @@ def test_tool_descriptions_name_the_camera_id_flow():
 
 # ── shader_edit camera batches carry the working digest (STATIC-REFRAME T2.1) ─────────────────
 
-REORDER = [{"op": "set", "address": ["order", "reframe"], "value": ["cam-b", "cam-a"]}]
+REORDER = [{"op": "move", "address": ["reframe", "cam-b"], "before": "cam-a",
+            "born": 2, "placement": 4, "before_born": 1, "before_placement": 3}]
 
 
 def _edit_args(edits, **extra):
-    return dict(shader_id="saved", request_id="reorder", edits=deepcopy(edits), **extra)
+    return dict(schema=2, shader_id="saved", request_id="reorder", edits=deepcopy(edits), **extra)
 
 
 def test_shader_edit_schema_and_client_forward_the_working_digest(monkeypatch):
@@ -388,15 +379,15 @@ def test_shader_edit_schema_and_client_forward_the_working_digest(monkeypatch):
     with pytest.raises(Posted):
         api.shader_edit(_edit_args(REORDER, expected_working_digest=DIGEST))
     assert sent == [("POST", "/api/shaders/saved/agent/edits",
-                     {"request_id": "reorder", "edits": REORDER, "expected_working_digest": DIGEST})]
+                     {"schema": 2, "request_id": "reorder", "edits": REORDER, "expected_working_digest": DIGEST})]
     # A non-camera batch still needs no digest.
     with pytest.raises(Posted):
-        api.shader_edit(_edit_args([{"op": "set", "address": ["values", "gain"], "value": 0.5}]))
+        api.shader_edit(_edit_args([{"op": "set", "address": ["scene.json", "channels", "param/gain", "value"], "value": 0.5}]))
     assert "expected_working_digest" not in sent[-1][2]
 
 
-@pytest.mark.parametrize("edits", [REORDER, [{"op": "set", "address": ["values", "gain"], "value": 0.5},
-                                             {"op": "set", "address": ["reframe", "cam-a", "fov"], "value": 60}]])
+@pytest.mark.parametrize("edits", [REORDER, [{"op": "set", "address": ["scene.json", "channels", "param/gain", "value"], "value": 0.5},
+                                             {"op": "set", "address": ["scene.json", "channels", "reframe/cam-a/fov", "value"], "value": 60}]])
 def test_shader_edit_client_refuses_camera_rows_without_a_digest(monkeypatch, edits):
     api = client.Client()
     monkeypatch.setattr(api, "_shader_workspace_request", lambda *args, **kwargs: pytest.fail("must not post"))
@@ -528,3 +519,31 @@ def test_setting_difference_compares_the_effective_method():
     assert len(method) == 1 and method[0]["saved"] == DIRECT and method[0]["current"] == INTENT
     assert diff(INTENT, {**INTENT, "preserve_360": True}) == []
     assert diff({**INTENT, "preserve_360": True}, DIRECT)[0]["saved"] == INTENT
+
+
+def test_capture_defaults_forward_exact_fps_on_existing_owner_route(monkeypatch):
+    request = {"schema": 2, "shader": SHADER, "project_context_witness": "w",
+               "studio_surface_id": "surface", "request_id": REQUEST_ID, "action": "defaults",
+               "capture_defaults": {"fps": [24000, 1001], "frame": 0, "time": 0.125, "time_delta": 0.04,
+                                    "pointer": [0, 0, 0, 0], "seed": 10, "ray_origin": [0, 0, 0]}}
+    schema = _tool("shader_set_capture")["inputSchema"]
+    jsonschema.validate(request, schema)
+    calls = []
+    api = client.Client()
+
+    def transport(method, path, body=None, **kwargs):
+        calls.append((method, path, body))
+        return {"request_id": request["request_id"], "operation": "shader_set_capture", "state": "applied"}
+
+    monkeypatch.setattr(api, "request_json", transport)
+    assert api.set_shader_capture(request)["state"] == "applied"
+    assert calls == [("POST", "/api/shaders/agent-operations/capture", request)]
+    old = {**request, "capture_defaults": {key: value for key, value in request["capture_defaults"].items()
+                                          if key != "fps"}}
+    old["capture_defaults"]["frame_rate"] = {"num": 24000, "den": 1001}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(old, schema)
+    with pytest.raises(client.HextileClientError) as refused:
+        api.set_shader_capture(old)
+    assert refused.value.code == "unsupported_version"
+    assert len(calls) == 1

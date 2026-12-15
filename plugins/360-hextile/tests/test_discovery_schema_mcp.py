@@ -95,7 +95,7 @@ def _tool(name: str) -> dict[str, Any]:
 
 
 def _shader_connection() -> dict[str, Any]:
-    return {"view": "shader", "stack": "v2", "connected": True, "mcp_enabled": True,
+    return {"schema": 2, "view": "shader", "stack": "v2", "connected": True, "mcp_enabled": True,
             "shader": {"origin": "user", "shader_id": "aurora"},
             "lease": {"holder": "agent", "generation": 0}, "commit": 1, "revision": 1}
 
@@ -105,7 +105,7 @@ def test_shader_connection_is_one_compact_read_and_preserves_full_default() -> N
     full = {"models": [{"id": "unrelated"}], "inventory": {"renders": []}}
     query = "include_nav=0&include_active_tool=0"
     server, _client, calls = _server({
-        ("GET", "/api/agent/live-context", query + "&view=shader"): (200, json.dumps(compact).encode()),
+        ("GET", "/api/agent/live-context", query + "&view=shader&include_shader_preview=1"): (200, json.dumps(compact).encode()),
         ("GET", "/api/agent/live-context", query): (200, json.dumps(full).encode()),
     })
     result = server.call_tool("get_live_context", {"view": "shader"})
@@ -595,12 +595,16 @@ def test_malformed_discovery_success_is_not_a_schema() -> None:
 
 def test_shader_parameter_discovery_pages_use_one_checked_reader() -> None:
     path = "/api/agent/shader-parameters"
-    first = {"commit": 4, "revision": 2, "count": 1024, "max_parameters": 1024, "next_cursor": "v1-token:1.32",
-             "parameters": [{"id": "mode", "options": list(range(32)), "option_count": 400}]}
-    last = {**first, "next_cursor": None, "parameters": [{"id": "mode", "options": [32], "option_offset": 32}]}
+    address = ["scene.json", "channels", "param/mode", "value"]
+    first = {"schema": 2, "commit": 4, "revision": 2, "count": 1024, "max_parameters": 1024,
+             "next_cursor": "v2-token:1.32", "parameters": [
+                 {"id": "mode", "address": address, "options": [{"value": i} for i in range(32)],
+                  "option_count": 400}]}
+    last = {**first, "next_cursor": None, "parameters": [
+        {"id": "mode", "address": address, "options": [{"value": 32}], "option_offset": 32}]}
     server, _client, calls = _server({
         ("GET", path, ""): (200, json.dumps(first).encode()),
-        ("GET", path, "limit=1&cursor=v1-token%3A1.32"): (200, json.dumps(last).encode()),
+        ("GET", path, "limit=1&cursor=v2-token%3A1.32"): (200, json.dumps(last).encode()),
     })
     schema = _tool("get_shader_parameters")["inputSchema"]
     assert set(schema["properties"]) == {"limit", "cursor"}
@@ -622,8 +626,7 @@ def test_explicit_parameter_pages_require_a_paging_capable_app() -> None:
     server, _client, calls = _server({("GET", path): (200, json.dumps(legacy).encode()),
                                      ("GET", "/api/workflows/capabilities"): (200, b"{}")})
     read = lambda args: server.call_tool("get_shader_parameters", args)
-    assert json.loads(read({})["content"][0]["text"]) == legacy
-    for args in ({"limit": 1}, {"cursor": "v1-token:1"}):
+    for args in ({}, {"limit": 1}, {"cursor": "v1-token:1"}):
         result = read(args)
         assert result["isError"] is True
         error = json.loads(result["content"][0]["text"])

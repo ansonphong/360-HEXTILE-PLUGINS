@@ -341,6 +341,50 @@ _MERGE_OUTCOMES = frozenset({
 })
 _COMPILE_STATUS = frozenset({"pending", "passed", "failed", "not_observed"})
 _PACKAGE_ADDRESS = re.compile(r"^[A-Za-z0-9_.-]{1,128}\Z")
+_SHADER_MEMBER = re.compile(r"(?:scene\.json|presets/[A-Za-z0-9_-]{1,128}\.json|timelines/[A-Za-z0-9_-]{1,128}\.json)")
+_SHADER_CHANNEL = re.compile(r"(?:param|reframe)/(?:[^/~\x00-\x20]|~[01])+(?:/(?:[^/~\x00-\x20]|~[01])+)*")
+_SHADER_TIME = re.compile(r"(?:0|-?[1-9][0-9]{0,31})(?:/[1-9][0-9]{0,31})?")
+_SHADER_BRIDGE_FIELDS = frozenset({"scope", "render_scope", "timeline_id", "timeline", "keyframes", "keys"})
+
+
+def _shader_format_refusal(*, reply: bool = False) -> HextileClientError:
+    return HextileClientError(
+        "This Shader was made with an older version." if not reply else
+        "Update 360 Hextile to use the Shader format-2 MCP contract.",
+        kind="unsupported" if reply else "other", status_code=409 if reply else 422, code="unsupported_version",
+        next_step="Use the current Shader format-2 schema and member addresses.",
+    )
+
+
+def _shader_bridge_refusal() -> HextileClientError:
+    return HextileClientError("This Shader operation needs Keyframes V3.", kind="other",
+                             status_code=422, code="shader_needs_keyframes_v3")
+
+
+def _shader_exact_time(value: Any, *, signed: bool = True) -> bool:
+    if type(value) is not str or not _SHADER_TIME.fullmatch(value):
+        return False
+    time = Fraction(value)
+    return str(time) == value and (signed or time >= 0) and abs(time) <= 10**9
+
+
+def _shader_channel(value: Any) -> bool:
+    return type(value) is str and len(value) <= 512 and _SHADER_CHANNEL.fullmatch(value) is not None
+
+
+def _shader_generation(value: Any) -> bool:
+    return type(value) is int and 0 <= value <= 2**53 - 1
+
+
+def _shader_fps(value: Any) -> bool:
+    return (type(value) is list and len(value) == 2
+            and all(_shader_generation(part) and part > 0 for part in value))
+
+
+def _preset_witness(row: Any) -> bool:
+    return (type(row) is dict and set(row) == {"id", "revision", "preset_hash"}
+            and type(row["id"]) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", row["id"]) is not None
+            and type(row["revision"]) is int and row["revision"] >= 1 and _creation_digest(row["preset_hash"]))
 
 _OUTPUT_PROFILES = {"png-master/1", "shader-linear-rgba-exr/1", "dome-png/1",
                     "shader-raster-still/1"}
@@ -1665,6 +1709,9 @@ def _valid_shader_duplicate_status(result: Any, args: Mapping[str, Any]) -> bool
 
 
 def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
+    if isinstance(args, Mapping) and (_SHADER_BRIDGE_FIELDS & args.keys()
+            or isinstance(args.get("output"), Mapping) and _SHADER_BRIDGE_FIELDS & args["output"].keys()):
+        raise _shader_bridge_refusal()
     common = {"shader", "project_context_witness", "request_id"}
     fields = {
         "sequence_input": (_OUTPUT_OWNER, {"expected_edit_sequence"}),
@@ -1714,6 +1761,13 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
                 or ("expected_edit_sequence" in args and (type(args["expected_edit_sequence"]) is not int
                     or args["expected_edit_sequence"] < 0))):
             raise HextileClientError("Invalid saved output owner", status_code=422, kind="other")
+    if operation == "bundle":
+        presets, provenance = args["expected_presets"], args["expected_provenance_hash"]
+        if type(presets) is list and any(type(row) is dict and "envelope_hash" in row for row in presets):
+            raise _shader_format_refusal()
+        if (type(presets) is not list or len(presets) > 32 or not all(map(_preset_witness, presets))
+                or provenance is not None and not _creation_digest(provenance)):
+            raise HextileClientError("Invalid Shader bundle witnesses", status_code=422, kind="other")
     if operation in {"preflight", "still", "get_job", "stop_job"} and (
             type(args["profile"]) is not str or args["profile"] not in _OUTPUT_PROFILES):
         raise HextileClientError("Unsupported Shader still profile", status_code=422, kind="other")
@@ -1886,10 +1940,10 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
     common = {"shader", "project_context_witness", "base", "expected_working_digest"}
     owner = {"library_intent", "confirmation_scope", "studio_surface_id", "expected_edit_sequence"}
     fields = {
-        "shader_save_preset": ({"title"}, {"include_overrides", "preset_id", "expected_preset_envelope_hash"}),
-        "shader_apply_preset": ({"preset_id", "expected_preset_envelope_hash"}, set()),
-        "shader_rename_preset": ({"preset_id", "expected_preset_envelope_hash", "title"}, set()),
-        "shader_delete_preset": ({"preset_id", "expected_preset_envelope_hash"}, set()),
+        "shader_save_preset": ({"name"}, {"include_overrides", "preset_id", "expected_preset_hash"}),
+        "shader_apply_preset": ({"preset_id", "expected_preset_hash"}, set()),
+        "shader_rename_preset": ({"preset_id", "expected_preset_hash", "new_name"}, set()),
+        "shader_delete_preset": ({"preset_id", "expected_preset_hash"}, set()),
         "shader_checkpoint_save": (set(), {"title", "target"}),
         "shader_checkpoint_rename": ({"checkpoint_id", "expected_name", "title"}, set()),
         "shader_checkpoint_remove": ({"checkpoint_id", "expected_name"}, set()),
@@ -1915,8 +1969,7 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
     if operation in presets:
         optional = optional | {"seen"}
     _closed_argument_error("Invalid Shader history fields", args, required, optional | owner)
-    if "seen" in args and not _shader_seen(args["seen"]):
-        raise HextileClientError("Malformed seen evidence", status_code=422, kind="other")
+    _check_shader_seen(args)
     _native_shader_args("state", {key: args[key] for key in ("shader", "project_context_witness")})
     base = args.get("base")
     if "base" in args and (not isinstance(base, Mapping) or set(base) != {"kind", "working_revision", "document_hash", "source_hash"}
@@ -1950,13 +2003,13 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
           or ("expected_edit_sequence" in args and (type(args["expected_edit_sequence"]) is not int
                     or args["expected_edit_sequence"] < 0))):
         raise HextileClientError("Invalid mounted history owner", status_code=422, kind="other")
-    for key in ("title", "expected_name"):
+    for key in ("title", "expected_name", "name", "new_name"):
         if key in args and (type(args[key]) is not str or not 1 <= len(args[key]) <= 256):
             raise HextileClientError("Invalid Shader history name", status_code=422, kind="other")
     for key in ("preset_id", "checkpoint_id"):
         if key in args and (type(args[key]) is not str or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args[key])):
             raise HextileClientError("Invalid Shader history ID", status_code=422, kind="other")
-    for key in ("expected_preset_envelope_hash", "preview_token"):
+    for key in ("expected_preset_hash", "preview_token"):
         if key in args and (type(args[key]) is not str or not _WORKSPACE_DIGEST.fullmatch(args[key])):
             raise HextileClientError("Invalid Shader history hash", status_code=422, kind="other")
     if "target" in args and (not isinstance(args["target"], Mapping)
@@ -1972,8 +2025,8 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
     if "steps_back" in args and (type(args["steps_back"]) is not int or not 1 <= args["steps_back"] <= 1000):
         raise HextileClientError("steps_back must be a whole number from 1 (1 = the revision before the current one)",
                                  status_code=422, kind="other")
-    if operation == "shader_save_preset" and (("preset_id" in args) != ("expected_preset_envelope_hash" in args)):
-        raise HextileClientError("Preset replacement needs an envelope hash", status_code=422, kind="other")
+    if operation == "shader_save_preset" and (("preset_id" in args) != ("expected_preset_hash" in args)):
+        raise HextileClientError("Preset replacement needs its canonical member hash", status_code=422, kind="other")
     if "include_overrides" in args and type(args["include_overrides"]) is not bool:
         raise HextileClientError("Invalid Preset overrides choice", status_code=422, kind="other")
     if "mode" in args and args["mode"] not in {"current", "checkpoints"}:
@@ -2009,14 +2062,15 @@ def _history_seal(seal: Any) -> bool:
 
 def _native_read_result(data: Any, *, kind: str, entries: int | None = None, limit: int = 32768) -> dict:
     try:
-        size = len(json.dumps(data, ensure_ascii=False).encode("utf-8"))
-    except (TypeError, ValueError, UnicodeError) as exc:
+        size = len(json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
         raise HextileClientError("Malformed Shader read result", kind="other") from exc
     allowed = {
         "state": {"schema", "shader", "project_context_witness", "status", "provenance", "base",
-                  "capability", "working_digest", "owner_generation", "title", "tags",
+                  "capability", "working_digest", "owner_generation", "name", "tags",
                   "document_schema", "draft_state", "writable", "save_state", "reasons",
                   "saved_values", "unaccepted_values", "mounted_values",
+                  "range", "selected_range", "range_owner", "units",
                   "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters",
                   "reframe_cameras", "input_sources"},
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
@@ -2035,18 +2089,21 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
         "conventions": {"schema", "project_context_witness", "digest", "writable", "profiles"},
     }[kind]
     entry_allowed = {
-        "assets": {"shader", "title", "status", "reasons", "base"},
+        "assets": {"shader", "id", "name", "status", "reasons", "base", "migration_status", "reason"},
         "history": {"document_ref", "document_hash", "ordinal", "integrity", "publication",
                     "schema", "timestamp", "hash_suffix", "restore_eligible", "copy_eligible",
                     "eligibility_reason", "id", "name", "actor", "error", "target_family", "seal",
                     "package_missing", "changed", "changed_count", "restored_from", "thumbnail"},
-        "presets": {"id", "title", "revision", "content_hash", "envelope_hash", "manifest_hash",
+        "presets": {"id", "name", "revision", "preset_hash", "member", "manifest_hash",
                   "frozen_document_revision", "frozen_document_hash"},
     }.get(kind)
-    if (type(data) is not dict or size > limit or data.get("schema") != 1 or
+    schema = 2 if kind in {"state", "assets", "presets"} else 1
+    if type(data) is dict and schema == 2 and not _current_shader_schema(data):
+        raise _shader_format_refusal(reply=True)
+    if (type(data) is not dict or size > limit or type(data.get("schema")) is not int or data["schema"] != schema or
             (kind == "state" and ("source" in data and (type(data["source"]) is not dict or any(
                 type(name) is not str or type(text) is not str for name, text in data["source"].items()))
-                or "parameters" in data and type(data["parameters"]) is not dict
+                or "parameters" in data and not _valid_shader_declarations(data["parameters"])
                 or "input_sources" in data and type(data["input_sources"]) is not dict
                 or "source_omitted" in data and type(data["source_omitted"]) is not str)) or
             set(data) - allowed or required - set(data) or
@@ -2065,12 +2122,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                                           or set(data["bundle_state"]) != {"expected_presets", "expected_provenance_hash"}
                                           or type(data["bundle_state"]["expected_presets"]) is not list
                                           or len(data["bundle_state"]["expected_presets"]) > 32
-                                          or any(type(row) is not dict or set(row) != {"id", "revision", "envelope_hash"}
-                                                 or type(row["id"]) is not str or not 1 <= len(row["id"]) <= 128
-                                                 or type(row["revision"]) is not int or row["revision"] < 1
-                                                 or type(row["envelope_hash"]) is not str
-                                                 or _WORKSPACE_DIGEST.fullmatch(row["envelope_hash"]) is None
-                                                 for row in data["bundle_state"]["expected_presets"])
+                                          or not all(map(_preset_witness, data["bundle_state"]["expected_presets"]))
                                           or data["bundle_state"]["expected_provenance_hash"] is not None
                                           and (type(data["bundle_state"]["expected_provenance_hash"]) is not str
                                                or _WORKSPACE_DIGEST.fullmatch(data["bundle_state"]["expected_provenance_hash"]) is None))))) or
@@ -2089,7 +2141,68 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
             ("next_cursor" in data and data["next_cursor"] is not None and
              (type(data["next_cursor"]) is not str or len(data["next_cursor"]) > 8192))):
         raise HextileClientError("Malformed or unbounded Shader read result", kind="other")
+    if kind == "state" and (not _valid_shader_read_view(data)
+            or any(type(data[key]) is not dict or any(not _shader_channel(address) for address in data[key])
+                   for key in ("saved_values", "unaccepted_values", "mounted_values") if key in data)):
+        raise HextileClientError("Invalid current Shader state", kind="other")
+    if kind == "assets" and any(not _valid_migration_row(row) for row in data["entries"]
+                                if {"migration_status", "reason"} & set(row)):
+        raise HextileClientError("Invalid Shader migration row", kind="other")
+    if kind == "presets" and any(not _valid_preset_row(row) for row in data["entries"]):
+        raise HextileClientError("Invalid Shader preset member row", kind="other")
     return data
+
+
+def _current_shader_schema(data: Mapping[str, Any]) -> bool:
+    return type(data.get("schema")) is int and data["schema"] == 2
+
+
+def _valid_shader_declarations(value: Any) -> bool:
+    return (type(value) is list and len(value) <= 1024
+            and all(type(row) is dict and type(row.get("id")) is str
+                    and _PACKAGE_ADDRESS.fullmatch(row["id"]) is not None
+                    and not ({"label", "control", "order", "option_labels"} & row.keys())
+                    and ("options" not in row or type(row["options"]) is list
+                         and all(type(option) is dict and "value" in option
+                                 and set(option) <= {"value", "name"}
+                                 and type(option["value"]) is int
+                                 and ("name" not in option or type(option["name"]) is str)
+                                 for option in row["options"]))
+                    for row in value))
+
+
+def _valid_shader_read_view(data: Mapping[str, Any]) -> bool:
+    for field in ("range", "selected_range"):
+        span = data.get(field)
+        if span is not None and (type(span) is not dict or set(span) != {"start", "end"}
+                or not all(_shader_exact_time(time) for time in span.values())
+                or Fraction(span["start"]) >= Fraction(span["end"])):
+            return False
+    owner = data.get("range_owner")
+    units = data.get("units", [])
+    return ((owner is None or type(owner) is str
+             and (owner == "scene.json" or owner.startswith("timelines/") and _SHADER_MEMBER.fullmatch(owner)))
+            and type(units) is list and len(units) <= 4096
+            and all(type(row) is dict and "address" in row and set(row) <= {"address", "human", "born", "placement"}
+                    and _shader_address(row["address"]) and not _shader_retired_address(row["address"])
+                    and all(_shader_generation(value) for key, value in row.items() if key != "address")
+                    for row in units))
+
+
+def _valid_migration_row(row: Mapping[str, Any]) -> bool:
+    return (row.get("migration_status") == "needs_update"
+            and type(row.get("id")) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", row["id"]) is not None
+            and type(row.get("name")) is str and 1 <= len(row["name"]) <= 256
+            and type(row.get("reason")) is str and 1 <= len(row["reason"]) <= 300
+            and row.get("base") is None)
+
+
+def _valid_preset_row(row: Mapping[str, Any]) -> bool:
+    preset_id = row.get("id")
+    return (type(preset_id) is str and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", preset_id) is not None
+            and type(row.get("name")) is str and 1 <= len(row["name"]) <= 256
+            and row.get("member") == f"presets/{preset_id}.json"
+            and _creation_digest(row.get("preset_hash")))
 
 
 # ── Audio (T8g.1): closed adapters over the native Audio preparation and edit doors ──────────
@@ -2103,7 +2216,7 @@ _AUDIO_STEP = "Read shader_get_audio for the current owner witness and IDs, then
 _AUDIO_OWNER = frozenset({"kind", "origin", "shader_id", "expected_working_revision", "expected_document_hash",
                           "project_context_witness", "owner_generation"})
 _AUDIO_TRIM = frozenset({"in_sample", "out_sample"})
-_AUDIO_SHAPING = frozenset({"label", "output_min", "output_max"})
+_AUDIO_SHAPING = frozenset({"name", "output_min", "output_max"})
 
 
 def _audio_time(value: Any) -> bool:
@@ -2129,18 +2242,17 @@ _AUDIO_VALUES: dict[str, Callable[[Any], bool]] = {
        for key in ("id", "track_id", "signal_id", "modulator_id", "resource_id")},
     "dependent_ids": lambda v: (type(v) is list and len(v) <= 256 and len(set(map(str, v))) == len(v)
                                 and all(type(i) is str and _AUDIO_ID.fullmatch(i) for i in v)),
-    **{key: _audio_time for key in ("timeline_start", "time", "start", "end")},
+    "timeline_start": lambda v: _shader_exact_time(v, signed=False),
+    **{key: _audio_time for key in ("time", "start", "end")},
     **{key: _audio_count for key in ("in_sample", "out_sample", "start_sample", "end_sample", "center_sample",
                                      "expected_working_revision", "owner_generation")},
     **{key: _audio_number for key in ("output_min", "output_max", "gain", "attack", "release")},
     "monitor_gain": lambda v: _audio_number(v) and 0 <= v <= 1,
-    "monitor_mute": lambda v: type(v) is bool,
+    "muted": lambda v: type(v) is bool,
     "alias": lambda v: type(v) is str and "__" not in v and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", v) is not None,
-    "label": lambda v: type(v) is str and 1 <= len(v) <= 128,
+    "name": lambda v: type(v) is str and 1 <= len(v) <= 128,
     "offset_ms": lambda v: type(v) is int and -1000 <= v <= 1000,
-    "spectrum_history": lambda v: v is None or (type(v) is dict and set(v) == {"length_ms"}
-                                                and type(v["length_ms"]) is int
-                                                and v["length_ms"] in (1000, 2000, 4000, 8000)),
+    "spectrum_history_ms": lambda v: v is None or type(v) is int and v in (1000, 2000, 4000, 8000),
     "kind": lambda v: type(v) is str,
     "origin": lambda v: v in {"builtin", "user", "project"},
     **{key: lambda v: type(v) is str and 1 <= len(v) <= 512 for key in ("shader_id", "project_context_witness")},
@@ -2151,17 +2263,17 @@ _AUDIO_VALUES: dict[str, Callable[[Any], bool]] = {
 _AUDIO_COMMANDS = {
     "attach_track": ({"receipt_id", "timeline_start"}, {"receipt_id", "timeline_start", *_AUDIO_TRIM}),
     "set_track": ({"track_id", "timeline_start"},
-                  {"track_id", "timeline_start", *_AUDIO_TRIM, "monitor_gain", "monitor_mute"}),
+                  {"track_id", "timeline_start", *_AUDIO_TRIM, "monitor_gain", "muted"}),
     "replace_track": ({"track_id", "receipt_id", "timeline_start"},
                       {"track_id", "receipt_id", "timeline_start", *_AUDIO_TRIM}),
     "remove_track": ({"track_id", "dependent_ids"},),
-    "create_signal": ({"receipt_id", "alias", *_AUDIO_SHAPING}, {"receipt_id", "alias", *_AUDIO_SHAPING, "spectrum_history"}),
+    "create_signal": ({"receipt_id", "alias", *_AUDIO_SHAPING}, {"receipt_id", "alias", *_AUDIO_SHAPING, "spectrum_history_ms"}),
     # Shaping alone (no receipt_id) keeps the curve; spectrum_history rides only with a complete shaping.
     "edit_signal": ({"signal_id", "offset_ms"}, {"signal_id", "receipt_id"},
                     {"signal_id", "receipt_id", "modulator_id", *_AUDIO_SHAPING},
-                    {"signal_id", "receipt_id", "modulator_id", *_AUDIO_SHAPING, "spectrum_history"},
+                    {"signal_id", "receipt_id", "modulator_id", *_AUDIO_SHAPING, "spectrum_history_ms"},
                     {"signal_id", "modulator_id", *_AUDIO_SHAPING},
-                    {"signal_id", "modulator_id", *_AUDIO_SHAPING, "spectrum_history"}),
+                    {"signal_id", "modulator_id", *_AUDIO_SHAPING, "spectrum_history_ms"}),
     "create_set": ({"specs"},),
     "remove_signal": ({"signal_id", "dependent_ids"},),
 }
@@ -2258,13 +2370,15 @@ def _audio_signal_spec(value: Any) -> dict:
     return spec
 
 
-def _audio_reply(value: Any, keys: set[str] | frozenset[str], label: str) -> dict:
-    """A closed schema-1 reply within the 32 KiB MCP result budget; nonfinite numbers refuse."""
+def _audio_reply(value: Any, keys: set[str] | frozenset[str], label: str, *, schema: int = 1) -> dict:
+    """A closed reply within the 32 KiB MCP result budget; nonfinite numbers refuse."""
     try:
         size = len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8"))
     except (TypeError, ValueError, UnicodeError, RecursionError):
         size = None
-    if type(value) is not dict or size is None or value.get("schema") != 1 or set(value) - keys:
+    if type(value) is dict and schema == 2 and not _current_shader_schema(value):
+        raise _shader_format_refusal(reply=True)
+    if type(value) is not dict or size is None or type(value.get("schema")) is not int or value["schema"] != schema or set(value) - keys:
         raise HextileClientError(f"Malformed Audio {label}", kind="other")
     if size > 32768:
         raise HextileClientError(f"Audio {label} exceeds the 32 KiB result limit", kind="other", code="budget",
@@ -2305,17 +2419,18 @@ def _audio_receipt(value: Any, request_id: Optional[str] = None) -> dict:
 _AUDIO_PAGE = frozenset({"schema", "shader", "project_context_witness", "selector", "provenance", "owner", "base",
                          "entries", "total", "next_cursor", "suggestion"})
 _AUDIO_ROWS = {
-    "tracks": frozenset({"id", "label", "resource_id", "timeline_start", "in_sample", "out_sample", "monitor_gain",
-                         "monitor_mute", "lane", "resource", "signal_ids"}),
+    "tracks": frozenset({"id", "kind", "name", "resource_id", "timeline_start", "in_sample", "out_sample", "monitor_gain",
+                         "muted", "lane", "resource", "signal_ids"}),
     "signals": frozenset({"id", "track_id", "measurement", "gain", "attack", "release", "normalization",
                           "offset_ms", "window_s", "readiness", "modulators"}),
 }
 # Native agent_operations._RESOURCE_FIELDS: the source-free projection of a track's resource.
-_AUDIO_TRACK_RESOURCE = frozenset({"kind", "display_name", "original_ext", "sample_rate", "sample_count", "channels",
+_AUDIO_TRACK_RESOURCE = frozenset({"kind", "name", "original_ext", "sample_rate", "sample_count", "channel_count",
                                    "pcm_profile", "parser_version", "duration", "note_count", "row_count",
                                    "label_count", "columns"})
-_AUDIO_MODULATOR = frozenset({"id", "alias", "label", "enabled", "output_min", "output_max", "mapped_targets",
+_AUDIO_MODULATOR = frozenset({"id", "alias", "name", "on", "output_min", "output_max", "mapped_targets",
                               "interface"})
+_SOUNDTRACK_KINDS = {"sound", "midi", "curve", "labels"}
 # A Spectrum modulator's generated GLSL surface (public names only, never the hx... internals).
 _AUDIO_INTERFACE = frozenset({"type", "names", "peak", "bands", "history", "units"})
 _AUDIO_BAND_COUNTS = (8, 16, 31, 32, 64)  # native SPECTRUM_BAND_COUNTS
@@ -2347,11 +2462,24 @@ def _audio_interface_ok(interface: Any) -> bool:
                  and _audio_number(history["spacing_ms"])))
 
 
-_AUDIO_PROPOSAL = frozenset({"alias", "label", "output_min", "output_max", "signal_spec"})
+_AUDIO_PROPOSAL = frozenset({"alias", "name", "output_min", "output_max", "signal_spec"})
+
+
+def _audio_track_row(row: Mapping[str, Any]) -> bool:
+    resource, kind = row.get("resource"), row.get("kind")
+    if (type(kind) is not str or kind not in _SOUNDTRACK_KINDS
+            or type(resource) is not dict or set(resource) - _AUDIO_TRACK_RESOURCE
+            or resource.get("kind") != kind
+            or not _shader_exact_time(row.get("timeline_start"), signed=False)):
+        return False
+    if kind != "sound":
+        return not {"in_sample", "out_sample", "monitor_gain", "muted"} & row.keys() and _shader_exact_time(
+            resource.get("duration"), signed=False)
+    return type(resource.get("channel_count")) is int and resource["channel_count"] > 0
 
 
 def _audio_page(value: Any, args: Mapping[str, Any], selector: str, limit: int) -> dict:
-    page = _audio_reply(value, _AUDIO_PAGE, "page")
+    page = _audio_reply(value, _AUDIO_PAGE, "page", schema=2)
     owner = page.get("owner")
     if (page.get("shader") != args["shader"] or page.get("project_context_witness") != args["project_context_witness"]
             or page.get("selector") != selector or page.get("provenance") not in {"saved", "mounted"}
@@ -2374,10 +2502,11 @@ def _audio_page(value: Any, args: Mapping[str, Any], selector: str, limit: int) 
     entries, cursor = page.get("entries"), page["next_cursor"]
     if (type(entries) is not list or len(entries) > limit or not _audio_count(page["total"])
             or any(type(row) is not dict or set(row) - _AUDIO_ROWS[selector]
-                   or selector == "tracks" and (type(row.get("resource")) is not dict
-                                                or set(row["resource"]) - _AUDIO_TRACK_RESOURCE)
+                   or selector == "tracks" and not _audio_track_row(row)
                    or selector == "signals" and (type(row.get("modulators")) is not list or any(
                        type(mod) is not dict or set(mod) - _AUDIO_MODULATOR
+                       or type(mod.get("mapped_targets")) is not list
+                       or not all(map(_shader_channel, mod["mapped_targets"]))
                        or "interface" in mod and not _audio_interface_ok(mod["interface"])
                        for mod in row["modulators"]))
                    for row in entries)
@@ -2477,9 +2606,137 @@ def validate_shader_doctor(operation: str, args: Mapping[str, Any]) -> None:
 
 
 def _shader_address(value: Any) -> bool:
-    """An edit address is a short list of strings, never a dotted path."""
+    """Member paths and channel addresses are each a single address step."""
     return (type(value) is list and 1 <= len(value) <= 8
-            and all(type(part) is str and _PACKAGE_ADDRESS.fullmatch(part) is not None for part in value))
+            and all(type(part) is str and (
+                (_PACKAGE_ADDRESS.fullmatch(part) is not None and part not in {".", ".."})
+                or index == 0 and _SHADER_MEMBER.fullmatch(part) is not None
+                or index == 2 and value[1] == "channels" and _SHADER_MEMBER.fullmatch(value[0]) is not None
+                and _shader_channel(part)
+            ) for index, part in enumerate(value))
+            and (len(value) < 3 or value[1] != "channels" or not _SHADER_MEMBER.fullmatch(value[0])
+                 or _shader_channel(value[2])))
+
+
+def _shader_retired_address(address: Any) -> bool:
+    if type(address) is not list or not address:
+        return type(address) is str
+    root = address[0]
+    return (root in ("values", "drivers", "order", "timeline", "presets", "audio")
+            or address[:2] == ["meta", "title"] or address[:2] == ["capture", "frame_rate"]
+            or address[:2] == ["animation", "version"] or address[:2] == ["passes", "passes"]
+            or root == "reframe" and len(address) > 2 and address[2] in ("pan", "tilt", "roll", "fov")
+            or root == "parameters" and len(address) > 2 and address[2] in ("label", "control", "order", "option_labels")
+            or root == "modulators" and len(address) > 2 and address[2] in ("label", "enabled", "input", "spectrum_history")
+            or root == "controls" and len(address) > 1 and address[-1] in ("label", "channel")
+            or type(root) is str and _SHADER_MEMBER.fullmatch(root) is not None and len(address) >= 3
+            and address[1] == "channels" and not _shader_channel(address[2]))
+
+
+def _shader_driver_refs(value: Any) -> bool:
+    if type(value) is not dict or "expression" not in value:
+        return True
+    expression = value["expression"]
+    if (type(expression) is not dict or set(expression) - {"formula", "refs"}
+            or type(expression.get("formula")) is not str or type(expression.get("refs", {})) is not dict):
+        return False
+    for ref in expression.get("refs", {}).values():
+        if type(ref) is not dict or len(ref) != 1:
+            return False
+        kind, target = next(iter(ref.items()))
+        if kind in {"value", "curve"}:
+            if not _shader_channel(target):
+                return False
+        elif kind in {"modulator", "control"}:
+            if type(target) is not str or not _PACKAGE_ADDRESS.fullmatch(target):
+                return False
+        elif kind != "broken" or type(target) is not dict:
+            return False
+    return True
+
+
+def _check_shader_member_edit(address: list[str], value: Any) -> None:
+    root, field = address[0], address[-1]
+    if root.startswith("timelines/") or root == "animation" and (
+            field == "selected" and value is not None or field == "animation" and type(value) is dict
+            and value.get("selected") is not None):
+        raise _shader_bridge_refusal()
+    if root == "upgrade":
+        raise HextileClientError("Shader upgrade evidence is read-only.", kind="other", status_code=422)
+    member = _SHADER_MEMBER.fullmatch(root)
+    if not member and root != "clock":
+        if type(value) is dict and any(_shader_retired_address([*address, key]) for key in value):
+            raise _shader_format_refusal()
+        if root in {"playback", "capture"}:
+            fps = value.get("fps") if type(value) is dict else value if field == "fps" else None
+            if fps is not None and not _shader_fps(fps):
+                raise _shader_format_refusal()
+        if root in {"parameters", "modulators", "inputs", "reframe"} and len(address) == 1 and type(value) is dict:
+            raise _shader_format_refusal()
+        return
+    if member and field in {"keys", "muted"}:
+        raise _shader_bridge_refusal()
+    if member:
+        if field == "value" and _retired_shader_value(value):
+            raise _shader_format_refusal()
+        if field == "driver":
+            _check_shader_entry(value)
+        elif field == "channels" and type(value) is dict:
+            _check_shader_channels(value)
+        elif len(address) == 1 and type(value) is dict:
+            if value.get("version") != 1 or {"values", "drivers"} & value.keys():
+                raise _shader_format_refusal()
+            _check_shader_channels(value.get("channels", {}))
+            for key in ("range", "selected_range"):
+                if key in value:
+                    _check_shader_member_edit([root, key], value[key])
+            if type(value.get("audio")) is dict:
+                for track_id, clip in value["audio"].items():
+                    _check_shader_member_edit([root, "audio", track_id], clip)
+            if type(value.get("motion")) is dict and "range" in value["motion"]:
+                _check_shader_member_edit([root, "motion", "range"], value["motion"]["range"])
+    if value is None:
+        return
+    if field in {"range", "selected_range"}:
+        times = (value.get("start"), value.get("end")) if type(value) is dict else (None, None)
+    elif root == "clock" and address[1:] == ["anchor", "time"] or member and field in {"start", "end", "timeline_start"}:
+        times = (value,)
+    elif root == "clock" and field == "clock" and type(value) is dict and "anchor" in value:
+        _check_shader_member_edit(["clock", "anchor"], value["anchor"])
+        return
+    elif root == "clock" and field == "anchor" or member and address[1:2] == ["audio"] and len(address) == 3:
+        times = (value.get("time" if root == "clock" else "timeline_start"),) if type(value) is dict else (None,)
+    else:
+        times = ()
+    for time in times:
+        if isinstance(time, (dict, list, int, float)):
+            raise _shader_format_refusal()
+        if not _shader_exact_time(time, signed=field != "timeline_start" and address[1:2] != ["audio"]):
+            raise HextileClientError("Expected a canonical exact time.", kind="other", status_code=422)
+
+
+def _retired_shader_value(value: Any) -> bool:
+    return (type(value) is dict and "srgb" in value
+            or type(value) is list and any(type(stop) is dict and "srgb" in stop for stop in value))
+
+
+def _check_shader_channels(channels: Any) -> None:
+    if type(channels) is not dict or any(not _shader_channel(address) for address in channels):
+        raise _shader_format_refusal()
+    for entry in channels.values():
+        _check_shader_entry(entry)
+
+
+def _check_shader_entry(value: Any) -> None:
+    if type(value) is not dict:
+        return
+    if {"keys", "muted"} & value.keys():
+        raise _shader_bridge_refusal()
+    mappings = value.get("mappings", [])
+    if (not _shader_driver_refs(value) or _retired_shader_value(value.get("value"))
+            or type(mappings) is not list or any(type(mapping) is not dict
+                or set(mapping) - {"id", "modulator", "control", "range", "add"} for mapping in mappings)):
+        raise _shader_format_refusal()
 
 
 def _shader_seen(value: Any) -> bool:
@@ -2487,7 +2744,7 @@ def _shader_seen(value: Any) -> bool:
     return (type(value) is list and len(value) <= 256
             and all(type(row) is dict and set(row) == {"address", "human"}
                     and _shader_address(row["address"])
-                    and type(row["human"]) is int and row["human"] >= 0
+                    and _shader_generation(row["human"])
                     for row in value))
 
 
@@ -2498,13 +2755,21 @@ def _shader_lease(value: Any) -> bool:
 
 
 def _shader_package_edit(value: Any) -> bool:
-    if (type(value) is not dict or value.get("op") not in {"set", "create", "reshape", "delete"}
-            or set(value) - {"op", "address", "value", "born"}
-            or not _shader_address(value.get("address"))):
+    if type(value) is not dict or not _shader_address(value.get("address")):
         return False
-    if value["op"] != "delete" and "value" not in value:
+    op = value.get("op")
+    if op == "move":
+        required = {"op", "address", "born", "placement", "before"}
+        before = value.get("before")
+        anchor = {"before_born", "before_placement"} if before is not None else set()
+        return (len(value["address"]) >= 2 and set(value) == required | anchor
+                and (before is None or type(before) is str and _PACKAGE_ADDRESS.fullmatch(before) is not None
+                     and before not in {".", "..", value["address"][-1]})
+                and all(_shader_generation(value[key]) for key in {"born", "placement"} | anchor))
+    if op not in ("set", "create", "reshape", "delete") or set(value) - {"op", "address", "value", "born"}:
         return False
-    return "born" not in value or (type(value["born"]) is int and value["born"] >= 0)
+    return (("value" in value or op == "delete")
+            and ("born" not in value or _shader_generation(value["born"])))
 
 
 def validate_shader_workspace(operation: str, args: Mapping[str, Any]) -> None:
@@ -2531,36 +2796,53 @@ def validate_shader_workspace(operation: str, args: Mapping[str, Any]) -> None:
             refuse("Open and get take only shader_id and request_id: " + "; ".join(parts))
         return
     if operation == "register":
-        if (set(args) - {"shader_id", "request_id", "digest", "lease", "seen"}
+        if not _current_shader_schema(args):
+            raise _shader_format_refusal()
+        if (set(args) - {"shader_id", "request_id", "schema", "digest", "lease", "seen"}
                 or not {"digest", "lease"} <= set(args)):
             refuse("Register takes shader_id, request_id, digest, lease and optional seen")
         if type(args["digest"]) is not str or _WORKSPACE_DIGEST.fullmatch(args["digest"]) is None:
             refuse("Expected a sha256 package digest")
         if not _shader_lease(args["lease"]):
             refuse("Malformed code lease")
-        if "seen" in args and not _shader_seen(args["seen"]):
-            refuse("Malformed seen evidence")
+        _check_shader_seen(args)
         return
     if operation == "edit":
+        if not _current_shader_schema(args):
+            raise _shader_format_refusal()
         edits = args.get("edits")
-        if (set(args) - {"shader_id", "request_id", "edits", "lease", "seen", "expected_working_digest"}
+        if type(edits) is list and any(type(row) is dict and _shader_retired_address(row.get("address")) for row in edits):
+            raise _shader_format_refusal()
+        if (set(args) - {"shader_id", "request_id", "schema", "edits", "lease", "seen", "expected_working_digest"}
                 or type(edits) is not list or not 1 <= len(edits) <= 64
                 or any(not _shader_package_edit(row) for row in edits)):
             refuse("shader_edit takes shader_id, request_id, 1 to 64 edits, and optional lease, seen "
                    "and expected_working_digest")
+        for row in edits:
+            _check_shader_member_edit(row["address"], row.get("value"))
         if "lease" in args and not _shader_lease(args["lease"]):
             refuse("Malformed code lease")
         digest = args.get("expected_working_digest")
         if "expected_working_digest" in args and (type(digest) is not str or _WORKSPACE_DIGEST.fullmatch(digest) is None):
             refuse("Expected a sha256 expected_working_digest")
-        if digest is None and any(row["address"][:1] == ["reframe"] or row["address"][:2] == ["order", "reframe"]
-                                  for row in edits):
+        if digest is None and any(row["address"][0] == "reframe" or
+                                  len(row["address"]) >= 3 and row["address"][:2] == ["scene.json", "channels"]
+                                  and row["address"][2].startswith("reframe/") for row in edits):
             refuse("Camera edits need expected_working_digest: send base.document_hash from the last "
                    "write reply or shader_get_asset_state")
-        if "seen" in args and not _shader_seen(args["seen"]):
-            refuse("Malformed seen evidence")
+        _check_shader_seen(args)
         return
     refuse()
+
+
+def _check_shader_seen(args: Mapping[str, Any]) -> None:
+    if "seen" not in args:
+        return
+    seen = args["seen"]
+    if type(seen) is list and any(type(row) is dict and _shader_retired_address(row.get("address")) for row in seen):
+        raise _shader_format_refusal()
+    if not _shader_seen(seen):
+        raise HextileClientError("Malformed seen evidence", kind="other", status_code=422)
 
 
 def _layer_transport_unknown(exc: BaseException) -> bool:
@@ -3353,6 +3635,10 @@ def _flat_sequence_base(body: Any) -> Any:
 
 def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
     """Closed transport guard; APP remains authoritative for saved identity and resources."""
+    if isinstance(body, Mapping) and (_SHADER_BRIDGE_FIELDS & body.keys()
+            or isinstance(body.get("output"), Mapping) and _SHADER_BRIDGE_FIELDS & body["output"].keys()):
+        raise _shader_bridge_refusal()
+
     def refuse() -> None:
         raise HextileClientError("Expected a closed saved-native Shader sequence request", kind="other", status_code=422)
 
@@ -3551,13 +3837,16 @@ def _project_discovery_public(value: Any) -> Any:
 
 
 def _valid_shader_connection(result: Any) -> bool:
-    """The v2 live Shader description. Unknown shapes never become compact success."""
-    required = {"view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled"}
-    optional = {"title", "writable", "project_context_witness", "studio_surface_id", "agent_open",
-                "saved_base", "next", "preview", "reframe_active_camera_id", "workshops"}
+    """The compact format-2 Shader view, with the existing stack identity."""
+    required = {"schema", "view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled"}
+    optional = {"name", "writable", "project_context_witness", "studio_surface_id", "agent_open",
+                "saved_base", "next", "preview", "reframe_active_camera_id", "workshops",
+                "range", "selected_range", "range_owner", "units", "provenance"}
     if (type(result) is not dict or not required <= set(result) <= required | optional
-            or result["view"] != "shader" or result["stack"] not in {"v1", "v2"}
+            or not _current_shader_schema(result) or result["view"] != "shader" or result["stack"] != "v2"
             or type(result["connected"]) is not bool or type(result["mcp_enabled"]) is not bool):
+        return False
+    if not _valid_shader_read_view(result):
         return False
     if "workshops" in result:
         states = result["workshops"]
@@ -3566,9 +3855,9 @@ def _valid_shader_connection(result: Any) -> bool:
                 or any(type(state) is not str or state not in {"open", "closed"}
                        for state in states.values())):
             return False
-    if "title" in result and result["title"] is not None and (
-            type(result["title"]) is not str or not result["title"].strip()
-            or len(result["title"]) > 256):
+    if "name" in result and result["name"] is not None and (
+            type(result["name"]) is not str or not result["name"].strip()
+            or len(result["name"]) > 256):
         return False
     if "writable" in result and type(result["writable"]) is not bool:
         return False
@@ -4607,9 +4896,9 @@ def _merge_rows(value: Any) -> list:
     if type(value) is not list or len(value) > _MERGE_MAX_ENTRIES:
         _malformed("Malformed Shader merge report")
     for row in value:
-        if (type(row) is not dict or row.get("op") not in {"set", "create", "reshape", "delete"}
+        if (type(row) is not dict or row.get("op") not in {"set", "create", "reshape", "delete", "move"}
                 or row.get("outcome") not in _MERGE_OUTCOMES
-                or not _shader_address(row.get("address"))
+                or not _shader_address(row.get("address")) or _shader_retired_address(row["address"])
                 or set(row) - {"op", "address", "outcome", "before", "value", "human", "reason"}):
             _malformed("Malformed Shader merge report")
         if "reason" in row and (type(row["reason"]) is not str or not 0 < len(row["reason"]) <= 400):
@@ -4627,7 +4916,7 @@ def _not_adopted_rows(value: Any) -> list:
         _malformed("Malformed not_adopted list")
     for row in value:
         if (type(row) is not dict or row.get("outcome") != "not_adopted"
-                or not _shader_address(row.get("address"))
+                or not _shader_address(row.get("address")) or _shader_retired_address(row["address"])
                 or set(row) - {"address", "outcome", "workspace", "value"}):
             _malformed("Malformed not_adopted list")
         for key in ("workspace", "value"):
@@ -4676,12 +4965,14 @@ def _workspace_path_text(value: Any) -> bool:
 
 def _open_result(value: Any) -> dict:
     if (type(value) is not dict or not {"lease", "commit", "revision"} <= set(value)
-            or set(value) - {"lease", "commit", "revision", "not_adopted",
+            or set(value) - {"schema", "lease", "commit", "revision", "not_adopted",
                              "workspace", "workspace_path", "workspace_paths"}
             or not _shader_lease(value["lease"])
             or type(value["commit"]) is not int or value["commit"] < 0
             or type(value["revision"]) is not int or value["revision"] < 0):
         _malformed("Malformed Shader open result")
+    if not _current_shader_schema(value):
+        raise _shader_format_refusal(reply=True)
     for key in ("workspace", "workspace_path"):
         if key in value and not _workspace_path_text(value[key]):
             _malformed("Malformed Shader open result")
@@ -4709,12 +5000,14 @@ def _saved_result(value: Any) -> dict:
         return value
     if (type(value) is not dict or value.get("save") != "saved"
             or not {"merge", "lease", "commit", "revision"} <= set(value)
-            or set(value) - {"save", "merge", "not_adopted", "lease", "commit", "revision", "compile", "edit_counts"}
+            or set(value) - {"schema", "save", "merge", "not_adopted", "lease", "commit", "revision", "compile", "edit_counts"}
             or ("edit_counts" in value and not _valid_edit_counts(value["edit_counts"]))
             or not _shader_lease(value["lease"])
             or type(value["commit"]) is not int or value["commit"] < 0
             or type(value["revision"]) is not int or value["revision"] < 0):
         _malformed("Malformed Shader save result")
+    if not _current_shader_schema(value):
+        raise _shader_format_refusal(reply=True)
     _merge_rows(value["merge"])
     if "not_adopted" in value:
         _not_adopted_rows(value["not_adopted"])
@@ -4729,7 +5022,7 @@ def _saved_result(value: Any) -> dict:
 def _edit_result(value: Any) -> dict:
     if (type(value) is not dict or value.get("save") not in {"saved", "unchanged"}
             or not {"save", "results", "commit", "revision"} <= set(value)
-            or set(value) - {"save", "results", "commit", "revision", "compile", "changed", "warning", "base", "edit_counts"}
+            or set(value) - {"schema", "save", "results", "commit", "revision", "compile", "changed", "warning", "base", "edit_counts"}
             or ("edit_counts" in value and not _valid_edit_counts(value["edit_counts"]))
             or ("base" in value and not _reply_base(value["base"]))
             or ("changed" in value and type(value["changed"]) is not bool)
@@ -4737,6 +5030,8 @@ def _edit_result(value: Any) -> dict:
             or type(value.get("commit")) is not int or value["commit"] < 0
             or type(value.get("revision")) is not int or value["revision"] < 0):
         _malformed("Malformed Shader edit result")
+    if not _current_shader_schema(value):
+        raise _shader_format_refusal(reply=True)
     _merge_rows(value["results"])
     if "compile" in value:
         _compile_view(value["compile"])
@@ -5121,7 +5416,7 @@ class Client:
             return self.request_json(method, path, body, **kwargs)
         except HextileClientError as exc:
             if exc.kind == "http" and exc.status_code is not None and exc.status_code < 500:
-                _raise_plain_refusal(exc)
+                _raise_plain_refusal(exc, shader_format=True)
             raise
 
     def request_shader_preview_image(self, request_id: str, params: Mapping[str, Any]) -> bytes | dict:
@@ -6366,19 +6661,21 @@ class Client:
         try:
             result = self.get_json("/api/agent/shader-parameters", params=page or None,
                                    headers=self._shader_parameter_headers(session_id),
-                                   max_bytes=64 * 1024 if page else None, too_large_code="parameter_page_too_large")
-            if not page:
-                return result
-            # Older APPs accept unknown query parameters and return the whole
-            # legacy collection. An explicit limit or cursor must be honored.
+                                   max_bytes=64 * 1024, too_large_code="parameter_page_too_large")
+            if isinstance(result, dict) and not _current_shader_schema(result):
+                raise _shader_format_refusal(reply=True)
             if not isinstance(result, dict) or not {"count", "max_parameters", "next_cursor"} <= result.keys():
                 raise HextileClientError("Update 360 Hextile to read bounded Shader parameter pages.",
                                          kind="unsupported", status_code=409)
             rows, count, maximum = result.get("parameters"), result["count"], result["max_parameters"]
             next_cursor = result["next_cursor"]
-            if (not isinstance(rows, list) or type(count) is not int or type(maximum) is not int
+            if (not _valid_shader_declarations(rows) or type(count) is not int or type(maximum) is not int
                     or not 0 <= len(rows) <= min(page.get("limit", 32), count) or maximum < count
                     or type(result.get("commit")) is not int or type(result.get("revision")) is not int
+                    or not _valid_shader_read_view(result)
+                    or any(row.get("address") != ["scene.json", "channels", f"param/{row['id']}", "value"]
+                           or any(not _shader_generation(row[key]) for key in ("human", "born") if key in row)
+                           for row in rows)
                     or (next_cursor is not None and (not isinstance(next_cursor, str) or not 1 <= len(next_cursor) <= 160
                                                      or not rows or next_cursor == page.get("cursor")))):
                 raise HextileClientError("The APP returned an invalid Shader parameter page. Restart discovery or update 360 Hextile.",
@@ -6955,7 +7252,29 @@ class Client:
         params = {key: args[key] for key in (
             "project_context_witness", "shelf", "search", "cursor", "limit", "refresh") if key in args}
         return _native_read_result(self._shader_request("GET", "/api/shaders/agent-operations/assets",
-                                                     params=params), kind="assets", entries=50)
+                                                     params=params), kind="assets", entries=args.get("limit", 50))
+
+    def retry_shader_migration(self, args: Mapping[str, Any]) -> dict:
+        """Delegate one flagged id to the native operation shared with Try again."""
+        _native_read_args(args, {"project_context_witness", "shader_id"})
+        shader_id = args["shader_id"]
+        if type(shader_id) is not str or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", shader_id) is None:
+            raise HextileClientError("Invalid flagged Shader id", kind="other", status_code=422)
+        reply = self._shader_request("POST", "/api/shaders/agent-operations/migration/retry", dict(args))
+        if type(reply) is dict and not _current_shader_schema(reply):
+            raise _shader_format_refusal(reply=True)
+        required = {"schema", "id", "name", "migration_status"}
+        if type(reply) is dict and reply.get("id") == shader_id:
+            name = reply.get("name")
+            if (set(reply) == required and reply.get("migration_status") == "updated"
+                    and type(name) is str and 1 <= len(name) <= 256):
+                return reply
+            if (set(reply) == required | {"reason", "backup_location"} and _valid_migration_row(reply)
+                    and _workspace_path_text(reply["backup_location"])
+                    and _absolute_task_path(reply["backup_location"])):
+                return reply
+        raise HextileClientError("Invalid Shader migration result. Refresh shader_list_assets before retrying.",
+                                 kind="other")
 
     def get_shader_history(self, args: Mapping[str, Any]) -> dict:
         _native_read_args(args, {"shader", "project_context_witness"}, {"kind", "cursor", "limit", "newest"})
@@ -7010,14 +7329,16 @@ class Client:
             return args
         args = dict(args)
         if operation in {"shader_apply_preset", "shader_rename_preset", "shader_delete_preset", "shader_save_preset"}:
-            for alias, field in (("id", "preset_id"), ("envelope_hash", "expected_preset_envelope_hash")):
+            if {"envelope_hash", "expected_preset_envelope_hash", "title"} & args.keys():
+                raise _shader_format_refusal()
+            for alias, field in (("id", "preset_id"), ("preset_hash", "expected_preset_hash")):
                 if alias in args:
                     value = args.pop(alias)
                     if field in args and args[field] != value:
                         raise HextileClientError(f"{alias} and {field} disagree; send one", status_code=422, kind="other")
                     args[field] = value
         if operation in {"shader_apply_preset", "shader_rename_preset", "shader_delete_preset"} and (
-                "name" in args or "expected_preset_envelope_hash" not in args):
+                "name" in args or "expected_preset_hash" not in args):
             args = self._resolve_preset(args, conflict_status=422 if minted else 409)
         if ("library_intent" not in args and "studio_surface_id" not in args
                 and isinstance(args.get("shader"), Mapping)):
@@ -7029,20 +7350,20 @@ class Client:
         return args
 
     def _resolve_preset(self, args: dict, *, conflict_status: int = 409) -> dict:
-        """One Preset by preset_id or name, with its current envelope hash when none was sent."""
+        """One Preset by preset_id or name, with its current member hash when none was sent."""
         name = args.pop("name", None)
         if name is not None and (type(name) is not str or not name.strip()):
-            raise HextileClientError("name must be a Preset title", status_code=422, kind="other")
+            raise HextileClientError("name must be a Preset name", status_code=422, kind="other")
         if name is None and "preset_id" not in args:
-            raise HextileClientError("Send preset_id or name (a Preset title from shader_get_presets)",
+            raise HextileClientError("Send preset_id or name (a Preset name from shader_get_presets)",
                                      status_code=422, kind="other")
         presets = self.get_shader_presets({key: args[key] for key in ("shader", "project_context_witness") if key in args})
         rows = [row for row in presets.get("entries", []) if isinstance(row, Mapping)]
         named: list = []
         if name is not None:
-            named = [row for row in rows if row.get("title") == name] or [
-                row for row in rows if isinstance(row.get("title"), str)
-                and row["title"].casefold() == name.strip().casefold()]
+            named = [row for row in rows if row.get("name") == name] or [
+                row for row in rows if isinstance(row.get("name"), str)
+                and row["name"].casefold() == name.strip().casefold()]
         if "preset_id" in args:
             found = [row for row in rows if row.get("id") == args["preset_id"]]
             if name is not None and (found or conflict_status == 422):
@@ -7056,7 +7377,7 @@ class Client:
                         "send one of them or matching values", status_code=conflict_status, kind="other")
         else:
             found = named
-        titles = ", ".join(json.dumps(row.get("title")) for row in rows[:20]) or "none"
+        titles = ", ".join(json.dumps(row.get("name")) for row in rows[:20]) or "none"
         if not found:
             raise HextileClientError(f"No Preset {json.dumps(name or args['preset_id'])} on this Shader. Presets: {titles}",
                                      status_code=404, kind="other")
@@ -7064,7 +7385,7 @@ class Client:
             raise HextileClientError(f"{len(found)} Presets are named {json.dumps(name)}; send preset_id instead",
                                      status_code=409, kind="other")
         args["preset_id"] = found[0]["id"]
-        args.setdefault("expected_preset_envelope_hash", found[0].get("envelope_hash"))
+        args.setdefault("expected_preset_hash", found[0].get("preset_hash"))
         return args
 
     def _shader_history_write(self, args: Mapping[str, Any], operation: str, path: str, *,
@@ -7217,8 +7538,7 @@ class Client:
     def _shader_scoped_write(self, args: Mapping[str, Any], operation: str, path: str,
                              required: set[str], optional: set[str] = frozenset()) -> dict:
         _closed_argument_error("Invalid closed Shader operation", args, required, set(optional))
-        if "seen" in args and not _shader_seen(args["seen"]):
-            raise HextileClientError("Malformed seen evidence", status_code=422, kind="other")
+        _check_shader_seen(args)
         try:
             valid = type(args["request_id"]) is str and str(uuid.UUID(args["request_id"])) == args["request_id"] and uuid.UUID(args["request_id"]).version == 4
         except (ValueError, TypeError, KeyError):
@@ -7389,11 +7709,10 @@ class Client:
     def _mounted_shader_action(self, args: Mapping[str, Any], operation: str, path: str) -> dict:
         submitted = args
         if operation == "shader_set_capture" and isinstance(args, Mapping) and "seen" in args:
-            if not _shader_seen(args["seen"]):
-                raise HextileClientError("Malformed seen evidence", kind="other", status_code=422)
+            _check_shader_seen(args)
             args = {key: args[key] for key in args if key != "seen"}
         common = {"shader", "project_context_witness", "studio_surface_id", "request_id"}
-        extras = ({"action", "seed", "capture_defaults"} if operation == "shader_set_capture" else
+        extras = ({"schema", "action", "seed", "capture_defaults"} if operation == "shader_set_capture" else
                   {"title"} if operation == "shader_save_as" else
                   {"direction", "owner"})
         if not isinstance(args, Mapping) or not common <= set(args) or set(args) - common - extras - {"expected_edit_sequence"}:
@@ -7417,10 +7736,15 @@ class Client:
                 valid = (keys == common | {"action", "seed"} and type(args["seed"]) is int
                          and 0 <= args["seed"] <= 0xffffffff)
             else:
-                valid = (args.get("action") == "defaults" and keys == common | {"action", "capture_defaults"}
+                if args.get("action") == "defaults" and (
+                        not _current_shader_schema(args)
+                        or type(args.get("capture_defaults")) is dict and "frame_rate" in args["capture_defaults"]):
+                    raise _shader_format_refusal()
+                valid = (args.get("action") == "defaults" and keys == common | {"schema", "action", "capture_defaults"}
                          and type(args["capture_defaults"]) is dict
-                         and set(args["capture_defaults"]) == {"frame", "time", "time_delta", "frame_rate",
-                                                                "pointer", "seed", "ray_origin"})
+                         and set(args["capture_defaults"]) == {"frame", "time", "time_delta", "fps",
+                                                                "pointer", "seed", "ray_origin"}
+                         and _shader_fps(args["capture_defaults"]["fps"]))
         elif operation == "shader_save_as":
             valid = (keys in (common, common | {"title"})
                      and ("title" not in args or type(args["title"]) is str
@@ -7947,34 +8271,44 @@ class Client:
     def _shader_workspace_request(self, method: str, path: str, body: Optional[Mapping[str, Any]] = None,
                                   *, params: Optional[Mapping[str, Any]] = None) -> Any:
         """Proxy once. An uncertain reply never becomes a receipt or automatic retry."""
+        unknown = workspace_unknown_receipt()
+        if body is not None and path.endswith(("/register", "/agent/edits")):
+            unknown.update(request_id=body["request_id"], next_action="get_shader_update",
+                           recovery="Read get_shader_update with the same shader_id and original request_id.")
+        message = "Shader workspace outcome unknown. " + unknown["recovery"]
         try:
             return self.request_json(method, path, body, params=params,
                                      timeout=15.0 if path.endswith("/open") else None,
                                      headers={"X-Hextile-Agent": "mcp"})
         except http.client.HTTPException as exc:
             raise HextileClientError(
-                "Shader workspace outcome unknown; rediscover current authority before retrying.",
+                message,
                 kind="workspace_outcome_unknown",
-                receipt=workspace_unknown_receipt(),
+                receipt=unknown,
             ) from exc
         except HextileClientError as exc:
-            if exc.kind in {"app_down", "workspace_outcome_unknown"} or exc.status_code is None:
+            if (exc.kind in {"app_down", "workspace_outcome_unknown"} or exc.status_code is None
+                    or exc.status_code >= 500 and method == "POST"):
                 raise HextileClientError(
-                    "Shader workspace outcome unknown; rediscover current authority before retrying.",
+                    message,
                     kind="workspace_outcome_unknown", status_code=exc.status_code,
-                    receipt=workspace_unknown_receipt(),
+                    receipt=unknown,
                 ) from exc
             if exc.kind == "other" and exc.status_code is not None and 200 <= exc.status_code < 300:
                 raise HextileClientError(
-                    "Shader workspace acknowledgement unknown; rediscover current authority before retrying.",
+                    message,
                     kind="workspace_outcome_unknown", status_code=exc.status_code,
-                    receipt=workspace_unknown_receipt(),
+                    receipt=unknown,
                 ) from exc
             try:
                 detail = json.loads(exc.body or "{}").get("detail")
             except (ValueError, AttributeError):
                 detail = None
             projected = workspace_refusal(detail)
+            if projected and projected["code"] == "unsupported_version":
+                raise _shader_format_refusal() from exc
+            if projected and projected["code"] == "shader_needs_keyframes_v3":
+                raise _shader_bridge_refusal() from exc
             if exc.status_code == 404 and detail == "Not Found":
                 raise HextileClientError("Upgrade 360 Hextile to a version with Shader workspaces, then retry.",
                                          kind="upgrade", status_code=404) from exc
@@ -8001,7 +8335,7 @@ class Client:
         """POST /api/shaders/{id}/register. Saved merge, prepare failure, or a typed refusal."""
         validate_shader_workspace("register", args)
         shader_id = urllib.parse.quote(args["shader_id"], safe="")
-        body = {key: args[key] for key in ("request_id", "digest", "lease")}
+        body = {key: args[key] for key in ("schema", "request_id", "digest", "lease")}
         if "seen" in args:
             body["seen"] = args["seen"]
         result = self._shader_workspace_request("POST", f"/api/shaders/{shader_id}/register", body)
@@ -8020,7 +8354,7 @@ class Client:
         """POST /api/shaders/{id}/agent/edits. One batch, the same seen rule as register."""
         validate_shader_workspace("edit", args)
         shader_id = urllib.parse.quote(args["shader_id"], safe="")
-        body = {key: args[key] for key in ("request_id", "edits")}
+        body = {key: args[key] for key in ("schema", "request_id", "edits")}
         for key in ("lease", "seen", "expected_working_digest"):
             if key in args:
                 body[key] = args[key]
@@ -8066,6 +8400,8 @@ class Client:
             },
         )
         if view == "shader" and not _valid_shader_connection(result):
+            if isinstance(result, dict) and result.get("view") == "shader" and not _current_shader_schema(result):
+                raise _shader_format_refusal(reply=True)
             raise HextileClientError("Compact Shader discovery is unavailable or invalid. Update 360 Hextile; no compact result was verified.",
                                      kind="unsupported", status_code=503)
         if view == "shader" and (result["connected"] is not True or result["shader"] is None) and "next" not in result:
@@ -10030,7 +10366,15 @@ class Client:
         step = ("Pass request_id, the owner witness shader_get_audio returns and one closed command: attach_track, "
                 "set_track, replace_track, remove_track, create_signal, edit_signal, create_set or remove_signal.")
         body = _audio_owner_request("Expected shader_edit_audio arguments", args, {"command"}, step)
-        command = _audio_variant("Audio command", body["command"], "command", _AUDIO_COMMANDS, step)
+        raw = body["command"]
+        if isinstance(raw, Mapping) and (
+                {"label", "monitor_mute", "spectrum_history"} & raw.keys()
+                or type(raw.get("timeline_start")) in {dict, list, int, float}
+                or type(raw.get("specs")) is list and any(
+                    isinstance(spec, Mapping) and "label" in spec for spec in raw["specs"])):
+            raise _shader_format_refusal()
+        body["schema"] = 2
+        command = _audio_variant("Audio command", raw, "command", _AUDIO_COMMANDS, step)
         if command["command"] == "create_set":
             specs = command["specs"]
             if type(specs) is not list or len(specs) != 4:
@@ -10041,7 +10385,7 @@ class Client:
         shader = {"origin": body["owner"]["origin"], "shaderId": body["owner"]["shader_id"]}
 
         def check(value: Any) -> dict:
-            reply = _audio_reply(value, _AUDIO_EDIT, "edit reply")
+            reply = _audio_reply(value, _AUDIO_EDIT, "edit reply", schema=2)
             receipt, state = reply.get("receipt"), reply.get("state")
             if (reply.get("request_id") != body["request_id"] or reply.get("operation") != "shader_edit_audio"
                     or reply.get("shader") != shader or type(receipt) is not dict
@@ -10151,7 +10495,7 @@ _DEFAULT_NEXT_STEP = {
 }
 
 
-def _raise_plain_refusal(exc: HextileClientError) -> None:
+def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False) -> None:
     """A {code, message, next_step} body is the refusal. Anything else stays the raw HTTP error."""
     if exc.kind != "http":
         raise exc
@@ -10167,6 +10511,10 @@ def _raise_plain_refusal(exc: HextileClientError) -> None:
         raise HextileClientError(guidance["message"], status_code=exc.status_code,
                                  kind="http", receipt=guidance) from exc
     code, message, next_step = detail.get("code"), detail.get("message"), detail.get("next_step")
+    if shader_format and code == "unsupported_version":
+        raise _shader_format_refusal() from exc
+    if shader_format and code == "shader_needs_keyframes_v3" and next_step is None:
+        raise _shader_bridge_refusal() from exc
     if next_step is None and type(code) is str:
         next_step = _DEFAULT_NEXT_STEP.get((code, message))
     if (type(code) is not str or _REFUSAL_CODE.fullmatch(code) is None

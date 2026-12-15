@@ -1071,6 +1071,19 @@ def test_control_shader_sequence_retry_companions_bad_arguments(bad) -> None:
     assert not any(url.endswith("/companions/retry") for url in calls)
 
 
+def test_bridge_refuses_scoped_shader_render_before_native_dispatch() -> None:
+    client = Client(opener=lambda *a, **k: pytest.fail("Scoped renders must never reach the app"))
+    server = HextileMcpServer(client=client, child_token="test")
+    for tool, args in (
+        ("preflight_shader_sequence", {"scope": "whole"}),
+        ("inspect_shader_sequence_output", {"request": {"scope": "selected"}}),
+        ("render_shader_sequence", {"output": {"projection": "reframe", "timeline_id": "tl_rise"}}),
+    ):
+        result = server.call_tool(tool, args)
+        assert result["isError"]
+        assert json.loads(result["content"][0]["text"])["code"] == "shader_needs_keyframes_v3"
+
+
 def test_native_render_new_semantics_require_advertised_contract() -> None:
     body = {"shader_ref": {"origin": "user", "id": "known"},
             "project_context_witness": "w", "working_revision": 1,

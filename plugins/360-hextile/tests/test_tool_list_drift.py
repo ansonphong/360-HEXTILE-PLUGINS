@@ -1249,22 +1249,22 @@ def test_mcp_tools_list_rpc() -> None:
     assert set(opened["required"]) == {"shader_id", "request_id"}
     assert set(opened["properties"]) == {"shader_id", "request_id"}
     assert set(got["required"]) == {"shader_id", "request_id"}
-    assert set(registered["required"]) == {"shader_id", "request_id", "digest", "lease"}
-    assert set(registered["properties"]) == {"shader_id", "request_id", "digest", "lease", "seen"}
-    assert set(edited["required"]) == {"shader_id", "request_id", "edits"}
-    assert set(edited["properties"]) == {"shader_id", "request_id", "edits", "lease", "seen",
+    assert set(registered["required"]) == {"schema", "shader_id", "request_id", "digest", "lease"}
+    assert set(registered["properties"]) == {"schema", "shader_id", "request_id", "digest", "lease", "seen"}
+    assert set(edited["required"]) == {"schema", "shader_id", "request_id", "edits"}
+    assert set(edited["properties"]) == {"schema", "shader_id", "request_id", "edits", "lease", "seen",
                                          "expected_working_digest"}
     jsonschema.validate(package, opened)
     jsonschema.validate(package, got)
-    jsonschema.validate({**package, "digest": digest, "lease": lease}, registered)
-    jsonschema.validate({**package, "edits": [{"op": "set", "address": ["parameters", "fog"], "value": 0.2}]}, edited)
+    jsonschema.validate({**package, "schema": 2, "digest": digest, "lease": lease}, registered)
+    jsonschema.validate({**package, "schema": 2, "edits": [{"op": "set", "address": ["parameters", "fog"], "value": 0.2}]}, edited)
     for schema in (opened, got, registered, edited):
         assert schema["additionalProperties"] is False
         assert not {"apply", "approved", "git", "source", "path", "complete_candidate", "handle", "change_id"} & schema["properties"].keys()
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({**package, "handle": "workspace_1"}, opened)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({**package, "edits": []}, edited)
+        jsonschema.validate({**package, "schema": 2, "edits": []}, edited)
     assert not any("git" in name or name in {"apply_shader", "compile_shader", "read_resource"} for name in names)
     assert discovered["get_shader_update"]["annotations"]["readOnlyHint"] is True
     assert discovered["open_shader_workspace"]["annotations"]["readOnlyHint"] is False
