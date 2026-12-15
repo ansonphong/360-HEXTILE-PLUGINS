@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 214 tools
+### `hextile` MCP server — 215 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -207,6 +207,7 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `request_shader_doctor` | Request one GPU Doctor pass for the clean, currently previewed Shader in the mounted Workshop. |
 | `get_shader_doctor` | Poll one exact Shader Doctor request receipt. |
 | `shader_list_assets` | List bounded saved, draft and incomplete Shader metadata in the current library. |
+| `shader_retry_migration` | Retry one flagged Shader with the native Try again operation using its shader_id and current project_context_witness. |
 | `shader_get_asset_state` | Read a bounded current Shader identity and saved base under the active lease. |
 | `shader_request_preview` | Request shader-export-preview/2 at the selected full dimensions and supersampling. |
 | `shader_capture_sequence_input` | Freeze camera pose and persistent toggles from the current completed Shader frame for offline sequences; no GPU work or private input bytes. |
