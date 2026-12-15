@@ -10515,6 +10515,8 @@ def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False
         raise _shader_format_refusal() from exc
     if shader_format and code == "shader_needs_keyframes_v3" and next_step is None:
         raise _shader_bridge_refusal() from exc
+    if shader_format and code == "shader_library_needs_update" and next_step is None:
+        next_step = "Ask the user to start the update in Settings > Storage."
     if next_step is None and type(code) is str:
         next_step = _DEFAULT_NEXT_STEP.get((code, message))
     if (type(code) is not str or _REFUSAL_CODE.fullmatch(code) is None

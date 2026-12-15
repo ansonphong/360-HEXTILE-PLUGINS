@@ -4569,6 +4569,30 @@ def test_shader_member_edit_recovery_uses_the_original_request(monkeypatch):
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize(("tool", "args"), [
+    ("shader_list_assets", {"shelf": "user"}),
+    ("shader_list_assets", {"shelf": "project"}),
+    ("shader_create_asset", {"action": "new", "template_id": "hx_starter",
+                             "project_context_witness": "witness", "request_id": "99691880-c837-4a06-9efc-40d750266fe9"}),
+])
+def test_shader_library_update_refusal_reaches_the_agent(monkeypatch, tool, args):
+    message = "This Shader library needs updating. The user starts it in Settings > Storage."
+    code = "shader_library_needs_update"
+    client = Client("http://127.0.0.1:9")
+
+    def request(*_args, **_kwargs):
+        raise HextileClientError("HTTP 409", kind="http", status_code=409,
+                                 body=json.dumps({"detail": {"code": code, "message": message}}))
+
+    monkeypatch.setattr(client, "request_json", request)
+    server = HextileMcpServer(client=client, child_token="test")
+    result = server.call_tool(tool, args)
+    assert result["isError"]
+    error = json.loads(result["content"][0]["text"])
+    assert (error["status_code"], error["code"], error["message"]) == (409, code, message)
+    assert code in _audio_tool(tool)["description"]
+
+
 def test_shader_retry_migration_uses_current_page_witness_and_native_result(monkeypatch):
     flagged = {"id": "aurora", "name": "Aurora", "migration_status": "needs_update",
                "reason": "A source reference could not be converted."}
@@ -4595,7 +4619,8 @@ def test_shader_retry_migration_uses_current_page_witness_and_native_result(monk
     names = {tool["name"] for tool in server.handle_rpc(
         {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]}
     assert "shader_retry_migration" in names
-    assert not {"shader_start_migration", "shader_retry_library_migration", "shader_restore_library"} & names
+    assert not {"shader_start_migration", "shader_decline_migration",
+                "shader_retry_library_migration", "shader_restore_library"} & names
     for expected in (still_flagged, converted):
         result = server.call_tool("shader_retry_migration", args)
         assert not result["isError"] and json.loads(result["content"][0]["text"]) == expected
@@ -4719,3 +4744,6 @@ def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None
     for phrase in ("next_cursor", "local_file_read", "local_file_stat", "shader_create_asset",
                    "presets/<preset id>.json", "old history", "read-only"):
         assert phrase in guides["recipes-detail"], phrase
+    for guide in (guides["recipes"], shader_skill):
+        assert any("shader_library_needs_update" in line and "Settings > Storage" in line
+                   for line in guide.splitlines())

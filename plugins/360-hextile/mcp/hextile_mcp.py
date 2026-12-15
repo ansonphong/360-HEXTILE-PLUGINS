@@ -3575,6 +3575,7 @@ SHADER_EXTENSION_TOOLS = [
     _tool_def("shader_list_assets", "Use to list Shaders (saved, draft and incomplete) or find one by name. Optional shelf (builtin, "
                                     "user, project), search, limit and cursor. Omit project_context_witness the first time: the reply "
                                     "returns it. Format-2 pages include flagged id, name, migration_status needs_update and reason. "
+                                    "A closed user or project shelf returns shader_library_needs_update. Ask the user to start the update in Settings > Storage. "
                                     "Each saved row's base (working_revision, document_hash, source_hash) can be sent as-is to "
                                     "write tools such as shader_duplicate_asset or shader_rename_asset. Results are cached; pass "
                                     "refresh=\"all\" or \"id,id\" to reread.",
@@ -4023,7 +4024,8 @@ SHADER_EXTENSION_TOOLS = [
                                      "(optional title and space). action \"paste\" saves source you supply as an unmodified original with unknown licence "
                                      "(optional title; never reads local files). Pass request_id and project_context_witness "
                                      "(freshness token, from get_live_context(view=\"shader\") or shader_list_assets). Returns the new Shader and its "
-                                     "base. It is not opened; use shader_open_asset. Recover a lost reply with shader_get_operation "
+                                     "base. It is not opened; use shader_open_asset. If a library needs updating, the tool returns "
+                                     "shader_library_needs_update. Ask the user to start the update in Settings > Storage. Recover a lost reply with shader_get_operation "
                                      "scope \"creation\" and the same request_id.",
               {"request_id": _NATIVE_SHADER_REQUEST_ID,
                "project_context_witness": _NATIVE_WORKSPACE_WITNESS,

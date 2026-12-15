@@ -176,6 +176,8 @@ human actions; for a Shader still flagged use the read-only rebuild recipe in
 `get_guide(name="recipes-detail")`, "Migrate all my Shaders", and keep the
 verified backup and old history read-only.
 
+If listing a user or project shelf or creating a Shader returns `shader_library_needs_update`, ask the user to start the update in Settings > Storage.
+
 Never auto-install, restart or change host permissions. After an update, observe
 the installed package, the registered tools and the running APP. A source checkout
 alone proves no activation.
