@@ -3913,8 +3913,9 @@ SHADER_EXTENSION_TOOLS = [
                                      "request_id (fresh UUID), shader {origin:\"user\", shaderId}, project_context_witness (freshness "
                                      "token, from get_live_context(view=\"shader\")), base (from the previous write reply or "
                                      "shader_list_assets) and title; library_intent and confirmation_scope are filled for you. No "
-                                     "studio surface. To change the title inside the package use shader_edit [\"meta\",\"title\"]. "
-                                     "For a lost reply call shader_get_operation with the same request_id. expected_working_digest "
+                                     "studio surface. Format 2 rename writes meta.name and keeps meta.tags; to edit only the package "
+                                     "name use shader_edit [\"meta\",\"name\"] ([\"meta\",\"title\"] is retired). For a lost reply "
+                                     "call shader_get_operation with the same request_id. expected_working_digest "
                                      "defaults to base.document_hash. The reply's base feeds the next write.",
               {"shader": _USER_SHADER_REF, "project_context_witness": _NATIVE_SHADER_TARGET["project_context_witness"],
                "request_id": _NATIVE_SHADER_REQUEST_ID,
@@ -5038,14 +5039,17 @@ class HextileMcpServer:
                     },
                     "instructions": (
                         "Start with get_guide(name=\"recipes\"): one line per task with the exact tool and arguments. "
-                        "Orient with one get_live_context(view=\"shader\"); edit a Shader by shader_id with shader_edit, "
+                        "Orient with one get_live_context(view=\"shader\"); edit a Shader by shader_id with shader_edit "
+                        "(send schema:2 with canonical member paths such as scene.json or presets/<id>.json and exact fraction times), "
                         "it saves itself, and one shader_edit call can batch several edits (for example delete a parameter together with "
                         "the code change that stops using it); register_shader_update is only for the file-workspace flow. "
                         "get_live_context only describes the Shader on screen: shader_edit and shader_get_asset_state work on any "
                         "My Library Shader by id without opening it, and its project_context_witness is project-wide (valid for every Shader). "
                         "A Shader not on screen takes lease {\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace for it "
                         "(read the lease there only after a 409 stale_lease). Set a value and save it as a Preset in one shader_edit "
-                        "(set [\"values\",\"<id>\"] plus create [\"presets\",\"<preset id>\"]). "
+                        "(set [\"scene.json\",\"channels\",\"param/<id>\",\"value\"] plus create [\"presets/<preset id>.json\"]). "
+                        "Old-format Shaders and retired addresses return unsupported_version; whole-library Start, Retry and Restore "
+                        "are human actions (per-Shader shader_retry_migration is the shared native retry). "
                         "A 403 \"No document is open\" or connected:false means nothing is open: do not poll or retry; "
                         "ask the user to open a document or the Shader Workshop, then try once. "
                         "Every Shader write reply carries base: pass it to the next write instead of re-reading. "

@@ -26,10 +26,14 @@ The connected MCP tool inventory still showed the original 16 Shader tools; new 
 
 ## Current Shader format
 
-A Shader package is a folder. `shader.json` holds the authored data (`"hexshader": 1`),
+A Shader package is a folder. Current format 2 uses `"hexshader": 2`: `shader.json`
+holds declarations and host settings, required `scene.json` holds range and channel
+values/drivers, optional `presets/<id>.json` and `timelines/<id>.json` hold members,
 `source.glsl` is the entry, modules live under `modules/`, and `provenance.json` holds
-credits. A `.hexshader` file is a zip of that same folder. `shader_edit` changes one
-address at a time and saves each accepted batch.
+credits. A `.hexshader` file is a zip of that same folder. `shader_edit` requires
+`schema: 2` and changes one canonical member/channel unit at a time, saving each accepted
+batch; old-format inputs return `unsupported_version` (“This Shader was made with an
+older version.”).
 
 Source checkout does not establish an installed plugin or a live picture. Update the
 installed host package and reconnect when you are ready to try the running APP.

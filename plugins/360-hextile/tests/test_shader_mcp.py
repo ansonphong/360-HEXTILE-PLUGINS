@@ -2719,29 +2719,32 @@ def test_package_transport_keeps_unknown_upgrade_and_typed_refusal(monkeypatch) 
 _SHIPPED_HEADER = re.compile(r"/\*@hextile-shader\n.*?\*/\n", re.S)
 
 
-def _playable_recipe() -> tuple[list[str], dict[str, Any]]:
+def _playable_recipe() -> tuple[list[str], dict[str, Any], dict[str, Any]]:
     guide = (ROOT / "skills/360-hextile/references/recipes-detail.md").read_text(encoding="utf-8")
     playable = guide.split("## Recipe I — Playable Shaders:", 1)[1]
     playable = playable.split("\n# Inspect an exact full-quality", 1)[0]
     sources = re.findall(r"```glsl\n(.*?)```", playable, re.S)
     recipe_j = playable.split("## Recipe J — Playable Shaders:", 1)[1]
-    document = json.loads(re.search(r"```json\n(.*?)```", recipe_j, re.S).group(1))
-    return sources, document
+    blocks = re.findall(r"```json\n(.*?)```", recipe_j, re.S)
+    assert len(blocks) == 2, "Recipe J carries shader.json and scene.json"
+    return sources, json.loads(blocks[0]), json.loads(blocks[1])
 
 
 def test_playable_recipes_match_shipped_sources_and_bound_contracts() -> None:
-    # The guide keeps the shipped GLSL bodies and a shader.json the package schema admits.
+    # The guide keeps the shipped GLSL bodies and a current format-2 package the schema admits.
     app = ROOT.parents[2] / "360-HEXTILE-APP"
     sys.path.insert(0, str(app))
-    from plugins.shader.backend.package.schema import validate_shader
+    from plugins.shader.backend.package.animation_members import validate_current_package
 
     examples = json.loads((app / "plugins/shader/frontend/convention-examples.json").read_text(encoding="utf-8"))
-    sources, document = _playable_recipe()
+    sources, shader, scene = _playable_recipe()
     shipped = [_SHIPPED_HEADER.sub("", row["candidate"]["source"], count=1) for row in examples]
     assert sources == shipped
-    assert validate_shader(document)["hexshader"] == 1
-    assert document["meta"]["title"] == "Enter blast"
-    assert document["controls"]["camera"] is None
+    validate_current_package(shader, scene)
+    assert shader["hexshader"] == 2
+    assert shader["meta"]["name"] == "Enter blast"
+    assert shader["controls"]["camera"] is None
+    assert scene["version"] == 1 and scene["channels"]["param/glow"]["source"] == {"mapping": "m_glow"}
     assert "vec3 ro = hxCameraPosition;" in sources[0]
     assert "vec3 rd = hxCameraDirection(hx.direction);" in sources[0]
     assert "hxParam_glow" in sources[1] and "BLAST" in sources[1]
@@ -2750,27 +2753,29 @@ def test_playable_recipes_match_shipped_sources_and_bound_contracts() -> None:
 @pytest.mark.parametrize("variant", ["held", "instant", "orphan", "default_one", "bad_kind"])
 def test_playable_recipe_variants_use_real_intrinsic_admission(variant: str) -> None:
     sys.path.insert(0, str(ROOT.parents[2] / "360-HEXTILE-APP"))
-    from plugins.shader.backend.package.schema import PackageError, validate_shader
+    from plugins.shader.backend.package.animation_members import validate_current_package
+    from plugins.shader.backend.package.schema import PackageError
 
-    _, document = _playable_recipe()
+    _, document, scene = _playable_recipe()
     document = deepcopy(document)
-    modulator = next(iter(document["modulators"].values()))
+    scene = deepcopy(scene)
+    modulator = document["modulators"][0]
     if variant == "held":
         modulator.update(mode="held", attack=0.2, release=0.6)
     elif variant == "instant":
         modulator["attack"] = 0
     elif variant == "orphan":
-        modulator["input"] = "missing_gate"
+        modulator["control"] = "missing_gate"
     elif variant == "default_one":
-        document["controls"]["channels"]["blast_press"]["default"] = 1
+        next(row for row in document["controls"]["channels"] if row["id"] == "blast_press")["default"] = 1
     else:
         modulator["kind"] = "not-envelope"
 
     if variant in {"held", "instant"}:
-        validate_shader(document)
+        validate_current_package(document, scene)
     else:
         with pytest.raises(PackageError):
-            validate_shader(document)
+            validate_current_package(document, scene)
 
 
 def test_playable_tool_guidance_preserves_legacy_authority_and_no_new_controls() -> None:
@@ -4637,3 +4642,80 @@ def test_shader_exact_revision_adoption_recovers_original_request(monkeypatch, a
         ("GET", f"/api/shaders/agent-operations/operations/{request_id}", None,
          {"origin": "user", "shader_id": "aurora", "scope": "asset", "project_context_witness": "wit"}),
     ]
+
+
+def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None:
+    """Changed guide examples match the format-2 schema and the shared migration/rebuild recipe."""
+    from hextile_mcp import load_guide
+
+    sys.path.insert(0, str(ROOT.parents[2] / "360-HEXTILE-APP"))
+    from plugins.shader.backend.package.animation_members import validate_current_package
+
+    guides = {name: " ".join(load_guide(name, detail=name == "workflow-schema")["markdown"].split())
+              for name in ("workflow-schema", "best-practices", "recipes", "recipes-detail")}
+    authoring = (ROOT / "skills" / "shader" / "references" / "authoring.md").read_text(encoding="utf-8")
+    shader_skill = (ROOT / "skills" / "shader" / "SKILL.md").read_text(encoding="utf-8")
+    hub = (ROOT / "skills" / "360-hextile" / "SKILL.md").read_text(encoding="utf-8")
+    cookbook = (ROOT / "skills" / "360-hextile" / "references" / "shader-cookbook.md").read_text(encoding="utf-8")
+
+    # Authoring carries canonical scene and preset member examples the format-2 validator admits.
+    blocks = re.findall(r"```json\n(.*?)```", authoring, re.S)
+    assert len(blocks) == 2
+    scene, preset = (json.loads(block) for block in blocks)
+    shader = {
+        "hexshader": 2, "meta": {"name": "Example", "tags": []}, "space": "direction_360",
+        "parameters": [
+            {"id": "zoom", "type": "float", "default": 1, "min": 0, "max": 10, "step": 0.01,
+             "widget": "slider", "name": "Zoom"},
+            {"id": "tint", "type": "color", "default": [1, 0.4, 0.1], "name": "Tint"},
+            {"id": "clouds", "type": "color_ramp", "name": "Clouds",
+             "default": [{"id": "s1", "at": 0, "color": [0, 0, 0.2]}, {"id": "s2", "at": 1, "color": [1, 1, 1]}]},
+            {"id": "glow", "type": "float", "default": 0.15, "min": 0, "max": 1, "step": 0.01,
+             "widget": "slider", "name": "Glow"},
+            {"id": "haze", "type": "float", "default": 0.2, "min": 0, "max": 1, "step": 0.01,
+             "widget": "slider", "name": "Haze"},
+        ],
+        "controls": {
+            "mouse": True, "profile": {"id": "x/1", "revision": 1, "name": "X"}, "instructions": "",
+            "channels": [{"id": "x", "alias": "X", "name": "X", "mode": "accumulator", "unit": "unitless",
+                          "min": 0, "max": 1, "default": 0}],
+            "bindings": [], "camera": None,
+        },
+        "animation": {"on": True, "selected": None},
+    }
+    validate_current_package(shader, scene, presets={"warm": preset})
+
+    # Current member paths, typed sources, exact times, move guards, preset hashes and refusals.
+    for phrase in (
+        "scene.json", "preset_hash", "shader_retry_migration", "backup_location", "read-only",
+        "shader_needs_keyframes_v3", "unsupported_version",
+    ):
+        assert phrase in guides["workflow-schema"], phrase
+        assert phrase in authoring, phrase
+    assert '"schema": 2' in guides["workflow-schema"]
+    assert '"schema": 2' in authoring
+    for phrase in ("before_born", "before_placement", "placement", "fraction", "move"):
+        assert phrase in authoring, phrase
+        assert phrase in guides["workflow-schema"], phrase
+    for phrase in ("preset_hash", "shader_needs_keyframes_v3", "spectrum_history_ms", "muted",
+                   "shader_retry_migration", "read-only"):
+        assert phrase in guides["best-practices"], phrase
+    for phrase in ("spectrum_history_ms", "scene.json", "shader_edit", '"schema":2'):
+        assert phrase in cookbook, phrase
+    for text in (shader_skill, hub):
+        for phrase in ("shader_needs_keyframes_v3", "unsupported_version", "shader_retry_migration",
+                       "older version", "schema"):
+            assert phrase in text, phrase
+
+    # Migration recipe: collect flagged ids, shared retry, read-only backup rebuild, report and human controls.
+    for text in (guides["recipes"], guides["recipes-detail"], authoring):
+        for phrase in (
+            "Whole-library Start, Retry and Restore are human actions",
+            "shader_list_assets", "shader_retry_migration", "migration_status",
+            "backup_location", "still flagged", "read-only", "rebuild",
+            "converted", "rebuilt", "still-flagged", "values left to repair",
+        ):
+            assert phrase in text, phrase
+    for phrase in ("next_cursor", "local_file_read", "local_file_stat", "shader_create_asset",
+                   "presets/<preset id>.json", "old history", "read-only"):
+        assert phrase in guides["recipes-detail"], phrase

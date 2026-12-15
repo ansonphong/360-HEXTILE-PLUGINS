@@ -13,6 +13,7 @@ trails, feedback, history: history, palette-fog-light
 audio, spectrum, music, visualizer, waterfall: the section Using the spectrum in a shader (detail:true; not a card)
 tunnel-flight includes neon rings, organic cave, mechanical lattice and twisting corridor variations.
 Future only: clouds and water.
+Format 2: values and driver blocks live in `scene.json` channels at canonical addresses; canonical authored examples are in the shader skill's authoring guide and recipes-detail. Old-format inputs and retired addresses return `unsupported_version`; 1.4.0 plays the scene and refuses key/timeline or scoped render requests with `shader_needs_keyframes_v3`.
 
 coordinates — fundamental — shader-cookbook
 direction-ramp — technique — shader-cookbook
@@ -157,7 +158,7 @@ Adaptation: user code cannot call textureGrad or declare a sampler. An article U
 Kind: technique. Tags: history.
 Visual intent: a trail that is the previous picture, sampled on purpose, or a separate feedback field stored before the grade. The next frame must not grade an already graded color again.
 Prerequisites: coordinates.
-Construction: sample hxPriorColor at hx.mapUv only when executable capabilities list frame-accumulation/1. Author schema 1, prior_frame_binding hxPriorColor, decay_parameter trail_decay, plus that sorted required capability. Do not author it when the id is absent. Do not add a get_capabilities flag, a pass graph, a history file, or a new tool. Replay from the start, at most 240 frames, full frame at most 2048 by 1024. Separate feedback uses hxSetFeedback and hxPriorFeedback, stores before the display grade, and is a different binding. One frame-accumulation shader's extra vertical flip is unresolved without a render and is not proof of orientation.
+Construction: sample hxPriorColor at hx.mapUv only when executable capabilities list frame-accumulation/1. In format 2 author the pass block `{"mode":"accumulate","decay":"param/trail_decay"}` (and keep the sorted required capability only when it is listed); the host lowers it to frame-accumulation/1. Do not author it when the id is absent. Do not add a get_capabilities flag, a history file, or a new tool. Replay from the start, at most 240 frames, full frame at most 2048 by 1024. Separate feedback uses `{"mode":"feedback"}`, hxSetFeedback and hxPriorFeedback, stores before the display grade, and is a different binding. One frame-accumulation shader's extra vertical flip is unresolved without a render and is not proof of orientation.
 Controls: decay, and whether the stored field is the sample before exposure and palette. The replay caps are not sliders that raise the ceiling.
 Variations: a longer trail or a trail of the ungraded field stays this binding. A new capture tool is out of scope.
 Performance: the replay limits above. A march inside the sphere-trace ceiling, plus a 240-frame replay, may still miss a frame.
@@ -275,7 +276,7 @@ Adaptation: a sample that stores position in a screen-space camera from frame to
 
 ## Using the spectrum in a shader
 
-Names below use alias `S`; the real alias is whatever the modulator's code name is. Create the Spectrum signal with `audio_prepare_signal` and `shader_edit_audio` (get_guide recipes, Audio), then read its generated names from `shader_get_audio` `interface`.
+Names below use alias `S`; the real alias is whatever the modulator's code name is. Create the Spectrum signal with `audio_prepare_signal` and `shader_edit_audio` (current format-2 receipts use `schema:2`, `name`, fraction-string `timeline_start`, and optional `spectrum_history_ms` 1000/2000/4000/8000 or null; get_guide recipes, Audio), then read its generated names from `shader_get_audio` `interface`. Map it with a current `shader_edit {"schema":2,...}` driver block at `["scene.json","channels","param/<id>","driver"]`, for example `{"source":{"mapping":"m_spectrum"},"mappings":[{"id":"m_spectrum","modulator":"mod_<24 hex>","range":[0,1]}]}`; a formula uses a typed `expression.refs` entry `{"modulator":"mod_<24 hex>"}` for its token, or name the alias as `uniform float <alias>` in GLSL.
 
 **What the binding gives you.** A Spectrum modulator with alias `S` makes these names available in GLSL:
 
