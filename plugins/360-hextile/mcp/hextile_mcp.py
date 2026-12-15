@@ -3587,7 +3587,8 @@ SHADER_EXTENSION_TOOLS = [
                            "pattern": r"^(all|[A-Za-z0-9_-]{1,128}(,[A-Za-z0-9_-]{1,128}){0,49})$"}}),
     _tool_def("shader_get_asset_state", "Use to read a Shader's saved values and its saved base (working_revision, document_hash, "
                                         "source_hash: the exact saved version, needed by most write tools), plus title, tags, writable "
-                                        "and inputs. Pass shader {origin, shaderId}; project_context_witness is optional (project-wide; if "
+                                        "and inputs (with name, render_name and source when My Library knows where the image came from). "
+                                        "Pass shader {origin, shaderId}; project_context_witness is optional (project-wide; if "
                                         "omitted, a native shader_list_assets read supplies it). Any shelf, open or not "
                                         "(Built-ins too). include [\"parameters\"] adds every parameter definition (label, help, group, "
                                         "range, options); include [\"source\"] adds the saved GLSL as {\"source.glsl\": text, "
