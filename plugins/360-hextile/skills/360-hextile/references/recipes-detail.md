@@ -193,7 +193,7 @@ Audio turns a sound, MIDI, CSV or label file into signals that drive a saved Sha
 
 Recovery: every refusal carries `code`, `message` and `next_step`; `invalid_arguments` names the missing and unknown keys. A lost write reply is `audio_outcome_unknown`: read `audio_get_preparation` with the original `request_id`, or `shader_get_operation {"shader":S,"project_context_witness":W,"scope":"asset","request_id":U}` for an edit, or resend the identical payload with the same `request_id`. Never resend under a new id. `request_expired` means check the current state, then use a new id.
 
-Not available: live or device capture, a mixer, beat detection, MIDI CC or pitch bend, and live capture of video. A rendered Shader sequence with Audio can be encoded to an MP4 with its soundtrack (see MP4 video with Loops); a Reframe sequence can be encoded the same way. In-app Automation reads and edits Audio with `shader_get_audio` and `shader_edit_audio` only; importing and preparing files needs an external MCP host.
+Not available: live or device capture, a mixer, beat detection, MIDI CC or pitch bend, and live capture of video. A rendered Shader sequence with Audio can be encoded to an MP4 with its soundtrack (see MP4 video with Loops); a Reframe sequence can be encoded the same way. In-app Automation has only `shader_get_audio`; `shader_edit_audio` and `shader_restore_revision` are external-host only, as is importing and preparing files. An agent's `shader_restore_revision` is refused with "Credits require human review." when the target revision's credits differ from the current ones.
 
 ## Saved Shader native sequence
 
