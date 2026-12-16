@@ -1037,6 +1037,32 @@ def test_resource_and_library_extensions_have_closed_explicit_transport(monkeypa
         client.set_shader_resource({**mutation, "path": "C:/private.png"})
 
 
+@pytest.mark.parametrize("failure,kind", [
+    (TimeoutError("timed out"), "stage_timeout"),
+    (urllib.error.URLError(TimeoutError("timed out")), "stage_timeout"),
+    (urllib.error.URLError(ConnectionRefusedError(111, "refused")), "app_down"),
+    (ConnectionRefusedError(111, "refused"), "app_down"),
+])
+def test_slow_resource_stage_is_not_reported_as_a_closed_app(failure, kind) -> None:
+    waits = []
+
+    def opener(_request, timeout):
+        waits.append(timeout)
+        raise failure
+
+    digest = "sha256:" + "a" * 64
+    stage = {"shader": {"origin": "user", "shaderId": "aurora"}, "project_context_witness": "w",
+             "base": {"kind": "saved", "working_revision": 1, "document_hash": digest, "source_hash": digest},
+             "expected_working_digest": digest,
+             "source": {"kind": "sequence_range", "sequence_id": "seq", "start_index": 0, "end_index": 59,
+                        "fps_num": 60, "fps_den": 1}}
+    with pytest.raises(HextileClientError) as caught:
+        Client("http://127.0.0.1:9", opener=opener).stage_shader_resource(stage)
+    assert caught.value.kind == kind
+    assert ("isn't running" in str(caught.value)) == (kind == "app_down")
+    assert waits == [300.0]
+
+
 def test_organization_tags_and_conventions_forward_only_native_closed_actions(monkeypatch) -> None:
     from hextile_mcp import SHADER_EXTENSION_TOOLS
     descriptor = lambda name: next(item for item in SHADER_EXTENSION_TOOLS if item["name"] == name)

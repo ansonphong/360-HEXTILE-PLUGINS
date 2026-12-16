@@ -7524,7 +7524,19 @@ class Client:
             raise HextileClientError("Invalid complete sequence range", status_code=422, kind="other")
         if args.get("resolution", "full") not in {"full", "4k", "8k", "12k", "16k"} or type(args.get("reduced_copy", False)) is not bool:
             raise HextileClientError("Invalid resource resolution", status_code=422, kind="other")
-        result = self._shader_request("POST", "/api/shaders/agent-operations/resources/stage", dict(args))
+        try:
+            result = self._shader_request("POST", "/api/shaders/agent-operations/resources/stage", dict(args),
+                                          timeout=LONG_OPERATION_TIMEOUT_S)
+        except HextileClientError as exc:
+            cause = exc.__cause__
+            if isinstance(cause, urllib.error.URLError):
+                cause = cause.reason
+            if exc.kind == "app_down" and isinstance(cause, (TimeoutError, socket.timeout)):
+                raise HextileClientError(
+                    "360 Hextile is running, but preparing these frames took too long. It may still be finishing: "
+                    "wait a few minutes before trying again, or stage a shorter frame range.",
+                    kind="stage_timeout") from exc
+            raise
         if (type(result) is not dict or result.get("schema") != 1
                 or type(result.get("frames")) is not list or not 1 <= len(result["frames"]) <= 1024
                 or result.get("frame_count") != len(result["frames"])
