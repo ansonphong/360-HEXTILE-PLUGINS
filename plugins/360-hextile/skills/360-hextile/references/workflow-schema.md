@@ -303,6 +303,12 @@ code at `backup_location` without modifying the verified backup or old history,
 rebuild a current Shader or preset with checked tools, and report converted,
 rebuilt and still-flagged Shaders and values left to repair. Full steps:
 `get_guide(name="recipes-detail")`, "Migrate all my Shaders".
+Until the user has run the whole-library update, user/project listing and
+`shader_create_asset` return 409 `shader_library_needs_update` and opening its
+Shaders returns `unsupported_version`. The backup
+(`<user_data>\.shaders-format-2-backup`, plus any
+`.shaders-format-2-backup-earlier-<YYYYMMDD-HHMMSS>`) and the pre-update edit
+history inside it are read-only for agents.
 
 ## Saved Sequence upscale
 

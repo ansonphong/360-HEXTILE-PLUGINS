@@ -5052,6 +5052,8 @@ class HextileMcpServer:
                         "(set [\"scene.json\",\"channels\",\"param/<id>\",\"value\"] plus create [\"presets/<preset id>.json\"]). "
                         "Old-format Shaders and retired addresses return unsupported_version; whole-library Start, Retry and Restore "
                         "are human actions (per-Shader shader_retry_migration is the shared native retry). "
+                        "For shader_library_needs_update, flagged Shaders or the 1.4 library update, follow "
+                        "get_guide(name=\"recipes-detail\") \"Migrate all my Shaders\"; never hold the library folder open. "
                         "A 403 \"No document is open\" or connected:false means nothing is open: do not poll or retry; "
                         "ask the user to open a document or the Shader Workshop, then try once. "
                         "Every Shader write reply carries base: pass it to the next write instead of re-reading. "

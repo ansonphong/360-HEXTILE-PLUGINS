@@ -176,7 +176,7 @@ human actions; for a Shader still flagged use the read-only rebuild recipe in
 `get_guide(name="recipes-detail")`, "Migrate all my Shaders", and keep the
 verified backup and old history read-only.
 
-If listing a user or project shelf or creating a Shader returns `shader_library_needs_update`, ask the user to start the update in Settings > Storage.
+If listing a user or project shelf or creating a Shader returns `shader_library_needs_update`, ask the user to open 360 Hextile and press Start update in the update window or Settings > Storage (about 10-20 minutes for 500 Shaders), and do not hold the library folder open yourself. Held-folder messages, backup and history: `get_guide(name="recipes-detail")`, "Migrate all my Shaders".
 
 Never auto-install, restart or change host permissions. After an update, observe
 the installed package, the registered tools and the running APP. A source checkout

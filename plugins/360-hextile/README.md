@@ -33,7 +33,9 @@ values/drivers, optional `presets/<id>.json` and `timelines/<id>.json` hold memb
 credits. A `.hexshader` file is a zip of that same folder. `shader_edit` requires
 `schema: 2` and changes one canonical member/channel unit at a time, saving each accepted
 batch; old-format inputs return `unsupported_version` (“This Shader was made with an
-older version.”).
+older version.”). 1.4.0 converts the whole Shader library once; only the user starts,
+retries or restores that update in the app. Agents follow `get_guide(name="recipes-detail")`,
+“Migrate all my Shaders”, for its signals, flagged Shaders and the read-only backup.
 
 Source checkout does not establish an installed plugin or a live picture. Update the
 installed host package and reconnect when you are ready to try the running APP.

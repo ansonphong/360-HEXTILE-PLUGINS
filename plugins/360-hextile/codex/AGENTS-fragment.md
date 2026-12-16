@@ -83,6 +83,7 @@ Do not invent endpoints, do not hang, do not shell-sleep-poll forever without `g
 | HTTP 409 on save | Id already exists | New id, or delete only if the user asked |
 | “This Shader was made with an older version.” / `unsupported_version` | Old-format Shader or retired address/shape | Use the current format-2 schema and member paths; nothing was saved. An old APP reply asks to update 360 Hextile |
 | “This Shader operation needs Keyframes V3.” / `shader_needs_keyframes_v3` | 1.4.0 refuses timeline/key or scoped render work | Keep timeline members untouched; use scene playback and explicit render timing |
+| `shader_library_needs_update` | The Shader library is not updated to 1.4 yet, is updating, or its update stopped; only the user starts, retries or restores it | Tell the user: "Open 360 Hextile and press Start update in the Shader library update window (or Settings > Storage). It takes about 10-20 minutes for 500 Shaders." Never keep a shell, editor or watcher inside the library folder (it makes the update wait). Details: recipes-detail "Migrate all my Shaders" |
 | Flagged Shader (`migration_status: "needs_update"`) | Per-Shader conversion was refused; whole-library controls are human actions | Retry that id with `shader_retry_migration` and the current witness; if still flagged, use the read-only rebuild recipe |
 
 The MCP process **stays up** when the app is down. Retry tools after launch — do not restart the agent session unless the user asks.

@@ -76,9 +76,11 @@ All: `shader_edit {"schema":2,"shader_id":"<id>","request_id":"<unique>","edits"
 
 ## Migrate all my Shaders (format 2)
 
+- 1.3 → 1.4 library update, held folder or flagged Shader → read `get_guide(name="recipes-detail")`, "Migrate all my Shaders": signals, exact words for the user, the backup and the per-Shader fix.
+
 Whole-library Start, Retry and Restore are human actions in the update prompt or Settings > Storage; no MCP tool starts, retries or restores the library. Never claim to have run them.
 
-If listing a user or project shelf or creating a Shader returns `shader_library_needs_update`, ask the user to start the update in Settings > Storage.
+If listing a user or project shelf or creating a Shader returns `shader_library_needs_update`, the library is not updated yet, is updating or its update stopped (the tools cannot tell which). Tell the user: "Open 360 Hextile and press Start update in the Shader library update window (or Settings > Storage). It takes about 10-20 minutes for 500 Shaders; Shader work is unavailable until it finishes." Then wait for the user; do not poll. Never keep a shell, editor or file watcher inside the Shader library folder: an open folder makes the update wait.
 
 1. Collect flagged ids by paging the existing `shader_list_assets` pages: call it without a witness once, then pass the returned `project_context_witness` as `W`; follow `next_cursor` until null. Each flagged row has `id`, `name`, `migration_status: "needs_update"` and a short `reason` (and no saved `base`).
 2. Call `shader_retry_migration {"shader_id":"<row id>","project_context_witness":W}` for each flagged row. `migration_status:"updated"` means the native shared retry converted it into the same id; record it as converted. `migration_status:"needs_update"` keeps the row plus its `reason` and `backup_location` (the saved input location in the verified backup).
