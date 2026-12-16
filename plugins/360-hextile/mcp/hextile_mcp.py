@@ -773,23 +773,42 @@ _WORKSPACE_WITNESS = {"type": "string", "minLength": 1, "maxLength": 256}
 _WORKSPACE_DIGEST = {"type": "string", "pattern": r"^sha256:[0-9a-f]{64}$"}
 _SHADER_PACKAGE_ID = {"type": "string", "minLength": 1, "maxLength": 128, "pattern": r"^[A-Za-z0-9_-]+$"}
 _PACKAGE_REQUEST = {"type": "string", "minLength": 1, "maxLength": 128}
+_SHADER_FORMAT = {"const": 2, "description": "Current Shader format-2 contract."}
+_UNIT_GENERATION = {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+_PACKAGE_STEP = {"type": "string", "pattern": r"^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,128}$"}
+_PACKAGE_MEMBER = {"type": "string", "pattern": r"^(scene\.json|(?:presets|timelines)/[A-Za-z0-9_-]{1,128}\.json)$"}
+_CHANNEL_ADDRESS = {"type": "string", "maxLength": 512,
+                    "pattern": r"^(param|reframe)/(?:[^/~\x00-\x20]|~[01])+(?:/(?:[^/~\x00-\x20]|~[01])+)*$"}
 _PACKAGE_ADDRESS = {"type": "array", "minItems": 1, "maxItems": 8,
-                    "items": {"type": "string", "minLength": 1, "maxLength": 128,
-                              "pattern": r"^[A-Za-z0-9_.-]+$"}}
+                    "prefixItems": [
+                        {"anyOf": [_PACKAGE_STEP, _PACKAGE_MEMBER],
+                         "not": {"enum": ["values", "drivers", "order", "timeline", "presets", "audio"]}},
+                        _PACKAGE_STEP, {"anyOf": [_PACKAGE_STEP, _CHANNEL_ADDRESS]},
+                    ],
+                    "items": _PACKAGE_STEP,
+                    "description": "A member filename and a channel address each take one step."}
 _SEEN = {"type": "array", "maxItems": 256, "items": _shader_closed({
-    "address": _PACKAGE_ADDRESS, "human": {"type": "integer", "minimum": 0}})}
+    "address": _PACKAGE_ADDRESS, "human": _UNIT_GENERATION})}
 _LEASE = _shader_closed({"holder": {"enum": ["human", "agent"]},
                          "generation": {"type": "integer", "minimum": 0}})
-_PACKAGE_EDIT = _shader_closed({
+_PACKAGE_VALUE_EDIT = _shader_closed({
     "op": {"enum": ["set", "create", "reshape", "delete"]},
     "address": _PACKAGE_ADDRESS,
     "value": {},
-    "born": {"type": "integer", "minimum": 0},
+    "born": _UNIT_GENERATION,
 }, ("value", "born"))
-_PACKAGE_EDIT["allOf"] = [{
+_PACKAGE_VALUE_EDIT["allOf"] = [{
     "if": {"properties": {"op": {"enum": ["set", "create", "reshape"]}}, "required": ["op"]},
     "then": {"required": ["value"]},
 }]
+_MOVE = {"op": {"const": "move"}, "address": {**_PACKAGE_ADDRESS, "minItems": 2},
+         "born": _UNIT_GENERATION, "placement": _UNIT_GENERATION}
+_PACKAGE_EDIT = {"oneOf": [
+    _PACKAGE_VALUE_EDIT,
+    _shader_closed({**_MOVE, "before": {"type": "null"}}),
+    _shader_closed({**_MOVE, "before": _PACKAGE_STEP, "before_born": _UNIT_GENERATION,
+                    "before_placement": _UNIT_GENERATION}),
+]}
 _CREDIT_HASH = {"anyOf": [_WORKSPACE_DIGEST, {"type": "null"}]}
 _CREDIT_KEYS = ("licenses_append", "contributor", "contribution", "record", "retained", "lineage", "text")
 _CREDIT_STR = {"type": "string", "maxLength": 4096}
@@ -2983,50 +3002,29 @@ TOOLS: list[dict[str, Any]] = [
         required=["render_id", "node_id"],
     ),
     _tool_def("get_shader_parameters",
-        "Read a page of the open Shader's control IDs, values, labels, ranges, options and human revisions. "
+        "Read a page of the open Shader's declarations in display order with their current values, names, canonical addresses and unit generations. "
         "count is the document total; max_parameters is the supported capacity (1024). Follow next_cursor until null. "
-        "A wide enum repeats its id with option_offset and option_count. Combine options and option_labels by id. "
+        "A wide enum repeats its id with option_offset and option_count. Combine value/name options by id. "
         "After page_changed, start again without a cursor. For off-screen Shaders use shader_get_asset_state. "
         "If no document is open, ask the user to open the Workshop.",
         {"limit": {"type": "integer", "minimum": 1, "maximum": 64, "default": 32},
          "cursor": {"type": "string", "minLength": 1, "maxLength": 160}}),
     _tool_def("shader_edit",
-        "Use to change a Shader's package: rename a dropdown's options, change a parameter's label, range "
-        "or default, or edit GLSL. To change a label use this, not any parameter-setting tool. Pass "
-        "shader_id, request_id (any string; the same id returns the recorded result) and edits: each is "
-        "{op: set|create|reshape|delete, address: [strings naming one unit], value}. Do not replace a "
-        "whole parent object. Examples: current value [\"values\",\"glow\"]; label "
-        "[\"parameters\",\"glow\",\"label\"]; dropdown names [\"parameters\",\"mode\",\"option_labels\"] with value "
-        "{\"0\":\"Blobs\",\"1\":\"Stripes\"} (send all labels); GLSL [\"code\"] with value "
-        "{\"source.glsl\":\"...\",\"modules/x.glsl\":\"...\"} (all files; read them first with shader_get_asset_state "
-        "include [\"source\"]). Works on any My Library Shader by id, open or not. Set a value and save it as a Preset in one "
-        "call: set [\"values\",\"<id>\"] plus create [\"presets\",\"warm\"] with value {name, values}. Parameter ids are "
-        "usually the label in snake_case. Send lease when the edit touches code, passes or "
-        "space, or creates, deletes or reshapes a parameter: on screen copy it from get_live_context(view=\"shader\"); "
-        "a Shader not on screen takes {\"holder\":\"agent\",\"generation\":0} (do not open_shader_workspace for it; "
-        "read the lease there only after 409 stale_lease). Send seen [{address, human}] for any unit "
-        "the human edited (number from a read). It saves itself. Replies: if no edit applied, 400 "
-        "nothing_saved with findings [{code, field, message}] and nothing saved; if some applied, the "
-        "rest is saved and skipped rows carry results[].reason plus a warning. edit_counts summarizes kept "
-        "and skipped operations, including lost_to_human as skipped. Resending values the saved "
-        "Shader already has returns save \"unchanged\" (changed:false, no new revision). Deleting a "
-        "parameter the code still reads returns 400 parameter_in_use. A lost_to_human row means the "
-        "human's value was kept and gives the new number; resend with it only if you still mean it. A bad "
-        "[\"code\"] edit returns prepare_failed with file:line:col and saves nothing; fix and send again. "
-        "Cannot write provenance.json (credits: use shader_propose_credits). Reframe cameras: one request per camera "
-        "action. Add create [\"reframe\",\"<id>\"] with value {name, pan, tilt, roll, fov, projection "
-        "gnomonic|stereographic, frame {width, height}} plus set [\"order\",\"reframe\"] to the full id list; "
-        "change one field with set [\"reframe\",\"<id>\",\"<field>\"]; reorder with set [\"order\",\"reframe\"]; "
-        "delete [\"reframe\",\"<id>\"] plus the shortened order (delete [\"order\",\"reframe\"] with the last camera). "
-        "At most 16 cameras. A batch with any camera row needs expected_working_digest (base.document_hash from the "
-        "last write reply or shader_get_asset_state); it saves whole or not at all, and a moved Shader returns "
-        "working_digest_changed: read again and rebuild the camera batch.",
-        {"shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,
+        "Edit a Shader through the checked package writer. Pass schema:2, shader_id, request_id and edits. "
+        "Use declaration ids and canonical member paths. Set a scene value at "
+        '["scene.json","channels","param/zoom","value"], or edit a declaration field at ["parameters","zoom","name"]. '
+        "Write a complete driver at the driver unit with typed formula refs. Use exact fraction strings for stored times. "
+        "A move addresses the item by id and carries born, placement, before, and the anchor's before_born and "
+        "before_placement when before is an id. Use before:null to move to the end. Send observed human generations in seen. "
+        "Use expected_working_digest for Reframe changes. Write complete GLSL at the code root and pass the current lease. "
+        "Keep the original request_id for get_shader_update and inspect kept and skipped operations. "
+        "Key and timeline authoring need Keyframes V3. Credits go through shader_propose_credits.",
+        {"schema": _SHADER_FORMAT, "shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,
          "edits": {"type": "array", "minItems": 1, "maxItems": 64, "items": _PACKAGE_EDIT},
          "lease": _LEASE, "seen": _SEEN,
-         "expected_working_digest": {**_SHADER_DIGEST, "description": "Required with camera rows: "
-                                     "base.document_hash the batch was built from."}},
-        ["shader_id", "request_id", "edits"]),
+         "expected_working_digest": {**_SHADER_DIGEST, "description": "Required with Reframe rows. "
+                                     "Pass base.document_hash from the read used to build the batch."}},
+        ["schema", "shader_id", "request_id", "edits"]),
     {"name": "preflight_shader_sequence",
      "description": "Use to check a Shader video render (sequence) before queueing it. Pass the saved Shader "
                     "(shader_ref), project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
@@ -3115,15 +3113,15 @@ TOOLS: list[dict[str, Any]] = [
         ["shader_id", "request_id"]),
     _tool_def("register_shader_update",
         "Use to save package files you edited directly in the workspace (not needed after shader_edit). "
-        "Pass shader_id, request_id, digest (sha256 of the captured package), lease, and seen for units a "
+        "Pass schema:2, shader_id, request_id, digest (sha256 of the captured package), lease, and seen for units a "
         "human edited. Read merge to see what was kept (unchanged rows are only counted); watch compile. "
         "lost_to_human: the human value was kept and the new number is returned; resend that unit with "
         "shader_edit and the new seen only if you still mean it. stale_lease: the lease moved (only the "
         "human moves it). A compile problem returns prepare failed with diagnostics. The same request_id "
         "returns the recorded result.",
         {"shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,
-         "digest": _WORKSPACE_DIGEST, "lease": _LEASE, "seen": _SEEN},
-        ["shader_id", "request_id", "digest", "lease"]),
+         "schema": _SHADER_FORMAT, "digest": _WORKSPACE_DIGEST, "lease": _LEASE, "seen": _SEEN},
+        ["schema", "shader_id", "request_id", "digest", "lease"]),
     _tool_def("get_shader_update",
         "Use to read the recorded result of a shader_edit or register_shader_update by shader_id and "
         "request_id. Returns merge, lease, commit, revision and compile; only compile can still change.",
@@ -3352,8 +3350,8 @@ _MOUNTED_SHADER_REQUIRED = list(_MOUNTED_SHADER_FIELDS)
 _CAPTURE_DEFAULTS = _shader_closed({
     "frame": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
     "time": {"type": "number"}, "time_delta": {"type": "number"},
-    "frame_rate": _shader_closed({"num": {"type": "integer", "minimum": 1},
-                                  "den": {"type": "integer", "minimum": 1}}),
+    "fps": {"type": "array", "minItems": 2, "maxItems": 2,
+            "items": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}},
     "pointer": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}},
     "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
     "ray_origin": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
@@ -3468,11 +3466,12 @@ _AUDIO_OWNER = _shader_closed({
     "expected_document_hash": _AUDIO_DIGEST,
     "project_context_witness": {"type": "string", "minLength": 1, "maxLength": 512},
     "owner_generation": {"type": "integer", "minimum": 0}})
-# Shader-owned History length of a Spectrum modulator: length only, null restores the 2000 ms default.
-_AUDIO_HISTORY = {"anyOf": [{"type": "null"}, _shader_closed({"length_ms": {"enum": [1000, 2000, 4000, 8000]}})]}
+# Null resets the Spectrum History length to its consuming default.
+_AUDIO_HISTORY = {"enum": [1000, 2000, 4000, 8000, None]}
+_AUDIO_CLIP_TIME = {"type": "string", "pattern": r"^(?:0|[1-9][0-9]{0,31}(?:/[1-9][0-9]{0,31})?)$"}
 _AUDIO_OUTPUT = {
     "alias": _SHADER_ALIAS,
-    "label": {"type": "string", "minLength": 1, "maxLength": 128},
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
     "output_min": {"type": "number"}, "output_max": {"type": "number"}}
 _AUDIO_MEASUREMENT = {"oneOf": [
     _shader_closed({"kind": {"const": "rms"}, "profile_id": _AUDIO_PROFILE}),
@@ -3522,7 +3521,7 @@ _AUDIO_SAMPLE = {"type": "integer", "minimum": 0}
 # in_sample/out_sample (and set_track's monitor fields) are sent together or not at all.
 _AUDIO_TRIM = {"in_sample": _AUDIO_SAMPLE, "out_sample": _AUDIO_SAMPLE}
 _AUDIO_TOGETHER = {"in_sample": ["out_sample"], "out_sample": ["in_sample"]}
-_AUDIO_LABEL = {"type": "string", "minLength": 1, "maxLength": 128}
+_AUDIO_NAME = {"type": "string", "minLength": 1, "maxLength": 128}
 
 
 def _audio_command(name: str, properties: dict[str, Any], optional: tuple[str, ...] = (),
@@ -3532,34 +3531,34 @@ def _audio_command(name: str, properties: dict[str, Any], optional: tuple[str, .
 
 
 _AUDIO_COMMAND = {"oneOf": [
-    _audio_command("attach_track", {"receipt_id": _AUDIO_HANDLE, "timeline_start": _AUDIO_TIME, **_AUDIO_TRIM},
+    _audio_command("attach_track", {"receipt_id": _AUDIO_HANDLE, "timeline_start": _AUDIO_CLIP_TIME, **_AUDIO_TRIM},
                    tuple(_AUDIO_TRIM), _AUDIO_TOGETHER),
-    _audio_command("set_track", {"track_id": _AUDIO_TRACK_ID, "timeline_start": _AUDIO_TIME, **_AUDIO_TRIM,
+    _audio_command("set_track", {"track_id": _AUDIO_TRACK_ID, "timeline_start": _AUDIO_CLIP_TIME, **_AUDIO_TRIM,
                                  "monitor_gain": {"type": "number", "minimum": 0, "maximum": 1},
-                                 "monitor_mute": {"type": "boolean"}},
-                   ("in_sample", "out_sample", "monitor_gain", "monitor_mute"),
-                   {key: [other for other in ("in_sample", "out_sample", "monitor_gain", "monitor_mute") if other != key]
-                    for key in ("in_sample", "out_sample", "monitor_gain", "monitor_mute")}),
+                                 "muted": {"type": "boolean"}},
+                   ("in_sample", "out_sample", "monitor_gain", "muted"),
+                   {key: [other for other in ("in_sample", "out_sample", "monitor_gain", "muted") if other != key]
+                    for key in ("in_sample", "out_sample", "monitor_gain", "muted")}),
     _audio_command("replace_track", {"track_id": _AUDIO_TRACK_ID, "receipt_id": _AUDIO_HANDLE,
-                                     "timeline_start": _AUDIO_TIME, **_AUDIO_TRIM}, tuple(_AUDIO_TRIM), _AUDIO_TOGETHER),
+                                     "timeline_start": _AUDIO_CLIP_TIME, **_AUDIO_TRIM}, tuple(_AUDIO_TRIM), _AUDIO_TOGETHER),
     _audio_command("remove_track", {"track_id": _AUDIO_TRACK_ID, "dependent_ids": _AUDIO_DEPENDENT_IDS}),
-    _audio_command("create_signal", {"receipt_id": _AUDIO_HANDLE, **_AUDIO_OUTPUT, "spectrum_history": _AUDIO_HISTORY},
-                   ("spectrum_history",)),
+    _audio_command("create_signal", {"receipt_id": _AUDIO_HANDLE, **_AUDIO_OUTPUT, "spectrum_history_ms": _AUDIO_HISTORY},
+                   ("spectrum_history_ms",)),
     _audio_command("edit_signal", {"signal_id": _AUDIO_SIGNAL_ID,
                                    "offset_ms": {"type": "integer", "minimum": -1000, "maximum": 1000}}),
     _audio_command("edit_signal", {"signal_id": _AUDIO_SIGNAL_ID, "receipt_id": _AUDIO_HANDLE,
-                                   "modulator_id": _SHADER_MOD_ID, "label": _AUDIO_LABEL,
+                                   "modulator_id": _SHADER_MOD_ID, "name": _AUDIO_NAME,
                                    "output_min": {"type": "number"}, "output_max": {"type": "number"},
-                                   "spectrum_history": _AUDIO_HISTORY},
-                   ("modulator_id", "label", "output_min", "output_max", "spectrum_history"),
-                   {**{key: [other for other in ("modulator_id", "label", "output_min", "output_max") if other != key]
-                       for key in ("modulator_id", "label", "output_min", "output_max")},
-                    "spectrum_history": ["modulator_id", "label", "output_min", "output_max"]}),
+                                   "spectrum_history_ms": _AUDIO_HISTORY},
+                   ("modulator_id", "name", "output_min", "output_max", "spectrum_history_ms"),
+                   {**{key: [other for other in ("modulator_id", "name", "output_min", "output_max") if other != key]
+                       for key in ("modulator_id", "name", "output_min", "output_max")},
+                    "spectrum_history_ms": ["modulator_id", "name", "output_min", "output_max"]}),
     # Shaping alone: the signal spec and its curve are kept, so no receipt (the way History length changes).
     _audio_command("edit_signal", {"signal_id": _AUDIO_SIGNAL_ID, "modulator_id": _SHADER_MOD_ID,
-                                   "label": _AUDIO_LABEL, "output_min": {"type": "number"},
-                                   "output_max": {"type": "number"}, "spectrum_history": _AUDIO_HISTORY},
-                   ("spectrum_history",)),
+                                   "name": _AUDIO_NAME, "output_min": {"type": "number"},
+                                   "output_max": {"type": "number"}, "spectrum_history_ms": _AUDIO_HISTORY},
+                   ("spectrum_history_ms",)),
     _audio_command("create_set", {"specs": {"type": "array", "minItems": 4, "maxItems": 4,
                                             "items": _shader_closed({"receipt_id": _AUDIO_HANDLE, **_AUDIO_OUTPUT})}}),
     _audio_command("remove_signal", {"signal_id": _AUDIO_SIGNAL_ID, "dependent_ids": _AUDIO_DEPENDENT_IDS}),
@@ -3575,7 +3574,9 @@ _AUDIO_WAIT_SENTENCE = "Pass wait_s 25 instead of calling again. wait_s bounds t
 SHADER_EXTENSION_TOOLS = [
     _tool_def("shader_list_assets", "Use to list Shaders (saved, draft and incomplete) or find one by name. Optional shelf (builtin, "
                                     "user, project), search, limit and cursor. Omit project_context_witness the first time: the reply "
-                                    "returns it. Each row's base (working_revision, document_hash, source_hash) can be sent as-is to "
+                                    "returns it. Format-2 pages include flagged id, name, migration_status needs_update and reason. "
+                                    "A closed user or project shelf returns shader_library_needs_update. Ask the user to start the update in Settings > Storage. "
+                                    "Each saved row's base (working_revision, document_hash, source_hash) can be sent as-is to "
                                     "write tools such as shader_duplicate_asset or shader_rename_asset. Results are cached; pass "
                                     "refresh=\"all\" or \"id,id\" to reread.",
               {"project_context_witness": _SHADER_TEXT,
@@ -3585,11 +3586,18 @@ SHADER_EXTENSION_TOOLS = [
                "limit": {"type": "integer", "minimum": 1, "maximum": 50},
                "refresh": {"type": "string", "maxLength": 6449,
                            "pattern": r"^(all|[A-Za-z0-9_-]{1,128}(,[A-Za-z0-9_-]{1,128}){0,49})$"}}),
-    _tool_def("shader_get_asset_state", "Use to read a Shader's saved values and its saved base (working_revision, document_hash, "
-                                        "source_hash: the exact saved version, needed by most write tools), plus title, tags, writable "
+    _tool_def("shader_retry_migration", "Retry one flagged Shader with the native Try again operation. Pass its shader_id and "
+                                        "current project_context_witness from shader_list_assets. Reports updated or needs_update "
+                                        "with the reason and verified backup_location when still flagged. Whole-library update, "
+                                        "retry and restore are human actions.",
+              {"shader_id": _SHADER_PACKAGE_ID, "project_context_witness": _WORKSPACE_WITNESS},
+              ["shader_id", "project_context_witness"]),
+    _tool_def("shader_get_asset_state", "Read the format-2 saved, unaccepted or mounted values by canonical channel address and their "
+                                        "provenance, applicable unit generations and ranges. The base identifies the exact saved version. "
+                                        "Also returns name, tags, writable "
                                         "and inputs. Pass shader {origin, shaderId}; project_context_witness is optional (project-wide; if "
                                         "omitted, a native shader_list_assets read supplies it). Any shelf, open or not "
-                                        "(Built-ins too). include [\"parameters\"] adds every parameter definition (label, help, group, "
+                                        "(Built-ins too). include [\"parameters\"] adds identified declarations in display order (name, help, group, "
                                         "range, options); include [\"source\"] adds the saved GLSL as {\"source.glsl\": text, "
                                         "\"modules/x.glsl\": text} (up to 192 KB); include [\"input_sources\"] adds, per image input of a My Library Shader, "
                                         "where the image came from {name, render_name, source}. reframe_cameras lists the saved Reframe cameras in order "
@@ -3673,7 +3681,7 @@ SHADER_EXTENSION_TOOLS = [
               {**_OUTPUT_OWNER, "output_path": _ABS_PATH,
                "expected_presets": {"type": "array", "maxItems": 32, "items": _shader_closed({
                    "id": _NATIVE_HISTORY_CHECKPOINT, "revision": {"type": "integer", "minimum": 1},
-                   "envelope_hash": _SHADER_DIGEST})},
+                   "preset_hash": _SHADER_DIGEST})},
                "expected_provenance_hash": {"oneOf": [_SHADER_DIGEST, {"type": "null"}]}},
               _OUTPUT_OWNER_REQUIRED + ["expected_presets", "expected_provenance_hash"]),
     _tool_def("shader_export_to_project", "Use to copy a saved Shader (with Presets, resources, credits and originals) into another existing "
@@ -3694,22 +3702,22 @@ SHADER_EXTENSION_TOOLS = [
               ["shader", "project_context_witness"]),
     _tool_def("shader_get_presets", "Use to list a Shader's saved Presets (named value snapshots). Pass shader; "
                                   "project_context_witness is optional (if omitted, a native shader_list_assets read supplies it). "
-                                  "Returns ids and envelope hashes, no source or pixels.",
+                                  "Returns names, ids, presets/<id>.json and canonical preset_hash values.",
               _NATIVE_SHADER_TARGET, ["shader"]),
     _tool_def("shader_save_preset", "Use to save the Shader's current saved values as a named Preset (to set a value and save "
-                                  "it as a Preset in one call, use shader_edit: set [\"values\",\"<id>\"] plus create "
-                                  "[\"presets\",\"<preset id>\"]). Pass shader, project_context_witness "
-                                  "(freshness token, from get_live_context(view=\"shader\")), a fresh request_id and title. base is "
+                                  "it as a Preset in one call, use shader_edit: set [\"scene.json\",\"channels\",\"param/<id>\",\"value\"] plus create "
+                                  "[\"presets/<preset id>.json\"]). Pass shader, project_context_witness "
+                                  "(freshness token, from get_live_context(view=\"shader\")), a fresh request_id and name. base is "
                                   "optional (omitted = the saved head; the person's edits still win). Optional preset_id (or id) plus "
-                                  "expected_preset_envelope_hash replaces an existing Preset. Library Shader: library_intent and "
+                                  "expected_preset_hash replaces an existing Preset. Library Shader: library_intent and "
                                   "confirmation_scope are filled for you. Open Shader: studio_surface_id. The reply's base feeds "
                                   "the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "title": {"type": "string", "minLength": 1, "maxLength": 256},
+               "name": {"type": "string", "minLength": 1, "maxLength": 256},
                "include_overrides": {"type": "boolean"}, "preset_id": _NATIVE_HISTORY_CHECKPOINT,
-               "expected_preset_envelope_hash": _SHADER_DIGEST,
+               "expected_preset_hash": _SHADER_DIGEST,
                "seen": _SEEN},
-              ["shader", "project_context_witness", "request_id", "title"]),
+              ["shader", "project_context_witness", "request_id", "name"]),
     _tool_def("shader_apply_preset", "Use to apply a saved Preset: shader_apply_preset {shader, name} (or preset_id); "
                                    "a name and preset_id that disagree are refused. "
                                    "If project_context_witness is omitted, a native shader_list_assets read supplies it. "
@@ -3717,41 +3725,41 @@ SHADER_EXTENSION_TOOLS = [
                                    "reply with shader_get_operation {shader, scope:\"asset\", request_id, "
                                    "project_context_witness} using the reply's values; never resend the short form. "
                                    "Explicit project_context_witness and request_id are also accepted. base is optional, as is "
-                                   "expected_preset_envelope_hash (omitted = the saved head and the Preset as it is now; "
+                                   "expected_preset_hash (omitted = the saved head and the Preset as it is now; "
                                    "the person's edits still win). Library Shader: library_intent and confirmation_scope are filled "
                                    "for you. Open Shader: studio_surface_id. GLSL changes need separate policy. "
                                    "The reply's base feeds the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_envelope_hash": _SHADER_DIGEST,
+               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_hash": _SHADER_DIGEST,
                "name": {"type": "string", "minLength": 1, "maxLength": 256,
-                        "description": "The Preset's title, instead of preset_id."},
+                        "description": "The Preset's name, instead of preset_id."},
                "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as preset_id (the shader_get_presets field)."},
-               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_envelope_hash."},
+               "preset_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_hash."},
                "seen": _SEEN},
               ["shader"]),
     _tool_def("shader_rename_preset", "Use to rename a saved Preset. Pass shader, project_context_witness (freshness token, from "
-                                    "get_live_context(view=\"shader\")), request_id, the Preset by name (its current title) or "
-                                    "preset_id, and title (the new name). base is optional, and so is expected_preset_envelope_hash. "
+                                    "get_live_context(view=\"shader\")), request_id, the Preset by name (its current name) or "
+                                    "preset_id, and new_name. base is optional, and so is expected_preset_hash. "
                                     "Library Shader: library_intent and confirmation_scope are filled for you. Open Shader: studio_surface_id. The reply's base feeds the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_envelope_hash": _SHADER_DIGEST,
+               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_hash": _SHADER_DIGEST,
                "name": {"type": "string", "minLength": 1, "maxLength": 256,
-                        "description": "The Preset's title, instead of preset_id."},
+                        "description": "The Preset's name, instead of preset_id."},
                "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as preset_id (the shader_get_presets field)."},
-               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_envelope_hash."},
-               "title": {"type": "string", "minLength": 1, "maxLength": 256},
+               "preset_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_hash."},
+               "new_name": {"type": "string", "minLength": 1, "maxLength": 256},
                "seen": _SEEN},
-              ["shader", "project_context_witness", "request_id", "title"]),
+              ["shader", "project_context_witness", "request_id", "new_name"]),
     _tool_def("shader_delete_preset", "Use to delete a saved Preset. Pass shader, project_context_witness (freshness token, from "
-                                    "get_live_context(view=\"shader\")), request_id and the Preset by name (its title) or preset_id. "
-                                    "base is optional, and so is expected_preset_envelope_hash. Library Shader: library_intent and confirmation_scope are filled for you. Open Shader: studio_surface_id. Old revisions "
+                                    "get_live_context(view=\"shader\")), request_id and the Preset by name (its name) or preset_id. "
+                                    "base is optional, and so is expected_preset_hash. Library Shader: library_intent and confirmation_scope are filled for you. Open Shader: studio_surface_id. Old revisions "
                                     "keep their copy. The reply's base feeds the next write.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_envelope_hash": _SHADER_DIGEST,
+               "preset_id": _NATIVE_HISTORY_CHECKPOINT, "expected_preset_hash": _SHADER_DIGEST,
                "name": {"type": "string", "minLength": 1, "maxLength": 256,
-                        "description": "The Preset's title, instead of preset_id."},
+                        "description": "The Preset's name, instead of preset_id."},
                "id": {**_NATIVE_HISTORY_CHECKPOINT, "description": "Same as preset_id (the shader_get_presets field)."},
-               "envelope_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_envelope_hash."},
+               "preset_hash": {**_SHADER_DIGEST, "description": "Same as expected_preset_hash."},
                "seen": _SEEN},
               ["shader", "project_context_witness", "request_id"]),
     _tool_def("shader_checkpoint", "Seals the current version as a named restore point; edits otherwise autosave without new "
@@ -3906,8 +3914,9 @@ SHADER_EXTENSION_TOOLS = [
                                      "request_id (fresh UUID), shader {origin:\"user\", shaderId}, project_context_witness (freshness "
                                      "token, from get_live_context(view=\"shader\")), base (from the previous write reply or "
                                      "shader_list_assets) and title; library_intent and confirmation_scope are filled for you. No "
-                                     "studio surface. To change the title inside the package use shader_edit [\"meta\",\"title\"]. "
-                                     "For a lost reply call shader_get_operation with the same request_id. expected_working_digest "
+                                     "studio surface. Format 2 rename writes meta.name and keeps meta.tags; to edit only the package "
+                                     "name use shader_edit [\"meta\",\"name\"] ([\"meta\",\"title\"] is retired). For a lost reply "
+                                     "call shader_get_operation with the same request_id. expected_working_digest "
                                      "defaults to base.document_hash. The reply's base feeds the next write.",
               {"shader": _USER_SHADER_REF, "project_context_witness": _NATIVE_SHADER_TARGET["project_context_witness"],
                "request_id": _NATIVE_SHADER_REQUEST_ID,
@@ -4015,7 +4024,8 @@ SHADER_EXTENSION_TOOLS = [
                                      "(optional title and space). action \"paste\" saves source you supply as an unmodified original with unknown licence "
                                      "(optional title; never reads local files). Pass request_id and project_context_witness "
                                      "(freshness token, from get_live_context(view=\"shader\") or shader_list_assets). Returns the new Shader and its "
-                                     "base. It is not opened; use shader_open_asset. Recover a lost reply with shader_get_operation "
+                                     "base. It is not opened; use shader_open_asset. If a library needs updating, the tool returns "
+                                     "shader_library_needs_update. Ask the user to start the update in Settings > Storage. Recover a lost reply with shader_get_operation "
                                      "scope \"creation\" and the same request_id.",
               {"request_id": _NATIVE_SHADER_REQUEST_ID,
                "project_context_witness": _NATIVE_WORKSPACE_WITNESS,
@@ -4055,11 +4065,11 @@ SHADER_EXTENSION_TOOLS = [
               ["request_id", "project_context_witness", "input_path", "collision_intent"]),
     _tool_def("shader_set_capture", "Use to set the random seed or the saved capture defaults of the open Shader. action \"live_seed\" "
                                     "with seed (uint32) changes only the current preview; action \"defaults\" with the full "
-                                    "capture_defaults edits the unsaved draft until the user Saves. Pass shader, "
+                                    "capture_defaults and schema:2 edits the unsaved draft until the user Saves. Use fps [numerator, denominator]. Pass shader, "
                                     "project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
                                     "studio_surface_id, request_id. Never sends pointer input. After a lost reply call "
                                     "shader_get_operation with the same request_id.",
-              {**_MOUNTED_SHADER_FIELDS, "action": {"enum": ["live_seed", "defaults"]},
+              {**_MOUNTED_SHADER_FIELDS, "action": {"enum": ["live_seed", "defaults"]}, "schema": _SHADER_FORMAT,
                "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
                "capture_defaults": _CAPTURE_DEFAULTS, "seen": _SEEN}, _MOUNTED_SHADER_REQUIRED + ["action"]),
     _tool_def("shader_control_clock", "Use to play, pause or seek the open Shader's preview clock. Pass shader, project_context_witness "
@@ -4103,9 +4113,9 @@ SHADER_EXTENSION_TOOLS = [
                                    "receipts come from the audio_prepare_* tools. It saves itself; a saved reply carries "
                                    "save and the next base. While the person holds the code lease it refuses stale_lease. "
                                    "After a lost reply call shader_get_operation with scope \"asset\" and the same request_id; "
-                                   "never resend under a new id. create_signal and edit_signal with modulator_id, label and "
-                                   "output_min/max (no receipt_id keeps the curve) take spectrum_history "
-                                   "{length_ms 1000|2000|4000|8000} or null, for a Spectrum signal only; a scalar "
+                                   "never resend under a new id. create_signal and edit_signal with modulator_id, name and "
+                                   "output_min/max (no receipt_id keeps the curve) take spectrum_history_ms "
+                                   "1000|2000|4000|8000 or null, for a Spectrum signal only; a scalar "
                                    "modulator cannot become a spectrum (measurement_shape, history_unsupported).",
               {"request_id": _NATIVE_SHADER_REQUEST_ID, "owner": _AUDIO_OWNER, "command": _AUDIO_COMMAND},
               ["request_id", "owner", "command"]),
@@ -4194,8 +4204,10 @@ next(row for row in SHADER_EXTENSION_TOOLS if row["name"] == "shader_request_pre
 # template/source and seek time. The client still rejects exclusive mixtures.
 for _name, _variants in {
     "shader_set_capture": [
-        {"properties": {"action": {"const": "live_seed"}}, "required": ["seed"], "not": {"required": ["capture_defaults"]}},
-        {"properties": {"action": {"const": "defaults"}}, "required": ["capture_defaults"], "not": {"required": ["seed"]}},
+        {"properties": {"action": {"const": "live_seed"}}, "required": ["seed"],
+         "not": {"anyOf": [{"required": ["schema"]}, {"required": ["capture_defaults"]}]}},
+        {"properties": {"action": {"const": "defaults"}}, "required": ["schema", "capture_defaults"],
+         "not": {"required": ["seed"]}},
     ],
 }.items():
     next(tool for tool in SHADER_EXTENSION_TOOLS if tool["name"] == _name)["inputSchema"]["oneOf"] = _variants
@@ -4920,6 +4932,7 @@ class HextileMcpServer:
             "shader_export_bundle": self._shader_export_bundle,
             "shader_export_to_project": self._shader_export_to_project,
             "shader_list_assets": self._shader_list_assets,
+            "shader_retry_migration": lambda args: self.client.retry_shader_migration(args),
             "shader_get_history": self._shader_get_history,
             "shader_get_presets": self._shader_get_presets,
             "shader_save_preset": self._shader_save_preset,
@@ -5028,14 +5041,17 @@ class HextileMcpServer:
                     },
                     "instructions": (
                         "Start with get_guide(name=\"recipes\"): one line per task with the exact tool and arguments. "
-                        "Orient with one get_live_context(view=\"shader\"); edit a Shader by shader_id with shader_edit, "
+                        "Orient with one get_live_context(view=\"shader\"); edit a Shader by shader_id with shader_edit "
+                        "(send schema:2 with canonical member paths such as scene.json or presets/<id>.json and exact fraction times), "
                         "it saves itself, and one shader_edit call can batch several edits (for example delete a parameter together with "
                         "the code change that stops using it); register_shader_update is only for the file-workspace flow. "
                         "get_live_context only describes the Shader on screen: shader_edit and shader_get_asset_state work on any "
                         "My Library Shader by id without opening it, and its project_context_witness is project-wide (valid for every Shader). "
                         "A Shader not on screen takes lease {\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace for it "
                         "(read the lease there only after a 409 stale_lease). Set a value and save it as a Preset in one shader_edit "
-                        "(set [\"values\",\"<id>\"] plus create [\"presets\",\"<preset id>\"]). "
+                        "(set [\"scene.json\",\"channels\",\"param/<id>\",\"value\"] plus create [\"presets/<preset id>.json\"]). "
+                        "Old-format Shaders and retired addresses return unsupported_version; whole-library Start, Retry and Restore "
+                        "are human actions (per-Shader shader_retry_migration is the shared native retry). "
                         "A 403 \"No document is open\" or connected:false means nothing is open: do not poll or retry; "
                         "ask the user to open a document or the Shader Workshop, then try once. "
                         "Every Shader write reply carries base: pass it to the next write instead of re-reading. "
@@ -6094,6 +6110,8 @@ class HextileMcpServer:
 
     def _version_mismatch(self, exc: HextileClientError) -> HextileClientError:
         """A missing route or an unknown reply shape names the side to update when versions differ."""
+        if exc.code == "unsupported_version" and exc.status_code == 422:
+            return exc
         try:
             route_missing = exc.status_code == 404 and json.loads(exc.body or "{}").get("detail") == "Not Found"
         except (ValueError, AttributeError):

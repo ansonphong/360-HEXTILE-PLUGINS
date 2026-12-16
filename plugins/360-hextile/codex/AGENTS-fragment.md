@@ -14,7 +14,7 @@
 Full one-line index with arguments: `get_guide(name="recipes")`; long examples: `get_guide(name="recipes-detail")`. Shader specifics: the `shader` skill's Top 20.
 
 1. What Shader is open → `get_live_context(view="shader")`.
-2. Change a Shader parameter, value, clock or timeline → `shader_edit {"shader_id":..,"request_id":..,"edits":[{"op":"set","address":["parameters","<id>","label"],"value":".."}]}` (addresses in the recipes guide).
+2. Change a Shader parameter, value, clock or playback → `shader_edit {"schema":2,"shader_id":..,"request_id":..,"edits":[{"op":"set","address":["scene.json","channels","param/<id>","value"],"value":0.7}]}` (format-2 addresses in the recipes guide; old-format addresses return `unsupported_version`).
 3. Edit Shader code, add or remove a slider → `shader_edit` `["code"]` with every file and the lease (`shader` skill).
 4. Rename, duplicate or delete a Shader → `shader_rename_asset` / `shader_duplicate_asset` / `shader_delete_asset` (My Library only).
 5. Play, pause or seek the Shader → `shader_control_clock` (on screen).
@@ -35,7 +35,7 @@ Install id: **`360-hextile@360-hextile`**. Marketplace `360-hextile`. Skill `360
 
 See `references/agent-lexicon.md` for locked words, the complementarity card, and `REFUSE_*` strings.
 
-For Shader work, invoke the installed **`shader`** skill (`/360-hextile:shader` on Claude) using this host's observed syntax. It owns the package: `shader.json`, `source.glsl`, `modules/**/*.glsl`, `provenance.json`, resources, originals and an optional cover. Edit My Library Shaders (and Built-ins in dev mode) with `shader_edit`; it saves each accepted batch. Project Shaders are read-only to agents; edit a My Library copy. Read each outcome. Watch compile. Send `seen` for a unit a human has edited. Only the human moves the lease, with Take control or Hand back. Read `get_guide` `best-practices`, `recipes`, `workflow-schema` and `website-index`, and the human page https://360hextile.com/docs/create/shader. A docs page does not prove the running APP or an installed host. Git CLI actions need a separate user instruction; MCP supplies no Git tool. For Playable Shaders, one Enter-blast request creates the parameter, the GLSL term, the gate channel, the key binding, the BLAST envelope and the driver together in `shader.json`. Control authoring never arms Interact, presses keys, changes live pose or writes Project presets. This hub remains the general Workflow automation entry.
+For Shader work, invoke the installed **`shader`** skill (`/360-hextile:shader` on Claude) using this host's observed syntax. It owns the format-2 package: `shader.json` declarations and host settings, required `scene.json` values/drivers, optional `presets/<id>.json` and `timelines/<id>.json`, `source.glsl`, `modules/**/*.glsl`, `provenance.json`, resources, originals and an optional cover. Edit My Library Shaders (and Built-ins in dev mode) with `shader_edit` (always `"schema":2`, canonical member paths and exact fraction times); it saves each accepted batch. Project Shaders are read-only to agents; edit a My Library copy. Read each outcome. Watch compile. Send `seen` for a unit a human has edited. Only the human moves the lease, with Take control or Hand back. Read `get_guide` `best-practices`, `recipes`, `workflow-schema` and `website-index`, and the human page https://360hextile.com/docs/create/shader. A docs page does not prove the running APP or an installed host. Git CLI actions need a separate user instruction; MCP supplies no Git tool. For Playable Shaders, one Enter-blast request creates the parameter, GLSL term, gate channel, key binding, BLAST envelope and driver across `shader.json` and `scene.json`. Control authoring never arms Interact, presses keys, changes live pose or writes Project presets. 1.4.0 keeps scene playback; active authored timelines, key/timeline authoring and scoped render requests need Keyframes V3 (`shader_needs_keyframes_v3`). Old-format files, links, bundles, presets and retired addresses return `unsupported_version` (“This Shader was made with an older version.”). Whole-library Start, Retry and Restore are human actions; get flagged rows from `shader_list_assets` pages and use `shader_retry_migration` per id, then the read-only rebuild recipe for rows still flagged. This hub remains the general Workflow automation entry.
 
 For Fractal Workshop, invoke the installed **`fractal`** skill. It owns fresh context, actual current renderer ownership, closed edits, session transport, Save and Save As, and native sequence or folder publication. Shader and Fractal keep their native validation and saved receipts.
 
@@ -81,6 +81,9 @@ Do not invent endpoints, do not hang, do not shell-sleep-poll forever without `g
 | HTTP 422 with validation detail | Bad overrides / missing input | Fix overrides; re-validate |
 | HTTP 402 | License gate | Open Help > License… and follow the access result |
 | HTTP 409 on save | Id already exists | New id, or delete only if the user asked |
+| “This Shader was made with an older version.” / `unsupported_version` | Old-format Shader or retired address/shape | Use the current format-2 schema and member paths; nothing was saved. An old APP reply asks to update 360 Hextile |
+| “This Shader operation needs Keyframes V3.” / `shader_needs_keyframes_v3` | 1.4.0 refuses timeline/key or scoped render work | Keep timeline members untouched; use scene playback and explicit render timing |
+| Flagged Shader (`migration_status: "needs_update"`) | Per-Shader conversion was refused; whole-library controls are human actions | Retry that id with `shader_retry_migration` and the current witness; if still flagged, use the read-only rebuild recipe |
 
 The MCP process **stays up** when the app is down. Retry tools after launch — do not restart the agent session unless the user asks.
 
@@ -224,8 +227,8 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `remove_hotkey_binding` | Remove one assigned Hotkey chord | **yes** |
 | `restore_hotkey` | Restore one Hotkey to its factory bindings | **yes** |
 | `reset_hotkeys` | Clear Hotkey binding overrides; the single-key switch stays | **yes** |
-| `get_shader_parameters` | Read current mounted parameter IDs, values, human revisions, commit and revision | no |
-| `shader_edit` | Edit one Shader package. Each edit is set, create, reshape or delete on one address. Send seen for a unit a human has edited. The same request_id returns the recorded result | **yes** |
+| `get_shader_parameters` | Read displayed declarations in order with values, names, canonical channel addresses, unit generations, ranges, commit and revision | no |
+| `shader_edit` | Edit one format-2 Shader package (requires schema 2). Each edit is set, create, reshape, delete or move on one canonical address. Send seen for a unit a human has edited. The same request_id returns the recorded result | **yes** |
 | `preflight_shader_sequence` | Check a confirmed saved Shader revision, exact rational interval and explicit native output; returns a deterministic sequence ID before queueing | no |
 | `inspect_shader_sequence_output` | Inspect one chosen destination using native metadata; retain its identity and fingerprint before explicit Continue | no |
 | `render_shader_sequence` | Submit the exact saved-native direct PNG/JPG/EXR or explicit deferred request once; retain the preflight ID/hash and original key | **yes** |
@@ -233,9 +236,9 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `control_shader_sequence` | Continue an inspected request, Stop the observed run, resume an admitted job, or control the exact publication attempt; reconcile unknown replies | **yes** |
 | `preflight_shader_sequence_export` | Check verified masters and an explicitly chosen existing local folder, PNG, JPG, or EXR, plus an optional `video` MP4 of the exported frames; retain the fingerprint and attempt ID | no |
 | `export_shader_sequence` | Publish only that exact preflighted folder intent, then encode its MP4 when `video` was given (status in `folder_export.video_output`); GET the known ID/attempt after an uncertain reply | **yes** |
-| `open_shader_workspace` | File-workspace flow (to only read code or parameter help, use `shader_get_asset_state` with `include:["source","parameters"]`). Send shader_id and request_id only. Returns the lease, commit, revision and `workspace_path` (`<dir>/workspace`); read saved files from the sibling `<dir>/revisions/<NNNNNN>/`, the current saved copy | **yes** |
-| `register_shader_update` | File-workspace flow only: register the package digest and save. Never after `shader_edit`. Send the lease and seen | **yes** |
-| `get_shader_update` | Read the recorded save for one request_id: merge, compile, commit and revision | no |
+| `open_shader_workspace` | File-workspace flow (to only read code or parameter help, use `shader_get_asset_state` with `include:["source","parameters"]`). Send shader_id and request_id only. Returns schema 2, the lease, commit, revision and `workspace_path` (`<dir>/workspace`) holding `shader.json`, `scene.json`, presets, timelines and code text; read saved files from the sibling `<dir>/revisions/<NNNNNN>/`, the current saved copy | **yes** |
+| `register_shader_update` | File-workspace flow only: register the package digest and save. Never after `shader_edit`. Send schema 2, the lease and seen | **yes** |
+| `get_shader_update` | Read the recorded save for one request_id: merge, compile, commit and revision (also resolves lost `shader_edit` and `register_shader_update`) | no |
 | `request_shader_doctor` | Start one on-demand GPU Doctor pass for the clean, previewed Builtin, My Library or Project Shader with its actual private captured frame; keep the UUID for polling | **yes** |
 | `get_shader_doctor` | Poll the exact Doctor request UUID and witness for bounded diagnostics without source, pixels or overlay mask | no |
 | `get_fractal_context` | Read the mounted Fractal workshop: SHA scene revision, registry targets, retained orphans, capabilities, and numeric base/effective values. Not a grant | no |
@@ -301,7 +304,13 @@ The proxy forwards only to APP loopback and supplies `X-Hextile-Mcp-Session`. Do
 ### Selection guide
 
 For saved Shader animation, after `shader_edit` read each outcome and compile,
-then reread the saved identity/hashes and Project witness. Require
+then reread the saved identity/hashes and Project witness. Format-2 edits use
+canonical member paths (`scene.json`, `presets/<id>.json`, `timelines/<id>.json`),
+channel addresses (`param/<id>`, `reframe/<id>/<field>`), typed formula refs,
+exact fraction times, move witnesses (`born`, `placement`, `before_born`,
+`before_placement`) and canonical preset hashes. 1.4.0 plays the scene; an
+active authored timeline, key/timeline edit or scoped render request refuses
+with `shader_needs_keyframes_v3`. Require
 `get_capabilities.native_render.contract:"native-render/1"`. Preflight and submit
 the same exact request/key using `preflight_shader_sequence` →
 `render_shader_sequence`, then poll `get_shader_sequence`. Direct PNG/JPG/EXR carries
@@ -470,7 +479,7 @@ curl -s http://127.0.0.1:8000/api/360-lora/jobs/00000000-0000-4000-8000-00000000
 
 ## Not in this plugin
 
-`start_wizard`, `compile_config`, `upscale_image`, `list_worlds`, `list_presets`, run-ledger resume, in-place workflow UPDATE, Pattern generate. Do not invent those tools. Batch is the eleven `*_batch*` tools above — not `run_workflow` per file, not a Sequence, not `/api/batch-convert`. Never put a Batch job id into `get_status` / `cancel_run`.
+`start_wizard`, `compile_config`, `upscale_image`, `list_worlds`, `list_presets`, run-ledger resume, in-place workflow UPDATE, Pattern generate, and whole-library Shader migration Start/Retry/Restore (human actions in the update prompt or Settings > Storage; only per-Shader `shader_retry_migration` is an MCP tool). Do not invent those tools. Batch is the eleven `*_batch*` tools above — not `run_workflow` per file, not a Sequence, not `/api/batch-convert`. Never put a Batch job id into `get_status` / `cancel_run`.
 
 ## Min app version
 

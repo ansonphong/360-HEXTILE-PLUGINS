@@ -92,6 +92,47 @@ frozen source uses the retired format, or `shader_source_unavailable` when the
 frozen source cannot be read. Read, list and delete still work; start a new
 render instead of retrying Continue with altered source.
 
+### Shader format-2 render requests and status
+
+Current Shaders are format 2 (`hexshader: 2`): `shader.json` declarations and
+host settings, required `scene.json` values/drivers, optional
+`presets/<id>.json` and `timelines/<id>.json`, code and asset closure. Shader
+MCP reads and writes carry `schema: 2`. Saved capture rate is `capture.fps`
+`[numerator, denominator]`; `shader_set_capture` action `defaults` requires
+`"schema":2` and the complete `capture_defaults` with `fps` (there is no
+`frame_rate`); action `live_seed` takes `seed` only. Old-format files, links,
+bundles, presets and retired payload shapes/addresses refuse with
+`unsupported_version` and “This Shader was made with an older version.” (or
+“Update 360 Hextile to use the Shader format-2 MCP contract.” for an old APP
+reply) with zero writes.
+
+1.4.0 plays the scene (`animation.on`/`selected: null`). A readable active
+authored timeline needs Keyframes V3: preview, rendering, playback/edit requests
+that require playing it, key/timeline authoring (`keys`, `muted`,
+`timelines/...`, non-null `animation.selected`) and scoped render requests
+(`scope`, `render_scope`, `timeline_id`, `timeline`, `keyframes`, `keys`) refuse
+with `shader_needs_keyframes_v3` and “This Shader operation needs Keyframes V3.”
+Preserve timeline files untouched; use explicit `start_time`, `end_time`,
+`frame_rate` and `frame_count` on the existing render tools.
+
+Render status, cancellation and request lookup stay on the original identities:
+preview uses `shader_request_preview` → `shader_get_preview` →
+`shader_release_preview` with the original UUID (a `cancel_pending` release
+keeps cleanup pending); stills use `shader_preflight_still_export` →
+`shader_export_still` → `shader_get_output_job` / `shader_stop_output_job` with
+the export `request_id` and profile, separate from still preflight and from
+preview; sequences use `get_shader_sequence` for status and
+`control_shader_sequence` for `stop` (observed `run_id`), `resume`, `continue`
+(exact inspected request plus `inspection_fingerprint`), `start_over`,
+export attempts (`attempt_id`), MP4 encode (`encode_id`) and
+`retry_companions` (rewrites only soundtrack files). Preview and applied input
+capture stay distinct (`shader_capture_sequence_input` is separate). Lost
+Shader writes resolve by the original request ID: `get_shader_update` for
+`shader_edit`/`register_shader_update`; `shader_get_operation` with scope
+`asset`, `creation`, `library`, `project` or `output`; sequence and output
+lookups use the known preflight `sequence_id` + `request_hash`, attempt ID or
+output request ID. Never mint a new key after an uncertain reply.
+
 
 Full-quality Shader inspection advertises `native_render.shader_preview.profile`
 `shader-export-preview/2`. `shader_request_preview` adds required `mode:"still"|
@@ -236,13 +277,32 @@ Use the existing status, cancellation and original-request recovery tools.
 
 ## Library Duplicate
 
-`shader_duplicate_asset` copies one exact saved Shader into My Library or the writable active Project. Built-ins are not a destination. A saved receipt reports `placement` as `placed` or `unavailable` and the copy as `shader` with `origin` and `shaderId`, plus the revision and hashes. `shader.origin` is the acknowledged shelf, and the receipt has no title field. Workshop keeps the copy title in its own confirmation; a missing or unavailable placement confirms that title and shelf without opening or selecting the copy. Replay and status use the original request ID and return the same created identity, including a known refusal; they do not create a second copy. Optional `folder_id` files the copy in one step: a My Library folder id (from `shader_get_library_organization`) or `null` for the top level. An unknown folder is refused with `folder_not_found` and nothing is created; the receipt's `folder_id` names where the copy actually landed (`null` if the folder vanished meanwhile). Without `folder_id` placement is unchanged.
+`shader_duplicate_asset` copies one exact saved Shader into My Library or the writable active Project. Built-ins are not a destination. A saved receipt reports `placement` as `placed` or `unavailable` and the copy as `shader` with `origin` and `shaderId`, plus the revision and hashes. `shader.origin` is the acknowledged shelf, and the receipt has no title field. Workshop keeps the copy name (`meta.name`) in its own confirmation; a missing or unavailable placement confirms that name and shelf without opening or selecting the copy. Replay and status use the original request ID and return the same created identity, including a known refusal; they do not create a second copy. Optional `folder_id` files the copy in one step: a My Library folder id (from `shader_get_library_organization`) or `null` for the top level. An unknown folder is refused with `folder_not_found` and nothing is created; the receipt's `folder_id` names where the copy actually landed (`null` if the folder vanished meanwhile). Without `folder_id` placement is unchanged.
 
 ## Shader package
 
-Mounted Shader parameter controls are live session values, not Workflow fields and not proof of a saved package. `get_shader_parameters` returns a bounded page of current IDs, values, metadata and optional human revisions alongside commit, revision, total `count`, `max_parameters` (1,024) and `next_cursor`. Pass an optional `limit` of 1–64 or continue with the returned cursor. A wide enum spans pages under the same id with `option_offset` and total `option_count`; merge its option ID and label slices. `truncated_option_labels` identifies labels projected to 300 characters. A changed revision or surface returns `page_changed`; restart from the first page. Structural edits use `shader_edit`.
+Mounted Shader parameter controls are live session values, not Workflow fields and not proof of a saved package. `get_shader_parameters` returns one `schema: 2` page of declarations in display order: each row has `id`, declaration metadata (current `name`, type, range, `options` as `{value, name}` when enum), current `value`, canonical `address` (`["scene.json","channels","param/<id>","value"]`) and applicable `human`/`born` generations; the page carries `range`, `selected_range`, `range_owner`, `commit`, `revision`, total `count`, `max_parameters` (1,024) and `next_cursor`. Pass optional `limit` 1–64 or continue with the returned cursor. A wide enum spans pages under the same id with `option_offset` and total `option_count`; combine value/name option slices by id. A changed revision or surface returns `page_changed`; restart from the first page. Structural edits use `shader_edit`.
 
-`shader.json` is not a `.hextile.json` Workflow. It holds the authored data. `source.glsl` and `modules/**/*.glsl` hold the code. No GLSL bodies belong in durable JSON. Include unused helpers. `shader.json` is at most 2 MiB. GLSL is at most 64 KiB in total, with at most 31 modules plus the entry, include depth at most 16, and a path of at most 256 bytes. `shader_edit` saves each accepted batch; Register saves only in the file-workspace flow. Read merge. Watch compile. See the installed `shader` skill and https://360hextile.com/docs/create/shader.
+`shader.json` is not a `.hextile.json` Workflow. Current Shaders are format 2 (`"hexshader": 2`): `meta` is `{name, tags}`; declaration families are display-ordered arrays with `id` (`parameters`, `inputs`, `modulators`, `reframe`, `controls.channels`, `controls.bindings`, `passes.buffers`, `soundtrack` lists); host blocks are `clock`, `playback` (`{fps:[n,d], loop}`, absent = loop on at 60 fps), `capture` (`fps:[n,d]`), `output`, `view`, `passes`, `controls`, `soundtrack`, `upgrade` (converter-only, read-only) and `animation: {on, selected}`. Required member `scene.json` is `{version: 1, range: {start, end}, selected_range?, channels: {address: entry}, audio?, detached?}`; optional `presets/<id>.json` and `timelines/<id>.json` each carry `version: 1`. Entries use canonical addresses (`param/<id>`, `param/<id>/<component>`, `param/<stop>/at|r|g|b`, `reframe/<camera id>/<field>`): `value` only at a parameter address, and one driver block (`source`, `mappings`, `expression`) at a one-number address; timelines also hold `keys`/`muted`. Stored times are reduced fraction strings, rates are `[n,d]` pairs, colours are `[r,g,b]` arrays, ramp stops are `{id,at,color}`, mappings are `{id, modulator|control, range|add}`, and formula refs are typed (`modulator`, `control`, `value`, `curve`, `broken`). No `values`, `drivers`, `order`, `timeline` or inline `presets`; old files, links, bundles and presets refuse `unsupported_version` (“This Shader was made with an older version.”) with zero writes. Scene, timeline and preset member versions are checked; damaged member reasons stay visible and raw bytes are preserved for repair. `source.glsl` and `modules/**/*.glsl` hold the code. No GLSL bodies belong in durable JSON. Include unused helpers. `shader.json` is at most 2 MiB. GLSL is at most 64 KiB in total, with at most 31 modules plus the entry, include depth at most 16, and a path of at most 256 bytes. `shader_edit` saves each accepted batch; Register saves only in the file-workspace flow. Read merge. Watch compile. See the installed `shader` skill and https://360hextile.com/docs/create/shader.
+
+Reads: `shader_get_asset_state` returns `schema: 2` with `saved_values`, `unaccepted_values` and `mounted_values` maps keyed by canonical channel address (for example `param/style`), `units` (`{address: [<member>, ...], human, born, placement}`), `range`, `selected_range`, `range_owner` (`scene.json` or `timelines/<id>.json`), declarations in display order for `include:["parameters"]`, `source`, compact `inputs` (slot id, member, filter), `reframe_cameras` in order and `input_sources`. `shader_get_presets` rows are `{id, name, member, preset_hash, revision, manifest_hash, frozen_document_revision, frozen_document_hash}`; `shader_get_history` keeps its schema-1 revision/checkpoint pages (current history starts fresh after the one-shot update; old history stays in the verified backup). Shader Audio reads and edits use `schema: 2`: `shader_get_audio` track rows carry `kind` (`sound`, `midi`, `curve`, `labels`), `name`, `muted`, `monitor_gain`/trims for sound only and exact fraction-string `timeline_start`; sound resources carry `name` and `channel_count`; `shader_edit_audio` commands use `name` (not `label`), `muted` (not `monitor_mute`) and `spectrum_history_ms` (`1000|2000|4000|8000` or null) on `create_signal` or a shaping `edit_signal`. Audio declarations live in `shader.json` `soundtrack` and clips in `scene.json` `audio`; `shader_edit` never edits them directly.
+
+### Shader migration
+
+`shader_list_assets` returns flagged Shaders on normal pages with `id`, `name`,
+`migration_status: "needs_update"` and a short `reason` (their `base` is
+null/absent). Flagged rows block open, edit and render.
+`shader_retry_migration` takes `shader_id` and the current
+`project_context_witness` from `shader_list_assets` and runs the same checked
+native operation as Try again; it returns `{schema: 2, id, name,
+migration_status: "updated"}` or `{schema: 2, id, name, migration_status:
+"needs_update", reason, backup_location}`. Whole-library Start, Retry and
+Restore are human actions in the update prompt or Settings > Storage; no MCP
+tool performs them. For a Shader still flagged, read its saved old values and
+code at `backup_location` without modifying the verified backup or old history,
+rebuild a current Shader or preset with checked tools, and report converted,
+rebuilt and still-flagged Shaders and values left to repair. Full steps:
+`get_guide(name="recipes-detail")`, "Migrate all my Shaders".
 
 ## Saved Sequence upscale
 
@@ -258,13 +318,13 @@ Scene-linear EXR supersampling uses the same strict CPU float resolve for native
 
 Before editing, use the installed Shader skill and its `references/authoring.md`.
 
-`open_shader_workspace` takes `shader_id` and `request_id` only and returns the lease, commit and revision. `shader_edit` sends set, create, reshape or delete on one address, plus `seen` and `lease` when the edit needs them, and saves each accepted batch. `register_shader_update` is only for the file-workspace flow. Read merge. Watch compile. Prepare failure is `prepare: failed` plus diagnostics. A repair uses a new request id. The same request id returns the recorded result.
+`open_shader_workspace` takes `shader_id` and `request_id` only and returns `schema: 2`, the lease, commit and revision, and workspace path(s) whose text members are `shader.json`, `scene.json`, `provenance.json`, `source.glsl`, modules, `presets/<id>.json` and `timelines/<id>.json`; read saved files from the sibling `revisions/<NNNNNN>/`. `shader_edit` requires `"schema": 2` and sends `set`, `create`, `reshape`, `delete` or `move` on one canonical address, plus `seen` and `lease` when the edit needs them, and saves each accepted batch. Address forms: member roots `scene.json`, `presets/<id>.json`, `timelines/<id>.json` (each one step); declaration item ids (`["parameters","zoom"]`, `["modulators","mod_<24 hex>"]`, `["reframe","<camera id>"]`, `["controls","channels","<id>"]`, `["controls","bindings","<id>"]`, `["inputs","input1"]`); channel addresses as one step (`param/<id>`, `param/<id>/<component>`, `param/<id>/<stop>/at|r|g|b`, `reframe/<camera id>/pan|tilt|roll|fov`); and channel units `[<member>,"channels",<channel>,"value"|"driver"]`. Range and selection are `["scene.json","range"]` / `["scene.json","selected_range"]` with `{start, end}` exact fraction strings; declaration fields use `name` (not `label`), `widget` (not `control`), and no `order`/`option_labels`. Write a driver block at `[...,"driver"]`: `source` is `"fixed"`, `"expression"` or `{"mapping": id}`; `mappings` are `[{id, modulator|control, range:[at0,at1]|add:depth}]` sorted by id; `expression` is `{formula, refs}` with each ref exactly one of `{modulator}`, `{control}`, `{value}`, `{curve}`, `{broken}`. Retired payload shapes/addresses refuse `unsupported_version` with “This Shader was made with an older version.” and save nothing; an old APP reply says to update 360 Hextile. A `move` names the item by id and carries `born`, `placement`, `before` (null for the end, or a sibling id) and, when `before` is an id, `before_born` and `before_placement`; its item/anchor witnesses are separate from compatible field edits; a stale or conflicting move refuses the batch. `seen` carries observed unit generations; `expected_working_digest` (`base.document_hash`) is required for `reframe` or `scene.json` `reframe/...` channel edits. `upgrade` is read-only (422). In 1.4.0, key/timeline authoring (`timelines/...`, `keys`, `muted`, non-null `animation.selected`) refuses `shader_needs_keyframes_v3`. `register_shader_update` is only for the file-workspace flow and takes `schema: 2`, the package digest, lease and seen; `get_shader_update` reads a recorded `shader_edit` or register result. Read merge. Watch compile. Prepare failure is `prepare: failed` plus diagnostics. A repair uses a new request id. The same request id returns the recorded result. Current presets are member files addressed by id: `shader_get_presets` returns rows `{id, name, member: "presets/<id>.json", preset_hash, revision, ...}`; `shader_save_preset` requires `name`; `shader_apply_preset` takes `name` or `preset_id` and optional `expected_preset_hash`; `shader_rename_preset` takes `new_name`; `shader_delete_preset` takes `name`/`preset_id`; all recover by original request ID with `shader_get_operation` scope `"asset"` and never use retired `envelope_hash`/`title` fields.
 
 For Playable Shaders, read recipes and best-practices. `conventions/1` and `modulation/2` name the fly camera and the envelope recipe. Read `available` and `executable_capabilities`, and observe `execution_ready` independently of the saved package. Camera helpers are `vec3 hxCameraPosition`, `mat3 hxCameraRotation`, `vec3 hxCameraDirection(vec3 canonicalDirection)`. A null camera is identity. Fly GLSL uses `ro=hxCameraPosition` and `rd=hxCameraDirection(hx.direction)`. Portable conventions/1 sources remain keyboard/mouse. MIDI/OSC/gamepad adapters stay unsupported unless APP reports them. Control authoring never arms Interact, presses keys, changes live pose or writes Project presets. `frame-accumulation/1` is executable only when listed in `executable_capabilities`. Do not add a pass graph, a history file, or a new tool.
 
 Saved Shader sequences still use `preflight_shader_sequence`, `render_shader_sequence` and `get_shader_sequence` on the saved revision. A lost render reply is recovered by that same id.
 
-Reframe output is `output {projection:"reframe", camera_id, width, height, fit}` on those tools and on `shader_preflight_still_export` / `shader_request_preview`, with the pose taken from the saved camera (ids in `shader_get_asset_state` `reframe_cameras`; cameras are edited with `shader_edit` at `["reframe","<id>"]` and `["order","reframe"]`, at most 16). Pose fields are refused; preflight and `get_shader_sequence` report the frozen `reframe` block (pose, output FOV, source, `softness`).
+Reframe output is `output {projection:"reframe", camera_id, width, height, fit}` on those tools and on `shader_preflight_still_export` / `shader_request_preview`, with the pose taken from the saved camera (ids in `shader_get_asset_state` `reframe_cameras`; cameras are declaration array items at `["reframe","<id>"]` with `{name, projection, frame}`, and their pose numbers are scene entries at `["scene.json","channels","reframe/<id>/pan|tilt|roll|fov","value"]`; reorder with a `move` on `["reframe","<id>"]`, at most 16; a `reframe` or Reframe channel batch needs `expected_working_digest`). Pose fields are refused on render outputs; preflight and `get_shader_sequence` report the frozen `reframe` block (pose, output FOV, source, `softness`).
 
 ### Reframe render method
 
@@ -321,4 +381,4 @@ render admission, use normal native status and Stop with its observed `run_id`.
 
 The lease is `{holder, generation}`. `holder` is `human` or `agent`. Only the human moves the lease, with Take control or Hand back. No MCP tool moves the lease. A `stale_lease` result means the lease moved. While the human holds the code, a code edit is refused; ask the human to hand it back, then edit again.
 
-Send `seen` as `{address, human}` for every unit a human has edited. A `lost_to_human` row kept their value and returns the new number. Resend a lost unit with `shader_edit` and that pair only if you still mean it. Stop cancels work. It does not move the lease.
+Send `seen` as `{address, human}` for every unit a human has edited, using canonical format-2 addresses (member paths and channel addresses each stay one step); retired addresses refuse `unsupported_version`. A `lost_to_human` row kept their value and returns the new number. Resend a lost unit with `shader_edit` and that pair only if you still mean it. Stop cancels work. It does not move the lease.

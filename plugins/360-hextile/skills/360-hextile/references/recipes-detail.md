@@ -4,8 +4,8 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 
 ## More Shader one-liners
 
-- Attach an image input → `shader_stage_resource` (Shader on screen, else 403 `authority`), then `shader_set_resource` `action:"attach"`, `slot_id:"input1"` with `W` and `B`. The slot needs no creation step; `shader_edit` create on `["inputs","input1"]` fails. `shader_get_asset_state` with `include:["input_sources"]` then names each image: `render_name` and `name` (for example `Pass 2`) for a render step, also when you staged the file from that render's `graph` folder; the sequence or file name otherwise.
-- Modulator, driver, controls channel or binding → `create` on `["modulators","mod_<24 hex>"]` (`["modulators","wave1"]` is 400 `invalid_address`), `["drivers","<param>"]`, `["controls","channels","<id>"]` (Recipes I and J). On a Shader with no `controls`, a channel alone is 400 `invalid_value`; send one batch in this order: `set ["controls","camera"]` null; `set ["controls","profile"]` `{"id":"x/1","revision":1,"label":"X"}`; `set ["controls","instructions"]` text; `create` the channel; `create` the modulator.
+- Attach an image input → `shader_stage_resource` (Shader on screen, else 403 `authority`), then `shader_set_resource` `action:"attach"`, `slot_id:"input1"` with `W` and `B`. `inputs` is a display-order declaration array with `id` (`input1`, `input2`, ...) and frames identified by `index`; staged slot ids and frame indices stay stable. The slot needs no creation step; `shader_edit` create on `["inputs","input1"]` fails. `shader_get_asset_state` with `include:["input_sources"]` then names each image: `render_name` and `name` (for example `Pass 2`) for a render step, also when you staged the file from that render's `graph` folder; the sequence or file name otherwise.
+- Modulator, driver block, control channel or binding → current declarations are arrays edited by id: `create ["modulators","mod_<24 hex>"]` with value `{"id":"mod_<24 hex>","kind":"envelope","alias":"BLAST","name":"Blast","on":true,"control":"blast_press","mode":"oneshot","attack":0.02,"release":0.4,"attack_curve":{"shape":"linear","exponent":1},"release_curve":{"shape":"ease_out","exponent":2},"output_min":0,"output_max":1}` (`["modulators","wave1"]` is 400 `invalid_address`); drivers are one block at `["scene.json","channels","param/<id>","driver"]` (or a preset/timeline member) with `{source, mappings, expression}`; control channels at `["controls","channels","<id>"]` and bindings at `["controls","bindings","<id>"]` with `{"id":..,"control":..,"source":..,"scale":..,"activation":..}` (Recipes I and J). On a Shader with no `controls`, a channel alone is 400 `invalid_value`; send one batch in this order: `set ["controls","camera"]` null; `set ["controls","profile"]` `{"id":"x/1","revision":1,"name":"X"}`; `set ["controls","instructions"]` text; `create` the channel; `create` the binding; `create` the modulator. Retired `label`/`enabled`/`input` modulator fields and `channel` bindings are refused with `unsupported_version`.
 - Change credits → `shader_get_credits {"shader":S,"project_context_witness":W}` (on screen; 403 off screen) for `provenance_hash`, then `shader_propose_credits` with `"apply":true` when the user asked for the change (saved at once, `state:"applied"`; `applied:false` means the user turned that off and it waits on the Credits card). Without `apply` it is a suggestion a person applies. `changes` is ONE operation, each key once:
   `{"text":{"author":"Shane","attribution":"Desert Sand by Shane, https://www.shadertoy.com/view/ld3BzM"},"lineage":{"row":{"author":"Shane","title":"Desert Sand","url":"https://www.shadertoy.com/view/ld3BzM","contribution":"Original scene","relationship":"original","license_status":"unknown","evidence":{"basis":"user_declared","note":"User supplied the URL"}}}}`.
   `text` values are plain strings (author, attribution, license), never JSON; old values are kept automatically. `lineage` takes one `row` (append) or `row`+`index` (change that row); send one proposal per extra source. `record` fingerprints the code and is not for credits; leave out `contributor`, `contribution`, `licenses_append` unless asked.
@@ -18,23 +18,47 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 - To change the ID and folder name → `shader_change_id {"shader":S,"project_context_witness":W,"request_id":U,"base":B,"new_shader_id":"new_id"}` for My Library. Check the returned `shader_id` and use it for later edits. Saved sequences can still refer to the former ID. A lost reply can be checked with `shader_get_operation` using `scope:"asset"`, the original Shader ref and the original request ID. An identical retry in the same Project recovers the original result.
 
 - To duplicate → `shader_duplicate_asset {"request_id":U,"project_context_witness":W,"shader":S,"base":B,"destination_origin":"user","title":"Copy"}` — returns the new `shaderId`; the copy is not opened. Add `"folder_id":F` (or `null` for top level) to file it into a folder in the same call.
-- To rename (Library title) → `shader_rename_asset {"shader":S,"project_context_witness":W,"request_id":U,"base":B,"title":"New"}` (`base` required here; owner fields filled) — `origin:"user"` only; the id does not change. Preset rename needs only `name` (or `preset_id`) plus `title`; Preset delete only `name` (or `preset_id`); no base or confirmation scope.
+- To rename (Library title) → `shader_rename_asset {"shader":S,"project_context_witness":W,"request_id":U,"base":B,"title":"New"}` (`base` required here; owner fields filled) — `origin:"user"` only; current format 2 writes `meta.name` and keeps `meta.tags`; the id does not change. To edit only the package name use `shader_edit {"schema":2,...}` `set ["meta","name"]` (`["meta","title"]` is retired). Preset rename needs only `name`/`preset_id` plus `new_name` (and optional `expected_preset_hash`); Preset delete only `name`/`preset_id`; no base or confirmation scope.
 - To delete → `shader_delete_asset {"shader":S,"project_context_witness":W,"request_id":U,"base":B,<saved-shelf fields, operation "delete">}` — `origin:"user"` only.
-- To export a .hexshader → `shader_export_bundle {"shader":S,"project_context_witness":W,"studio_surface_id":"<sid>","request_id":U,"base":B,"expected_presets":[..from shader_get_presets..],"expected_provenance_hash":"<from shader_get_credits>","output_path":"<abs>"}` — on screen only, My Library only (`shader_get_credits` is 403 off screen, so there is no hash); `expected_presets` is `[]` with no Presets.
+- To export a .hexshader → `shader_export_bundle {"shader":S,"project_context_witness":W,"studio_surface_id":"<sid>","request_id":U,"base":B,"expected_presets":[{"id":..,"revision":..,"preset_hash":"sha256:.."} ..from shader_get_presets..],"expected_provenance_hash":"<from shader_get_credits>","output_path":"<abs>"}` — on screen only, My Library only (`shader_get_credits` is 403 off screen, so there is no hash); `expected_presets` rows use `preset_hash` (never `envelope_hash`; retired shapes refuse `unsupported_version`) and `[]` with no Presets. The export carries every current member (`scene.json`, presets, timelines, code and asset closure).
 - Create, paste and fork replies return a saved receipt with the new `base`; if the reply is lost, `shader_get_operation` with `scope:"creation"` and the request id finds it. Writes whose reply is lost recover via `scope:"asset"` (a restore replay with the same id is a 409 `request_conflict`).
-- To make a new Shader → `shader_create_asset {"request_id":U,"project_context_witness":W,"action":"new","template_id":"hx_starter","space":"direction_360","title":"T"}`. Omit `title` for `Untitled Shader`. To create from GLSL, use `"action":"paste","source":"<GLSL>","title":"T"`.
+- To make a new Shader → `shader_create_asset {"request_id":U,"project_context_witness":W,"action":"new","template_id":"hx_starter","space":"direction_360","title":"T"}`. Omit `title` for `Untitled Shader`. To create from GLSL, use `"action":"paste","source":"<GLSL>","title":"T"`. New Shaders are format 2 (`"hexshader":2`) with required `scene.json`.
 - To Save As → `shader_save_as {"shader":S,"project_context_witness":W,"studio_surface_id":"<sid>","request_id":U,"title":"Copy"}` — on screen. It replies `pending` and the Workshop switches to the copy. `shader_get_operation` may say unknown or 404 even though the copy exists: confirm with `shader_list_assets`. To go back use `shader_open_asset` (asks the user).
 - To fork a revision → `shader_fork_asset {"shader":S,"project_context_witness":W,"request_id":U,"action":"fork","expected_document_hash":".."}` (schema only).
-- To copy a revision as a new Shader (random id) → `shader_copy_revision {"shader":S,"project_context_witness":W,"request_id":U,"base":B,"destination_origin":"user","target":{"document_ref":"rev:34","document_hash":".."},"library_intent":"saved","confirmation_scope":{"operation":"shader_copy_revision"}}`; `target` comes from `shader_get_history`.
+- To copy a revision as a new Shader (random id) → `shader_copy_revision {"shader":S,"project_context_witness":W,"request_id":U,"base":B,"destination_origin":"user","target":{"document_ref":"rev:34","document_hash":".."},"library_intent":"saved","confirmation_scope":{"operation":"shader_copy_revision"}}`; `target` comes from `shader_get_history`. Copy and restore use the exact verified member inventory (including `upgrade` evidence or its absence).
 - To preview history compaction → `shader_history_retention {..,"action":"preview","mode":"current"|"checkpoints"}`.
-- To collapse history to one revision → preview `shader_history_retention {..,"action":"preview","mode":"current"}`, report `removed_revisions`/`removed_checkpoints`/`kept_for_renders`, and ask the user to run Keep only in History (agents cannot run mode current).
-- To import a bundle → `shader_import_bundle {"request_id":U,"project_context_witness":W,"input_path":"<abs>.hexshader","collision_intent":"fork"}` — the new shaderId comes from the file name, not the title.
+- To collapse history to one revision → preview `shader_history_retention {..,"action":"preview","mode":"current"}`, report `removed_revisions`/`removed_checkpoints`/`kept_for_renders`, and ask the user to run Keep only in History (agents cannot run mode current). Old format-2 history starts fresh after the one-shot update; old history stays in the verified backup.
+- To import a bundle → `shader_import_bundle {"request_id":U,"project_context_witness":W,"input_path":"<abs>.hexshader","collision_intent":"fork"}` — the new shaderId comes from the file name, not the title. Old-format bundles are refused `unsupported_version` (“This Shader was made with an older version.”) with zero writes; current bundles include `scene.json`, presets and timelines.
 - To copy into a Project → `shader_export_to_project {..,"destination_project":"<name>"}` (schema only).
 - To move into a folder → `shader_get_library_organization {"project_context_witness":W,"origin":"user"}` for `revision`, then `shader_organize_library {"request_id":U,"project_context_witness":W,"origin":"user","library_session_id":"<UUID>","expected_revision":"<revision>","command":{"kind":"moveShader","shaderId":"<id>","folderId":"<folder>"}}`; `folderId:null` moves it back to the root.
 
+## Migrate all my Shaders (format 2 manual recovery)
+
+The one-shot Shader library update converts each Shader's current saved state, presets, resources and built-ins to format 2. Whole-library Start, Retry and Restore are human actions in the update prompt or Settings > Storage. No MCP tool starts, retries or restores the whole library; never claim to have run one. The per-Shader retry is the shared native Try again operation, exposed as `shader_retry_migration`.
+
+1. **Collect flagged ids.** Use the existing `shader_list_assets` pages. Call `shader_list_assets {}` once without a witness; keep the returned `project_context_witness` as `W`. Follow `next_cursor` (sending `{"cursor":"<next_cursor>","project_context_witness":W}`) until `next_cursor` is null; use `refresh:"all"` or `"id,id"` to reread. Every row with `migration_status: "needs_update"` is flagged and carries `id`, `name` and a short `reason` (flagged rows have no saved `base`). Keep the ids in order and deduplicate across pages.
+2. **Retry each flagged Shader.** For each flagged row call `shader_retry_migration {"shader_id":"<row id>","project_context_witness":W}`. A `{"schema":2,"id":..,"name":..,"migration_status":"updated"}` reply means the shared native retry converted that id; record it as **converted**. A `{"schema":2,"id":..,"name":..,"migration_status":"needs_update","reason":..,"backup_location":"<absolute path>"}` reply means it is **still flagged**: the row and its reason stay, and `backup_location` is the saved input location in the verified backup. A lost or uncertain retry reply is reconciled by reading `shader_list_assets` again (the page carries the current row state), not by minting a new tool or whole-library action.
+3. **Read the backup read-only for a still-flagged Shader.** Do not edit, move, rename, delete or checkpoint anything in the verified backup, and do not erase or rewrite old history. Read the saved old values and code from `backup_location` and the old package files beside it (`shader.json`, `scene.json` when present, `source.glsl`, `modules/*.glsl`, old preset data) using trusted local reads: `get_local_access_status` first, then `local_file_stat {"path":"<path>"}` for `{size, sha256, version}` and `local_file_read {"path":"<path>","expected_version":"<version>","offset":..,"max_bytes":..}` (UTF-8 or base64) until `eof`. If trusted local access is unavailable, use the host's own read-only filesystem tools; never write to the backup.
+4. **Rebuild a current Shader with checked tools.** Choose the old values/code that map to current declarations and omit/leave to repair anything that cannot carry. Create a separate current Shader (do not touch the flagged row):
+   `shader_create_asset {"request_id":U,"project_context_witness":W,"action":"new","template_id":"hx_starter","title":"<old name> (rebuilt)"}` (or `action:"paste"` with the old GLSL as source; recover a lost reply with `shader_get_operation` scope `"creation"` and the original `request_id`). Read the new Shader's `S`/`base` from `shader_get_asset_state`.
+   Then edit with `shader_edit {"schema":2,"shader_id":"<new id>","request_id":"<unique>","lease":L,"edits":[...]}` in batches:
+   - declarations as display-ordered arrays, creating each item with its complete current object including `id` (`parameters` with `name`, `type`, `default`, `min`/`max`/`step`, `widget`, `options:[{value,name}]`, colour `[r,g,b]`, ramp stops `{id,at,color}`; `modulators` with `name`/`on`/`control` or `signal_id`; `controls.channels`/`bindings` arrays with `name`/`control`; `reframe` array items `{id,name,projection,frame}`);
+   - scene values and driver blocks at `["scene.json","channels","param/<id>","value"]` and `["scene.json","channels","param/<id>","driver"]`, with `source`/`mappings` (`{id,modulator|control,range|add}`) and typed `expression.refs` (`{modulator}`, `{control}`, `{value}`, `{curve}`, `{broken}`); old `values` become whole values, old `drivers` rows become typed mappings, old colours/ramp stops unwrap to current shapes;
+   - exact fraction-string range/clock/clip times in `["scene.json","range"]`, `["clock","anchor","time"]`, and `["playback","fps"|"loop"]` for old timeline loop/fps; old `timeline.start`/`end` become the scene `range`;
+   - complete GLSL at `["code"]` (every file, including modules) and `["meta","tags"]` / `["meta","name"]` as needed.
+   Read every `shader_edit` reply (`results[].outcome`, `reason`, `compile`); fix refused/skipped rows with a new `request_id`. Preserve existing ids where the old values can map cleanly; list any old value whose parameter or declaration changed meaning, is missing, or cannot be represented as **left to repair** instead of silently dropping it.
+5. **Recover a preset from the backup.** Keep the backup read-only. Build a current `presets/<preset id>.json` (`version:1`, `name`, `channels` of `{param/<id>:{value:...}}`; capture/output/motion only when they can be carried) and create it with `shader_edit {"schema":2,"shader_id":"<current id>","request_id":"<unique>","edits":[{"op":"create","address":["presets/<preset id>.json"],"value":{...}}]}`; alternatively set the values with `shader_edit` and save with `shader_save_preset {"shader":S,"project_context_witness":W,"request_id":U,"name":"<name>"}`. Verify with `shader_get_presets` (`id`, `name`, `member`, `preset_hash`) and `shader_apply_preset`; report any preset entry or value left to repair. Never edit the old preset/backup itself.
+6. **Report.** List:
+   - converted Shaders (the shared retry returned `migration_status:"updated"`);
+   - rebuilt Shaders (old id/name → new current Shader id/name, plus any rebuilt presets);
+   - still-flagged Shaders with their `id`, `name`, `reason` and `backup_location`;
+   - values left to repair, with the old address/value or preset entry and the reason;
+   - confirmation that the verified backup and old history were only read and remain unchanged.
+7. **Commit and preserve.** Leave the flagged rows and verified backup in place for the human's whole-library Retry/Restore; if a later per-Shader retry converts the original id, report both assets and let the user choose what to keep. No agent tool deletes the old backup or frees its history.
+
 ## Playback (on screen, not saved)
 
-- To play, pause or seek → `shader_control_clock {"shader":S,"project_context_witness":W,"request_id":U,"action":"play"|"pause"|"seek","time":2.5}` — the reply confirms the command was sent, not that playback started or the seek landed (Audio may still be buffering); read `get_live_context(view="shader")` to observe the clock.
+- To play, pause or seek → `shader_control_clock {"shader":S,"project_context_witness":W,"request_id":U,"action":"play"|"pause"|"seek","time":2.5}` — the reply confirms the command was sent, not that playback started or the seek landed (Audio may still be buffering); read `get_live_context(view="shader")` to observe the clock. In 1.4.0 this plays the scene (`animation.selected: null` or `on: false`); selecting an authored timeline needs Keyframes V3 (`shader_needs_keyframes_v3`).
 - To step one frame → `shader_step_frame {"shader":S,"project_context_witness":W,"request_id":U,"direction":1}` — `owner` is optional; omit it to step the Shader on screen.
 - To read the frame preview → `shader_request_preview {..,"studio_surface_id":"<sid>","request_id":U,"base":B,"mode":"still","width":512,"height":256,"output":{..}}`, then poll `shader_get_preview` with the same `request_id` (a 512x256 frame took ~12 s), then `shader_release_preview`.
 - To stop an export → `shader_stop_output_job` with the export `request_id` (U2), not the preflight id. It can return 404 `output_job_unknown` in the first seconds, and small stills finish before a stop lands; a stopped export reports 409 `dome_stopped` on the export call.
@@ -150,26 +174,26 @@ If B is inaccessible, keep its row `license_status:"unknown"`, with `evidence:{"
 
 ## Shader scalar expression and timeline
 
-Edit values, clock and timeline with the `shader_edit` addresses in the index above; each accepted batch autosaves. Read each outcome before rendering. Playback (`shader_control_clock`, `shader_step_frame`) does not save; changing `bpm`, `speed`, `start`, `end`, `loop` or `fps` is a saved edit.
+Format-2 edits use `shader_edit {"schema":2,...}` with canonical member paths and exact fraction times: scene values at `["scene.json","channels","param/<id>","value"]`, driver blocks at `["scene.json","channels","param/<id>","driver"]` (`source`, `mappings` `{id,modulator|control,range|add}`, `expression` `{formula, refs:{token:{modulator|control|value|curve|broken}}}`, refs keys exactly matching formula tokens), range/selection at `["scene.json","range"]` / `["scene.json","selected_range"]` (`{start,end}` fraction strings), clock at `["clock","bpm"|"speed"]` and `["clock","anchor","time"]`, playback at `["playback","fps"]` `[n,d]` and `["playback","loop"]`. Each accepted batch autosaves; read each outcome before rendering. Playback (`shader_control_clock`, `shader_step_frame`) does not save; changing clock, playback or range is a saved edit. In 1.4.0 the scene plays; `timelines/<id>.json`, keys, `muted` and non-null `animation.selected` refuse with `shader_needs_keyframes_v3` (Keyframes V3 is 1.4.1), and old-format/retired addresses refuse `unsupported_version`.
 
 ## Shader Audio
 
 Audio turns a sound, MIDI, CSV or label file into signals that drive a saved Shader. Use the tools only when the running APP's `get_capabilities` has `audio_signals` with `contract` `audio-signals/1` and `available:true` and the host's `tools/list` shows them; a source checkout does not activate an installed host. `audio_signals` also lists `operations.tools`, `edit_commands`, `bounds`, `read_budgets`, `resources` and `supported_track_limit`.
 
-1. **Owner.** `shader_get_audio {"shader":S,"project_context_witness":W,"selector":"tracks"}` returns `owner` (`O`), `provenance` (`saved` or `mounted`) and `base`. Pass `O` unchanged to every preparation and edit. After each edit read `shader_get_audio` again for the next `O`; `stale_owner` means it moved. Pages hold 1 to 50 rows: follow `next_cursor` until null; 409 `page_changed` or 422 `invalid_cursor` means read again without `cursor`. Rows are source-free: no paths, media, curves or leases.
+1. **Owner.** `shader_get_audio {"shader":S,"project_context_witness":W,"selector":"tracks"}` returns `schema:2`, `owner` (`O`), `provenance` (`saved` or `mounted`) and `base`. Pass `O` unchanged to every preparation and edit. After each edit read `shader_get_audio` again for the next `O`; `stale_owner` means it moved. Pages hold 1 to 50 rows: follow `next_cursor` until null; 409 `page_changed` or 422 `invalid_cursor` means read again without `cursor`. Track rows carry `kind` (`sound`, `midi`, `curve`, `labels`), `name`, `resource_id`, exact fraction-string `timeline_start`, and for sound only `in_sample`, `out_sample`, `monitor_gain`, `muted`; sound resources carry `name`, `channel_count`, `sample_rate`, `sample_count`; data resources carry fraction-string `duration` and their count. Rows are source-free: no paths, media, curves or leases.
 2. **Import.** `audio_prepare_resource {"request_id":U,"owner":O,"source":{"kind":"local_file","path":"<abs>"}}`, or `{"kind":"retained","resource_id":"audio_<24 hex>"}` to reuse a resource the Shader already holds. Audio is `.wav`, `.flac` or `.mp3`. Data files are MIDI `.mid` (notes only), CSV time/value curves `.csv` and Audacity labels `.txt`. Data times are seconds only (MIDI tempo becomes exact seconds; the Shader BPM never applies). Exact size and duration bounds are in `audio_signals.resources`. Read the receipt with `audio_get_preparation {"receipt":"<receipt_id or original request_id>","wait_s":25}`; states are `pending`, `ready`, `error` and `cancelled`, and `pending` is never a ready zero.
-3. **Attach.** `shader_edit_audio` `{"command":"attach_track","receipt_id":"<ready resource receipt_id>","timeline_start":{"num":"0","den":"1"}}`. An audio track may add `in_sample` and `out_sample` together; a data track takes placement only. The reply `receipt` names `track_id`. At most `supported_track_limit` (4) audio tracks: one more refuses `supported_track_limit`; data tracks are not counted. `set_track` moves a track (`timeline_start`; audio tracks may also send `in_sample`, `out_sample`, `monitor_gain` 0..1 and `monitor_mute` together). Monitor gain and mute change listening only, never analysis or visuals. `replace_track` swaps in a ready resource of the same kind with reviewed timing; a kind change refuses. `remove_track` needs the exact `dependent_ids` from `shader_get_audio`.
+3. **Attach.** `shader_edit_audio {"request_id":U,"owner":O,"command":{"command":"attach_track","receipt_id":"<ready resource receipt_id>","timeline_start":"0"}}`. An audio track may add `in_sample` and `out_sample` together; a data track takes placement only. The reply `receipt` names `track_id`. At most `supported_track_limit` (4) audio tracks: one more refuses `supported_track_limit`; data tracks are not counted. `set_track` moves a track (`timeline_start` exact fraction string; audio tracks may also send `in_sample`, `out_sample`, `monitor_gain` 0..1 and `muted` together). Monitor gain and mute change listening only, never analysis or visuals. `replace_track` swaps in a ready resource of the same kind with reviewed timing; a kind change refuses. `remove_track` needs the exact `dependent_ids` from `shader_get_audio`. Audio declarations live in `shader.json` `soundtrack` and clips in `scene.json` `audio`; `shader_edit` never edits them directly.
 4. **Prepare a signal.** `audio_prepare_signal {"request_id":U,"owner":O,"demand_id":U2,"signal_spec":{..}}`. The spec is `id` (a new `signal_<24 hex>`), `track_id`, `measurement`, `gain` 0..100, `attack` and `release` 0..60 s, optional `normalization` (normally omit it: rms/band default to `track`, which maps the whole file's 5th/99th percentiles to 0..1, and every other kind to `fixed_full_scale`; `fixed_full_scale` keeps raw level; `rolling` maps over a centered `window_s` window, 0.5..30 s, default 4; track/rolling are rms/band only) and optional `offset_ms`. Measurements: audio `{"kind":"rms","profile_id":"hann2048-hop512/1"}` or `{"kind":"band","profile_id":"hann2048-hop512/1","low_hz":40,"high_hz":120}`; MIDI `{"kind":"midi_notes","filter":"all"|"note"|"range",..,"value":"trigger"|"gate"|"velocity"}` (`pitch`, or `pitch_low`/`pitch_high`); CSV `{"kind":"curve","column":1,"interpolation":"linear"|"step","input_min":0,"input_max":1}`; labels `{"kind":"labels","mode":"trigger"|"hold","text":null}`. Preparation starts the file analysis itself: wait on `audio_get_preparation` with `wait_s:25` and read `progress`; there is no separate analyze step. A MIDI trigger fires on note events; it is not beat detection. The ready receipt's `result.curve_handle` reads values: `audio_read_signal {"owner":O,"curve_handle":"..","selector":{"kind":"window","start":{"num":"0","den":"1"},"end":{"num":"4","den":"1"},"max_samples":128}}` (or `{"kind":"time","time":..}`).
-5. **Create.** `create_signal` `{"receipt_id":"<ready signal receipt_id>","alias":"kick","label":"Kick","output_min":0,"output_max":1}` adds the signal and its sampled modulator; the reply `receipt` lists `signal_ids`, `modulator_ids` and `aliases`. For a set (audio tracks only; a data track takes one `create_signal`), `shader_get_audio {..,"selector":"set_suggestion","track_id":".."}` proposes four signals with aliases `<L>`, `<L>1`, `<L>2`, `<L>3` (L is the track's lane letter, A for the first) checked against every alias in the Shader. Prepare each `proposals[].signal_spec` under its own `request_id` and `demand_id`, then send one `{"command":"create_set","specs":[{"receipt_id":..,"alias":..,"label":..,"output_min":..,"output_max":..}, ×4]}` in proposal order. The set is created whole or not at all: `alias_collision` returns refreshed names in `details`; review them and send again with a new `request_id`.
-6. **Map.** Use the existing Shader tools: `shader_edit` `create ["drivers","<param>"]` with `{"kind":"modulator","source":"<modulator_id>","enabled":true,"signature":{..},"mode":"range","min":..,"max":..}` (Recipe J), an `hx-scalar/1` expression bound through the modulator's stable ID, or `uniform float <alias>` in the GLSL. An alias the code still names cannot be removed (`alias_in_code`); drop it from the code first.
-7. **Adjust.** `edit_signal {"signal_id":..,"offset_ms":-40}` commits at once: −1000..1000 ms, negative makes the visual lead the sound, visual only, no re-analysis. To change the measurement, prepare the new spec and swap it with its shaping in one atomic `edit_signal` `{"signal_id":..,"receipt_id":..,"modulator_id":..,"label":..,"output_min":..,"output_max":..}`. `remove_signal` needs the exact `dependent_ids`. The preview-only delay between sound and picture is `update_app_preferences {"changes":{"audio_monitor_latency_ms":40}}` (0..500); it never changes a render.
+5. **Create.** `create_signal` `{"receipt_id":"<ready signal receipt_id>","alias":"kick","name":"Kick","output_min":0,"output_max":1}` adds the signal and its sampled modulator; the reply `receipt` lists `signal_ids`, `modulator_ids` and `aliases`. For a Spectrum signal add `spectrum_history_ms` (`1000|2000|4000|8000` or null). For a set (audio tracks only; a data track takes one `create_signal`), `shader_get_audio {..,"selector":"set_suggestion","track_id":".."}` proposes four signals with aliases `<L>`, `<L>1`, `<L>2`, `<L>3` (L is the track's lane letter, A for the first) checked against every alias in the Shader. Prepare each `proposals[].signal_spec` under its own `request_id` and `demand_id`, then send one `{"command":"create_set","specs":[{"receipt_id":..,"alias":..,"name":..,"output_min":..,"output_max":..}, ×4]}` in proposal order. The set is created whole or not at all: `alias_collision` returns refreshed names in `details`; review them and send again with a new `request_id`.
+6. **Map.** Use the existing Shader tools: write the complete driver block at `["scene.json","channels","param/<id>","driver"]` with `{"source":{"mapping":"m_<id>"},"mappings":[{"id":"m_<id>","modulator":"<modulator_id>","range":[..,..]}]}` (Recipe J; typed `expression.refs` for a formula), or name the alias in the GLSL as `uniform float <alias>`. Old `kind/source/signature` driver rows and `["drivers",...]` addresses are retired. An alias the code still names cannot be removed (`alias_in_code`); drop it from the code first.
+7. **Adjust.** `edit_signal {"signal_id":..,"offset_ms":-40}` commits at once: −1000..1000 ms, negative makes the visual lead the sound, visual only, no re-analysis. To change the measurement, prepare the new spec and swap it with its shaping in one atomic `edit_signal` `{"signal_id":..,"receipt_id":..,"modulator_id":..,"name":..,"output_min":..,"output_max":..}` (optional `spectrum_history_ms` for Spectrum). `remove_signal` needs the exact `dependent_ids`. The preview-only delay between sound and picture is `update_app_preferences {"changes":{"audio_monitor_latency_ms":40}}` (0..500); it never changes a render.
 8. **Look.** `audio_read_preview` reads a ready receipt without decoding again: `waveform` (`start_sample`, `end_sample`, `max_points` ≤128), `data` (`start`, `end`, `max_points` ≤128) or `spectrum` (`center_sample`, one 1025-bin row). Spectrum needs `audio_prepare_analysis {"request_id":U,"owner":O,"resource_id":..,"profile_id":"hann2048-hop512/1","demand_id":U2}` ready first. `audio_release_preparation {"receipt":..}` drops your demand; shared work continues for other demands.
 9. **Saving.** A saved or off-screen Shader autosaves each accepted edit: `state:"saved"`, `save` and the next `base`. A mounted unsaved draft answers `state:"applied"` with no `save` or `base`; it stays unsaved. While a person works the Audio panel, the Workshop borrows the code lease and hands it back after about 8 s idle; an agent edit meanwhile refuses `stale_lease`. Follow its `next_step`: the Audio-borrow refusal says wait, then retry with the same `request_id`; other `stale_lease` refusals say read the current lease.
-10. **Render.** Use the usual `preflight_shader_sequence` and `render_shader_sequence`. Preflight refuses until every enabled signal is ready (`audio_curve_not_ready`: wait on `audio_get_preparation`, then preflight again). Admission freezes the Audio, so later edits do not change that render. `get_shader_sequence {"sequence_id":..,"wait_s":25}` keeps frames and soundtrack apart: `companions` has `state` (`pending`, `partial`, `ready`, `error`), `error`, `revision`, `closure_sha256`, `destination`, `files` (`soundtrack-<track_id>.wav` and `timing.json`, with `published`, `sha256`, `size`), `attempt_id`, `frames_complete`, `retry_allowed` and `publishing`. Complete frames are not full delivery until `companions.state` is `ready`. The wait ends once companions stop publishing. With `retry_allowed:true`, `control_shader_sequence {"sequence_id":..,"action":"retry_companions","closure_sha256":..,"receipt_revision":<companions.revision>,"attempt_id":..,"destination":..}` rewrites only the soundtrack files from the frozen Audio; it never renders or rewrites frames. Read `companions` from `get_shader_sequence`, not `shader_get_output_job`.
+10. **Render.** Use the usual `preflight_shader_sequence` and `render_shader_sequence`. Preflight refuses until every enabled signal is ready (`audio_curve_not_ready`: wait on `audio_get_preparation`, then preflight again). Admission freezes the Audio, so later edits do not change that render. `get_shader_sequence {"sequence_id":..,"wait_s":25}` keeps frames and soundtrack apart: `companions` has `state` (`pending`, `partial`, `ready`, `error`), `error`, `revision`, `closure_sha256`, `destination`, `files` (`soundtrack-<track_id>.wav` and `timing.json`, with `published`, `sha256`, `size`), `attempt_id`, `frames_complete`, `retry_allowed` and `publishing`. Complete frames are not full delivery until `companions.state` is `ready`. The wait ends once companions stop publishing. With `retry_allowed:true`, `control_shader_sequence {"sequence_id":..,"action":"retry_companions","closure_sha256":..,"receipt_revision":<companions.revision>,"attempt_id":..,"destination":..}` rewrites only the soundtrack files from the frozen Audio; it never renders or rewrites frames. Read `companions` from `get_shader_sequence`, not `shader_get_output_job`. Current sequence status/cancellation/request lookup otherwise stay on the original IDs: `get_shader_sequence` for status, `control_shader_sequence` `stop` with observed `run_id`, `resume`, `continue` with inspected request + fingerprint, export attempts and MP4 `encode_id`; preflight `sequence_id` + `request_hash` on a lost reply, never a new key.
 
 Recovery: every refusal carries `code`, `message` and `next_step`; `invalid_arguments` names the missing and unknown keys. A lost write reply is `audio_outcome_unknown`: read `audio_get_preparation` with the original `request_id`, or `shader_get_operation {"shader":S,"project_context_witness":W,"scope":"asset","request_id":U}` for an edit, or resend the identical payload with the same `request_id`. Never resend under a new id. `request_expired` means check the current state, then use a new id.
 
-Not available: live or device capture, a mixer, beat detection, MIDI CC or pitch bend, and live capture of video. A rendered Shader sequence with Audio can be encoded to an MP4 with its soundtrack (see MP4 video with Loops); a Reframe sequence can be encoded the same way. In-app Automation reads and edits Audio with `shader_get_audio` and `shader_edit_audio` only; importing and preparing files needs an external MCP host.
+Not available: live or device capture, a mixer, beat detection, MIDI CC or pitch bend, and live capture of video. A rendered Shader sequence with Audio can be encoded to an MP4 with its soundtrack (see MP4 video with Loops); a Reframe sequence can be encoded the same way. In-app Automation has only `shader_get_audio`; `shader_edit_audio` and `shader_restore_revision` are external-host only, as is importing and preparing files. An agent's `shader_restore_revision` is refused with "Credits require human review." when the target revision's credits differ from the current ones.
 
 ## Saved Shader native sequence
 
@@ -228,17 +252,17 @@ prove the new Continue was rejected. Stop uses the current observed run ID.
 
 ### Reframe: camera, still, fixed-camera sequence
 
-A Reframe output is a saved camera on the Shader plus an output size. Use
-`shader_get_asset_state {"shader":S}` and read `reframe_cameras` (id, name, pan,
+A Reframe output is a saved camera declaration on the Shader plus scene pose values and an output size. Use
+`shader_get_asset_state {"shader":S}` and read `reframe_cameras` (ordered rows: id, name, resolved pan,
 tilt, roll, fov, projection, frame) for the ids.
 
-1. **Create a camera.** One `shader_edit` request per camera action, pinned with `expected_working_digest` = `base.document_hash` from `shader_get_asset_state` or the last write reply:
-   `{"shader_id":..,"request_id":..,"expected_working_digest":"sha256:..","edits":[{"op":"create","address":["reframe","cam1"],"value":{"name":"Portrait","pan":0,"tilt":0,"roll":0,"fov":90,"projection":"gnomonic","frame":{"width":1080,"height":1920}}},{"op":"set","address":["order","reframe"],"value":["cam1"]}]}`.
-   Change one field with `set ["reframe","cam1","fov"]`; reorder with `set ["order","reframe"]`; delete with `delete ["reframe","cam1"]` plus the shortened order (`delete ["order","reframe"]` for the last camera). At most 16 cameras. A camera batch saves whole or not at all: without the digest it is refused locally, `working_digest_changed` means another edit landed first, and `camera_edit_refused` means a row no longer fits; read again and rebuild the batch.
+1. **Create a camera.** Format-2 cameras are declaration array items `["reframe","<camera id>"]` with `{id, name, projection, frame}`; pose numbers are scene entries at `["scene.json","channels","reframe/<camera id>/pan"|"tilt"|"roll"|"fov","value"]`. One `shader_edit {"schema":2,..}` request per camera action, pinned with `expected_working_digest` = `base.document_hash` from `shader_get_asset_state` or the last write reply:
+   `{"schema":2,"shader_id":..,"request_id":..,"expected_working_digest":"sha256:..","edits":[{"op":"create","address":["reframe","cam1"],"value":{"id":"cam1","name":"Portrait","projection":"gnomonic","frame":{"width":1080,"height":1920}}},{"op":"set","address":["scene.json","channels","reframe/cam1/pan","value"],"value":0},{"op":"set","address":["scene.json","channels","reframe/cam1/tilt","value"],"value":0},{"op":"set","address":["scene.json","channels","reframe/cam1/roll","value"],"value":0},{"op":"set","address":["scene.json","channels","reframe/cam1/fov","value"],"value":90}]}`.
+   Change a declaration field with `set ["reframe","cam1","name"|"frame"]`; change a pose number with `set ["scene.json","channels","reframe/cam1/pan"|"tilt"|"roll"|"fov","value"]`; reorder with a `move` on `["reframe","cam1"]` carrying `born`, `placement`, `before` (null for end) and the anchor's `before_born`/`before_placement` when `before` is an id; delete with `delete ["reframe","cam1"]`. At most 16 cameras. A camera batch saves whole or not at all: without the digest it is refused locally, `working_digest_changed` means another edit landed first, and `camera_edit_refused` means a row no longer fits; read again and rebuild the batch.
 2. **9:16 still.** `shader_preflight_still_export` with `"profile":"shader-raster-still/1"` and `"output":{"projection":"reframe","camera_id":"cam1","width":1080,"height":1920,"fit":"keep_fov","encoding":"png","output_path":"<abs>.png"}`, then `shader_export_still` exactly as for a 360 still. Pose fields (`pan`, `tilt`, `roll`, `fov`) are refused: the pose comes from the camera. The reply's `reframe` block is the frozen pose, output FOV, source and `softness`; softness is set when the source was capped and the frames will be softer, so tell the user. `fit` is `keep_fov` (default), `match_width` or `match_height`.
    **Render method.** Add `"preserve_360":false` inside `output` (on the preflight and the render, identical) for Direct: it renders only the camera frame, is sharp at any FOV, is much faster at narrow FOV, and supersampling smooths the frame. Omit the field for Preserve 360° (the earlier method): it renders the full 360° panorama and crops the frame, so it matches the 360 render, including effects sized to the panorama. `true` is accepted and means omitted. `softness` is reported only for Preserve; the Direct block has no `source` or `softness`. A trails, feedback or other history Shader needs Preserve: send no `preserve_360`, because `false` is refused with `history_direct_reframe_unsupported`. Direct needs `native_render.shader_reframe_render` from `get_capabilities`; a peer without it refuses the request before it is sent.
 3. **Fixed-camera sequence.** `preflight_shader_sequence` then `render_shader_sequence` with one identical body whose `output` is `{"projection":"reframe","camera_id":"cam1","width":1080,"height":1920,"fit":"keep_fov"}`, the same `width`/`height` on the request, and an optional `video` MP4 intent (direct PNG/JPG destination, even size). `get_shader_sequence {"sequence_id":..,"wait_s":25}` reports the frozen camera block in `accepted_settings.output`.
-4. **Poll, cancel, recover.** Poll as for any sequence. Stop with `control_shader_sequence {"sequence_id":..,"action":"stop","run_id":"<render_observation.run_id>"}`; resume needs no `run_id`. A lost render reply is recovered by reading `get_shader_sequence` with the preflight `sequence_id` and comparing the request hash, never by reposting under a new key. A camera edit or delete after admission does not change the running job: it renders the frozen block. Continue and recovery keep the frozen render method; continuing with the other method reports a settings mismatch.
+4. **Poll, cancel, recover.** Poll as for any sequence. Stop with `control_shader_sequence {"sequence_id":..,"action":"stop","run_id":"<render_observation.run_id>"}`; resume needs no `run_id`. A lost render reply is recovered by reading `get_shader_sequence` with the preflight `sequence_id` and comparing the request hash, never by reposting under a new key. A camera edit or delete after admission does not change the running job: it renders the frozen block. Continue and recovery keep the frozen render method; continuing with the other method reports a settings mismatch. Scoped render requests (`scope`, `render_scope`, `timeline_id`, `timeline`, `keyframes`, `keys`) are refused in 1.4.0 with `shader_needs_keyframes_v3`; use explicit `start_time`, `end_time`, `frame_rate`, `frame_count`.
 
 ### MP4 video with Loops
 
@@ -354,7 +378,7 @@ Keep the returned `attempt_id` and `transaction_fingerprint`. Submit `export_sha
 
 ## Shader package layout
 
-The package folder holds `shader.json` (authored data), `source.glsl`, `modules/**/*.glsl`, `provenance.json`, `resources/`, `originals/` and an optional cover. A helper such as `modules/lib/noise.glsl` is included from `source.glsl` with `#include "modules/lib/noise.glsl"`; use the full declared path (`"lib/noise.glsl"` fails: "Include target is not an exact declared module"). Keep unused helpers. `shader_edit` cannot write `provenance.json`. Git commit, checkout or export never replaces a save. Human detail: https://360hextile.com/docs/create/shader.
+The current format-2 package folder holds `shader.json` (declarations and host settings), required `scene.json` (range, selected_range?, channels, audio?, detached?), optional `presets/<id>.json` and `timelines/<id>.json` (each `"version": 1`), `source.glsl`, `modules/**/*.glsl`, `provenance.json`, `resources/`, `originals/`, `audio/` and an optional cover. Ids are stable file names. A helper such as `modules/lib/noise.glsl` is included from `source.glsl` with `#include "modules/lib/noise.glsl"`; use the full declared path (`"lib/noise.glsl"` fails: "Include target is not an exact declared module"). Keep unused helpers. `shader_edit` requires `"schema": 2` and cannot write `provenance.json`. Old-format packages, links, bundles and presets refuse `unsupported_version` with “This Shader was made with an older version.”; migration keeps old revisions and checkpoints in the verified backup. Git commit, checkout or export never replaces a save. Human detail: https://360hextile.com/docs/create/shader.
 
 ## A — Prompt-only scout from a builtin
 
@@ -507,9 +531,9 @@ For `from_template`, use the listed `template_id` and `face_index`; for `from_ra
 
 ## Recipe I — Playable Shaders: fly source
 
-Use the installed `shader` skill. The package is `shader.json` plus `source.glsl`. Observe the running APP, then put the fly controls in `shader.json`: parameters `fold` and `hue`, `space` `direction_360`, and `controls.camera` set to the resolved fly camera. A preset id is not a definition. Use the resolved bytes already in the document or supplied by the user.
+Use the installed `shader` skill. The format-2 package is `shader.json` plus required `scene.json` and `source.glsl` (with optional preset/timeline members). Observe the running APP, then put the fly declarations in `shader.json` (`parameters` `fold` and `hue`, `space` `direction_360`, and `controls.camera` set to the resolved fly camera) and their scene values at `param/fold` and `param/hue` in `scene.json`. A preset id is not a definition. Use the resolved bytes already in the document or supplied by the user.
 
-This source matches the shipped fly-fractal example. Keep `space` `direction_360` and values `{ "fold": 1, "hue": 0 }`.
+This source matches the shipped fly-fractal example. Keep `space` `direction_360` and scene values `param/fold` `{ "value": 1 }` and `param/hue` `{ "value": 0 }`.
 
 ```glsl
 float sceneDist(vec3 point) {
@@ -548,7 +572,7 @@ Generated signatures: `vec3 hxCameraPosition`, `mat3 hxCameraRotation`, `vec3 hx
 
 ## Recipe J — Playable Shaders: one-prompt Enter BLAST, camera null
 
-“Make it when I press ENTER then we get a blast event” means one `shader.json` together with the GLSL. Parameters are destinations, channels are inputs, and an envelope supplies the shaping. Edit with `shader_edit`. No event callback or new MCP tool is needed.
+“Make it when I press ENTER then we get a blast event” means one format-2 package: `shader.json` declarations and controls, required `scene.json` values and driver blocks, and the GLSL. Parameters are destinations, channels are inputs, and an envelope supplies the shaping. Edit with `shader_edit {"schema":2,...}`. No event callback or new MCP tool is needed.
 
 Write this source (the shipped camera-null example):
 
@@ -565,71 +589,72 @@ vec4 hxMain(in HxFrag hx) {
 }
 ```
 
-Put this `shader.json` on the package. An address is a list of strings, one unit: `["parameters", "glow"]`, `["controls", "channels", "blast_press"]`, `["modulators", "mod_0123456789abcdef01234567"]`, `["drivers", "glow"]`. Do not replace a parent object. `controls.camera` is null. The ids below are the sample ids; preserve existing ids on a revision.
+Put this `shader.json` on the package. Format 2 uses `"hexshader": 2`, display-ordered declaration arrays with `id` (`parameters`, `modulators`, `controls.channels`, `controls.bindings`), `name` instead of `label`/`title`, `widget` instead of parameter `control`, `on` instead of `enabled`, and `control` on an envelope and binding. An address is a list of strings naming one unit, never a dotted path: `["parameters","glow"]`, `["controls","channels","blast_press"]`, `["modulators","mod_0123456789abcdef01234567"]`, and the driver blocks at `["scene.json","channels","param/slice","driver"]` and `["scene.json","channels","param/glow","driver"]`. Do not replace a parent object. `controls.camera` is null. The ids below are the sample ids; preserve existing ids on a revision.
 
 ```json
 {
-  "hexshader": 1,
+  "hexshader": 2,
   "meta": {
-    "title": "Enter blast",
+    "name": "Enter blast",
     "tags": []
   },
   "space": "direction_360",
-  "parameters": {
-    "slice": {
+  "parameters": [
+    {
+      "id": "slice",
       "type": "float",
-      "label": "Slice",
+      "name": "Slice",
       "default": 0,
       "min": 0,
       "max": 1,
       "step": 0.01,
-      "control": "slider"
+      "widget": "slider"
     },
-    "glow": {
+    {
+      "id": "glow",
       "type": "float",
-      "label": "Glow",
+      "name": "Glow",
       "default": 0,
       "min": 0,
       "max": 2,
       "step": 0.01,
-      "control": "slider"
+      "widget": "slider"
     }
-  },
-  "values": {
-    "slice": 0,
-    "glow": 0
-  },
+  ],
   "controls": {
     "mouse": true,
     "profile": {
       "id": "hextile.example-enter-blast/1",
       "revision": 1,
-      "label": "Enter blast example"
+      "name": "Enter blast example"
     },
     "instructions": "No camera moves here. Press Enter: Blast rises in 20 ms and fades over 400 ms, driving Glow from 0 to 2. Each right mouse click adds 0.1 to X, and X drives Slice. If Enter belongs to a built-in shortcut, use Bind key to pick another key.",
-    "channels": {
-      "x": {
+    "channels": [
+      {
+        "id": "x",
         "alias": "X",
-        "label": "X",
+        "name": "X",
         "mode": "accumulator",
         "unit": "unitless",
         "min": 0,
         "max": 1,
         "default": 0
       },
-      "blast_press": {
+      {
+        "id": "blast_press",
         "alias": "BLAST_PRESS",
-        "label": "Blast press",
+        "name": "Blast press",
         "mode": "gate",
         "unit": "unitless",
         "min": 0,
         "max": 1,
         "default": 0
       }
-    },
-    "bindings": {
-      "x_right_button": {
-        "channel": "x",
+    ],
+    "bindings": [
+      {
+        "id": "x_right_button",
+        "control": "x",
         "source": {
           "kind": "button",
           "button": 2
@@ -637,8 +662,9 @@ Put this `shader.json` on the package. An address is a list of strings, one unit
         "scale": 0.1,
         "activation": "interact"
       },
-      "blast_enter": {
-        "channel": "blast_press",
+      {
+        "id": "blast_enter",
+        "control": "blast_press",
         "source": {
           "kind": "key",
           "code": "Enter",
@@ -647,16 +673,17 @@ Put this `shader.json` on the package. An address is a list of strings, one unit
         "scale": 1,
         "activation": "interact"
       }
-    },
+    ],
     "camera": null
   },
-  "modulators": {
-    "mod_0123456789abcdef01234567": {
+  "modulators": [
+    {
+      "id": "mod_0123456789abcdef01234567",
       "kind": "envelope",
       "alias": "BLAST",
-      "label": "Blast",
-      "enabled": true,
-      "input": "blast_press",
+      "name": "Blast",
+      "on": true,
+      "control": "blast_press",
       "mode": "oneshot",
       "attack": 0.02,
       "release": 0.4,
@@ -671,53 +698,63 @@ Put this `shader.json` on the package. An address is a list of strings, one unit
       "output_min": 0,
       "output_max": 1
     }
-  },
-  "drivers": {
-    "slice": [
-      {
-        "kind": "control",
-        "source": "x",
-        "enabled": true,
-        "signature": {
-          "kind": "float",
-          "unit": "unitless",
-          "min": 0,
-          "max": 1
-        },
-        "mode": "range",
-        "min": 0,
-        "max": 1
-      }
-    ],
-    "glow": [
-      {
-        "kind": "modulator",
-        "source": "mod_0123456789abcdef01234567",
-        "enabled": true,
-        "signature": {
-          "kind": "float",
-          "unit": "unitless",
-          "min": 0,
-          "max": 2
-        },
-        "mode": "range",
-        "min": 0,
-        "max": 2
-      }
-    ]
+  ],
+  "animation": {
+    "on": true,
+    "selected": null
   }
 }
 ```
 
-Enter binds `blast_press` (a gate whose default is 0) to the `BLAST` envelope (`kind` `envelope`, `mode` `oneshot`). That modulator drives `glow` from 0 to 2, and the GLSL reads `hxParam_glow`. The right mouse button adds 0.1 to channel `x`, and that channel drives `slice`. The source also reads raw `BLAST`.
+Put this `scene.json` beside it (whole values at parameter addresses, driver blocks at the one-number addresses):
+
+```json
+{
+  "version": 1,
+  "range": {
+    "start": "0",
+    "end": "60"
+  },
+  "channels": {
+    "param/slice": {
+      "value": 0,
+      "source": {
+        "mapping": "m_slice"
+      },
+      "mappings": [
+        {
+          "id": "m_slice",
+          "control": "x",
+          "range": [0, 1]
+        }
+      ]
+    },
+    "param/glow": {
+      "value": 0,
+      "source": {
+        "mapping": "m_glow"
+      },
+      "mappings": [
+        {
+          "id": "m_glow",
+          "modulator": "mod_0123456789abcdef01234567",
+          "range": [0, 2]
+        }
+      ]
+    }
+  }
+}
+```
+
+Enter binds `blast_press` (a gate whose default is 0) to the `BLAST` envelope (`kind` `envelope`, `mode` `oneshot`, `control` `blast_press`). That modulator drives `glow` from 0 to 2 through mapping `m_glow`, and the GLSL reads `hxParam_glow`. The right mouse button adds 0.1 to channel `x`, and control mapping `m_slice` drives `slice` from 0 to 1. The source also reads raw `BLAST`.
 
 **Held alternative:** keep the same ids and set `mode` to `held`, `attack` to 0.2 and `release` to 0.6. **Burst:** `mode` `oneshot` completes attack then release even after key-up. Attack 0 is an instant burst.
 
 Attack and release are seconds from 0 to 60. Curves are `linear`, `ease_in`, `ease_out` or `ease_in_out`. This example uses a 0.02 linear attack and a 0.4 ease-out release with exponent 2. Envelopes use interaction time. They do not follow scene pause or the clock BPM.
 
-**Beat pulse (no key, follows the clock):** `create ["modulators","mod_<24 hex>"]` with `{"kind":"beat","alias":"PULSE","label":"Pulse","enabled":true,"period":1,"length":0.08,"attack":0.005,"release":0.3,"attack_curve":{"shape":"linear","exponent":1},"release_curve":{"shape":"ease_out","exponent":2},"output_min":0,"output_max":1}`. `period` is in beats; `length` (0.001 to 60), `attack` and `release` are seconds. Every `period` beats a gate opens for `length`, then release runs. It needs `clock` and no `controls`; on a Shader with no clock, send `set ["clock","bpm"]`, `["clock","speed"]` and `["clock","anchor"]` (`{"beats":0,"seconds":0,"time":[0,1]}`) first in the same batch. It renders in sequences. Change one field with `set ["modulators","<id>","length"]`. Shader only.
+**Beat pulse (no key, follows the clock):** `shader_edit {"schema":2,...}` `create ["modulators","mod_<24 hex>"]` with `{"id":"mod_<24 hex>","kind":"beat","alias":"PULSE","name":"Pulse","on":true,"period":1,"length":0.08,"attack":0.005,"release":0.3,"attack_curve":{"shape":"linear","exponent":1},"release_curve":{"shape":"ease_out","exponent":2},"output_min":0,"output_max":1}`. `period` is in beats; `length` (0.001 to 60), `attack` and `release` are seconds. Every `period` beats a gate opens for `length`, then release runs. It needs `clock` and no `controls`; on a Shader with no clock, send `set ["clock","bpm"]`, `["clock","speed"]` and `["clock","anchor"]` (`{"beats":0,"seconds":0,"time":"0"}`) first in the same batch. It renders in sequences. Change one field with `set ["modulators","<id>","length"]`. Shader only.
 
-An envelope input must be an existing gate whose default is 0. A modulator or channel alias the code still names cannot be renamed or removed; such an edit comes back skipped. Change the code in the same batch to drop the name.
+An envelope `control` must name an existing gate whose default is 0. A modulator or channel alias the code still names cannot be renamed or removed; such an edit comes back skipped. Change the code in the same batch to drop the name.
 
 Report an Enter shortcut conflict and propose an explicit remap. Control authoring never arms Interact, presses keys, changes live pose or writes Project presets. Read merge. Watch compile. Compilation is not physical input or visual proof.
 # Inspect an exact full-quality Shader Sequence frame

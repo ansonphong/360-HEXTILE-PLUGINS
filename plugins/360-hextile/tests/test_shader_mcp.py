@@ -1270,12 +1270,12 @@ def test_credits_distribution_summary_is_closed_without_raw_rights(monkeypatch) 
 def test_register_forwards_digest_lease_and_seen(monkeypatch) -> None:
     digest = "sha256:" + "ab" * 32
     seen = [{"address": ["parameters", "fog"], "human": 1}]
-    args = {"shader_id": "aurora", "request_id": "req-register", "digest": digest,
+    args = {"shader_id": "aurora", "request_id": "req-register", "schema": 2, "digest": digest,
             "lease": {"holder": "agent", "generation": 0}, "seen": seen}
     jsonschema.validate(args, _schema("register_shader_update")["inputSchema"])
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({**args, "handle": "workspace_1"}, _schema("register_shader_update")["inputSchema"])
-    saved = {"save": "saved", "merge": [{"op": "set", "address": ["parameters", "fog"],
+    saved = {"schema": 2, "save": "saved", "merge": [{"op": "set", "address": ["parameters", "fog"],
                                          "outcome": "kept", "value": 0.2}],
              "lease": {"holder": "agent", "generation": 0}, "commit": 3, "revision": 4}
     sent = {}
@@ -1293,7 +1293,7 @@ def test_register_forwards_digest_lease_and_seen(monkeypatch) -> None:
                                     "outcome": "kept", "value": 0.2}]
     assert "kept_count" not in registered
     assert sent == {"method": "POST", "path": "/api/shaders/aurora/register",
-                    "body": {"request_id": "req-register", "digest": digest,
+                    "body": {"request_id": "req-register", "schema": 2, "digest": digest,
                              "lease": args["lease"], "seen": seen}}
     with pytest.raises(HextileClientError):
         client.register_shader_update({**args, "seen": [{"address": "parameters.fog", "human": 1}]})
@@ -2040,7 +2040,7 @@ def test_native_shader_extension_transport_and_unknown_outcome(monkeypatch) -> N
         if body:
             return {"request_id": body["request_id"], "state": "applied"}
         if path.endswith("/asset-state"):
-            return {"schema": 1, "shader": {"origin": "user", "shaderId": "aurora"},
+            return {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
                     "project_context_witness": "wit", "status": "saved", "provenance": "saved",
                     "base": {}, "capability": {}, "writable": False, "save_state": "saved"}
         return {"state": "applied"}
@@ -2085,10 +2085,10 @@ def test_native_shader_discovery_transport_rejects_unbounded_results(monkeypatch
                          else {"schema": 1, "shader": {"origin": "user", "shaderId": "aurora"},
                                "project_context_witness": "wit", "kind": "revisions",
                                "entries": [], "next_cursor": None} if path.endswith("/history")
-                         else {"schema": 1, "shader": {"origin": "user", "shaderId": "aurora"},
+                         else {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
                                "project_context_witness": "wit", "provenance": "saved",
                                "entries": []} if path.endswith("/presets")
-                         else {"schema": 1, "project_context_witness": "wit", "project": {},
+                         else {"schema": 2, "project_context_witness": "wit", "project": {},
                                "entries": [], "next_cursor": None}))
     assert client.list_shader_assets({"project_context_witness": "wit", "shelf": "user"})["entries"] == []
     assert calls[0][1].endswith("/assets")
@@ -2105,7 +2105,7 @@ def test_native_shader_discovery_transport_rejects_unbounded_results(monkeypatch
     with pytest.raises(HextileClientError):
         client.get_shader_history({**ref, "kind": "source"})
     monkeypatch.setattr(client, "request_json", lambda *_args, **_kwargs:
-                        {"schema": 1, "entries": [{}] * 51})
+                        {"schema": 2, "entries": [{}] * 51})
     with pytest.raises(HextileClientError):
         client.list_shader_assets({"project_context_witness": "wit"})
 
@@ -2117,7 +2117,7 @@ def test_list_shader_assets_omits_an_absent_witness(monkeypatch) -> None:
     assert "Omit project_context_witness the first time: the reply returns it." in tool["description"]
     client = Client("http://127.0.0.1:9")
     calls = []
-    reply = {"schema": 1, "project_context_witness": "live", "project": {},
+    reply = {"schema": 2, "project_context_witness": "live", "project": {},
              "entries": [], "next_cursor": None}
 
     def fake(method, path, body=None, **kwargs):
@@ -2186,7 +2186,7 @@ def test_shader_recheck_update_is_absent() -> None:
 
 def test_asset_state_accepts_a_compact_input_list() -> None:
     from hextile_client import _native_read_result
-    state = {"schema": 1, "shader": {"origin": "user", "shaderId": "aurora"},
+    state = {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
              "project_context_witness": "wit", "status": "saved", "provenance": "saved",
              "base": {}, "capability": {}, "writable": True, "save_state": "saved",
              "inputs": [{"id": "input1", "member": "resources/" + "ab" * 32 + ".png", "filter": "nearest"}]}
@@ -2230,13 +2230,13 @@ def test_shape_mismatch_names_the_side_to_update(monkeypatch) -> None:
 
 def test_live_shader_context_accepts_v2_and_refuses_the_old_compact_shape(monkeypatch) -> None:
     client = Client("http://127.0.0.1:9")
-    v2 = {"view": "shader", "stack": "v2", "connected": True, "mcp_enabled": True,
+    v2 = {"schema": 2, "view": "shader", "stack": "v2", "connected": True, "mcp_enabled": True,
           "shader": {"origin": "user", "shader_id": "aurora"},
           "lease": {"holder": "agent", "generation": 0}, "commit": 1, "revision": 1}
     monkeypatch.setattr(client, "get_json", lambda *args, **kwargs: v2)
     assert client.get_live_context(view="shader") == v2
     compact = {**v2, "shader": {"origin": "user", "shader_id": "aurora", "shaderId": "aurora"},
-               "title": "Aurora", "writable": True, "project_context_witness": "witness-desktop",
+               "name": "Aurora", "writable": True, "project_context_witness": "witness-desktop",
                "studio_surface_id": "ws-surface-1"}
     monkeypatch.setattr(client, "get_json", lambda *args, **kwargs: compact)
     assert client.get_live_context(view="shader") == compact
@@ -2377,7 +2377,7 @@ def test_attribution_guides_teach_limits_and_typed_proposal() -> None:
 def test_stale_lease_and_human_only_keep_next_step(monkeypatch) -> None:
     from hextile_client import validate_shader_workspace
     args = {"shader_id": "aurora", "request_id": "req-register",
-            "digest": "sha256:" + "ab" * 32, "lease": {"holder": "agent", "generation": 0}}
+            "schema": 2, "digest": "sha256:" + "ab" * 32, "lease": {"holder": "agent", "generation": 0}}
     jsonschema.validate(args, _schema("register_shader_update")["inputSchema"])
     validate_shader_workspace("register", args)
     cases = (
@@ -2563,6 +2563,8 @@ def _lease() -> dict[str, Any]:
 
 def _package_args(**extra: Any) -> dict[str, Any]:
     body = {"shader_id": "aurora", "request_id": "req-1"}
+    if "edits" in extra or "digest" in extra:
+        body["schema"] = 2
     body.update(extra)
     return body
 
@@ -2574,13 +2576,13 @@ def _merge_row(**extra: Any) -> dict[str, Any]:
 
 
 def _open_body(**extra: Any) -> dict[str, Any]:
-    body = {"lease": _lease(), "commit": 1, "revision": 2}
+    body = {"schema": 2, "lease": _lease(), "commit": 1, "revision": 2}
     body.update(extra)
     return body
 
 
 def _saved_body(**extra: Any) -> dict[str, Any]:
-    body = {"save": "saved", "merge": [_merge_row()], "not_adopted": [],
+    body = {"schema": 2, "save": "saved", "merge": [_merge_row()], "not_adopted": [],
             "lease": _lease(), "commit": 3, "revision": 4,
             "compile": {"revision": 4, "profiles": [
                 {"profile": "preview", "status": "pending", "program_identity": None}]}}
@@ -2589,7 +2591,7 @@ def _saved_body(**extra: Any) -> dict[str, Any]:
 
 
 def _edit_body() -> dict[str, Any]:
-    return {"save": "saved", "results": [
+    return {"schema": 2, "save": "saved", "results": [
         _merge_row(outcome="lost_to_human", human=2, before=0.1, value=0.4)],
             "commit": 5, "revision": 6}
 
@@ -2605,7 +2607,7 @@ def test_package_tool_schemas_are_closed() -> None:
                          lease=_lease(), seen=[{"address": ["parameters", "fog"], "human": 1}])
     delete = _package_args(edits=[{"op": "delete", "address": ["parameters", "fog"]}])
     for schema, args in ((opened, package), (got, package),
-                         (registered, {**package, "digest": digest, "lease": _lease()}),
+                         (registered, {**package, "schema": 2, "digest": digest, "lease": _lease()}),
                          (edited, edit), (edited, delete)):
         assert schema["additionalProperties"] is False
         jsonschema.validate(args, schema)
@@ -2672,15 +2674,15 @@ def test_get_reads_the_recorded_save_and_prepare_failure(monkeypatch) -> None:
     assert sent == [("GET", "/api/shaders/aurora/updates/req-1", None)]
     assert saved["save"] == "saved" and saved["compile"]["profiles"][0]["status"] == "pending"
     failed, _calls = _capture(monkeypatch, {"prepare": "failed", "diagnostics": [{"line": 1}]})
-    assert failed.register_shader_update({**_package_args(), "digest": "sha256:" + "ab" * 32,
-                                          "lease": _lease()})["prepare"] == "failed"
+    assert failed.register_shader_update(_package_args(digest="sha256:" + "ab" * 32,
+                                          lease=_lease()))["prepare"] == "failed"
 
 
 def test_package_results_refuse_malformed_bodies(monkeypatch) -> None:
     for reply, needle in (
         ({"commit": 1, "revision": 2}, "Malformed Shader open result"),
-        ({"save": "saved", "merge": [], "commit": 1, "revision": 2}, "Malformed Shader save result"),
-        ({"save": "saved", "results": [], "commit": 1}, "Malformed Shader edit result"),
+        ({"schema": 2, "save": "saved", "merge": [], "commit": 1, "revision": 2}, "Malformed Shader save result"),
+        ({"schema": 2, "save": "saved", "results": [], "commit": 1}, "Malformed Shader edit result"),
         ({"prepare": "failed"}, "Malformed prepare failure"),
     ):
         client, _sent = _capture(monkeypatch, reply)
@@ -2688,7 +2690,7 @@ def test_package_results_refuse_malformed_bodies(monkeypatch) -> None:
             if "results" in reply or set(reply) == {"save", "results", "commit"}:
                 client.shader_edit(_package_args(edits=[{"op": "delete", "address": ["modules", "fog.glsl"]}]))
             elif "prepare" in reply or "merge" in reply:
-                client.register_shader_update({**_package_args(), "digest": "sha256:" + "ab" * 32, "lease": _lease()})
+                client.register_shader_update(_package_args(digest="sha256:" + "ab" * 32, lease=_lease()))
             else:
                 client.open_shader_workspace(_package_args())
         assert needle in str(caught.value)
@@ -2709,7 +2711,7 @@ def test_package_transport_keeps_unknown_upgrade_and_typed_refusal(monkeypatch) 
     assert upgrade.value.kind == "upgrade"
     client, _sent = _capture(monkeypatch, {})
     with pytest.raises(HextileClientError) as empty:
-        client.register_shader_update({**_package_args(), "digest": "sha256:" + "ab" * 32, "lease": _lease()})
+        client.register_shader_update(_package_args(digest="sha256:" + "ab" * 32, lease=_lease()))
     assert empty.value.kind == "other"
     assert "Malformed Shader save result" in str(empty.value)
 
@@ -2717,29 +2719,32 @@ def test_package_transport_keeps_unknown_upgrade_and_typed_refusal(monkeypatch) 
 _SHIPPED_HEADER = re.compile(r"/\*@hextile-shader\n.*?\*/\n", re.S)
 
 
-def _playable_recipe() -> tuple[list[str], dict[str, Any]]:
+def _playable_recipe() -> tuple[list[str], dict[str, Any], dict[str, Any]]:
     guide = (ROOT / "skills/360-hextile/references/recipes-detail.md").read_text(encoding="utf-8")
     playable = guide.split("## Recipe I — Playable Shaders:", 1)[1]
     playable = playable.split("\n# Inspect an exact full-quality", 1)[0]
     sources = re.findall(r"```glsl\n(.*?)```", playable, re.S)
     recipe_j = playable.split("## Recipe J — Playable Shaders:", 1)[1]
-    document = json.loads(re.search(r"```json\n(.*?)```", recipe_j, re.S).group(1))
-    return sources, document
+    blocks = re.findall(r"```json\n(.*?)```", recipe_j, re.S)
+    assert len(blocks) == 2, "Recipe J carries shader.json and scene.json"
+    return sources, json.loads(blocks[0]), json.loads(blocks[1])
 
 
 def test_playable_recipes_match_shipped_sources_and_bound_contracts() -> None:
-    # The guide keeps the shipped GLSL bodies and a shader.json the package schema admits.
+    # The guide keeps the shipped GLSL bodies and a current format-2 package the schema admits.
     app = ROOT.parents[2] / "360-HEXTILE-APP"
     sys.path.insert(0, str(app))
-    from plugins.shader.backend.package.schema import validate_shader
+    from plugins.shader.backend.package.animation_members import validate_current_package
 
     examples = json.loads((app / "plugins/shader/frontend/convention-examples.json").read_text(encoding="utf-8"))
-    sources, document = _playable_recipe()
+    sources, shader, scene = _playable_recipe()
     shipped = [_SHIPPED_HEADER.sub("", row["candidate"]["source"], count=1) for row in examples]
     assert sources == shipped
-    assert validate_shader(document)["hexshader"] == 1
-    assert document["meta"]["title"] == "Enter blast"
-    assert document["controls"]["camera"] is None
+    validate_current_package(shader, scene)
+    assert shader["hexshader"] == 2
+    assert shader["meta"]["name"] == "Enter blast"
+    assert shader["controls"]["camera"] is None
+    assert scene["version"] == 1 and scene["channels"]["param/glow"]["source"] == {"mapping": "m_glow"}
     assert "vec3 ro = hxCameraPosition;" in sources[0]
     assert "vec3 rd = hxCameraDirection(hx.direction);" in sources[0]
     assert "hxParam_glow" in sources[1] and "BLAST" in sources[1]
@@ -2748,27 +2753,29 @@ def test_playable_recipes_match_shipped_sources_and_bound_contracts() -> None:
 @pytest.mark.parametrize("variant", ["held", "instant", "orphan", "default_one", "bad_kind"])
 def test_playable_recipe_variants_use_real_intrinsic_admission(variant: str) -> None:
     sys.path.insert(0, str(ROOT.parents[2] / "360-HEXTILE-APP"))
-    from plugins.shader.backend.package.schema import PackageError, validate_shader
+    from plugins.shader.backend.package.animation_members import validate_current_package
+    from plugins.shader.backend.package.schema import PackageError
 
-    _, document = _playable_recipe()
+    _, document, scene = _playable_recipe()
     document = deepcopy(document)
-    modulator = next(iter(document["modulators"].values()))
+    scene = deepcopy(scene)
+    modulator = document["modulators"][0]
     if variant == "held":
         modulator.update(mode="held", attack=0.2, release=0.6)
     elif variant == "instant":
         modulator["attack"] = 0
     elif variant == "orphan":
-        modulator["input"] = "missing_gate"
+        modulator["control"] = "missing_gate"
     elif variant == "default_one":
-        document["controls"]["channels"]["blast_press"]["default"] = 1
+        next(row for row in document["controls"]["channels"] if row["id"] == "blast_press")["default"] = 1
     else:
         modulator["kind"] = "not-envelope"
 
     if variant in {"held", "instant"}:
-        validate_shader(document)
+        validate_current_package(document, scene)
     else:
         with pytest.raises(PackageError):
-            validate_shader(document)
+            validate_current_package(document, scene)
 
 
 def test_playable_tool_guidance_preserves_legacy_authority_and_no_new_controls() -> None:
@@ -2987,10 +2994,12 @@ def test_v2_receipts_compile_credits_and_named_fields(monkeypatch) -> None:
     monkeypatch.setattr(client, "request_json", lambda *a, **k: opened)
     assert client.open_shader_workspace(_package_args())["workspace_path"].endswith("workspace")
 
-    with pytest.raises(HextileClientError) as titled:
-        client.create_shader_asset({"request_id": request_id, "project_context_witness": "wit",
-                                    "action": "new", "template_id": "hx_starter", "title": "Nope"})
-    assert "title is not accepted for action new" in str(titled.value)
+    created = {**imported, "operation": "shader_create_asset", "receipt": {
+        "stack": "v2", "shader": ref, "working_revision": 1, "document_hash": digest, "title": "New Shader"}}
+    monkeypatch.setattr(client, "request_json", lambda *a, **k: created)
+    new = {"request_id": request_id, "project_context_witness": "wit",
+           "action": "new", "template_id": "hx_starter", "title": "New Shader"}
+    assert client.create_shader_asset(new)["receipt"]["title"] == new["title"]
     with pytest.raises(HextileClientError) as limited:
         client.list_shader_assets({"project_context_witness": "wit", "shelf": "user", "limit": 999})
     assert "limit must be an integer from 1 to 50" in str(limited.value)
@@ -3005,7 +3014,7 @@ def test_v2_receipts_compile_credits_and_named_fields(monkeypatch) -> None:
 
     preset = {"request_id": request_id, "shader": ref, "project_context_witness": "wit", "base": base,
             "expected_working_digest": digest, "library_intent": "saved", "preset_id": "preset_1",
-            "expected_preset_envelope_hash": digest,
+            "expected_preset_hash": digest,
             "confirmation_scope": {"operation": "shader_apply_preset", "shader": ref}}
     fat = {"schema": 1, "request_id": request_id, "operation": "shader_apply_preset", "state": "saved",
            "shader": ref, "receipt": {"results": [
@@ -3026,7 +3035,8 @@ def test_v2_receipts_compile_credits_and_named_fields(monkeypatch) -> None:
     assert "filled for you" in described["shader_rename_asset"]
     assert 'operation:"delete"' in described["shader_delete_asset"]
     assert "action and slot_id" in described["shader_set_resource"]
-    assert "no title" in described["shader_create_asset"] and "(optional title;" in described["shader_create_asset"]
+    assert "optional title and space" in described["shader_create_asset"]
+    assert "(optional title;" in described["shader_create_asset"]
     skill = (ROOT / "skills" / "shader" / "SKILL.md").read_text(encoding="utf-8")
     authoring = (ROOT / "skills" / "shader" / "references" / "authoring.md").read_text(encoding="utf-8")
     assert "connected: false" in skill and "shader: null" in skill
@@ -3159,7 +3169,7 @@ def test_refusal_keeps_bounded_diagnostics_and_edit_result_accepts_compile() -> 
     assert len(projected["diagnostics"]) == 20
     assert all("C:" not in json.dumps(row) for row in projected["diagnostics"])
     assert projected["diagnostics"][0]["line"] == 1
-    saved = {"save": "saved", "results": [], "commit": 2, "revision": 2,
+    saved = {"schema": 2, "save": "saved", "results": [], "commit": 2, "revision": 2,
              "compile": {"revision": 2, "profiles": []}}
     assert _edit_result(dict(saved))["compile"]["revision"] == 2
     with pytest.raises(HextileClientError):
@@ -3168,10 +3178,10 @@ def test_refusal_keeps_bounded_diagnostics_and_edit_result_accepts_compile() -> 
 
 def test_edit_result_carries_skip_reasons_and_an_unchanged_save() -> None:
     from hextile_client import _edit_result
-    row = {"op": "set", "address": ["values", "gain"], "outcome": "skipped", "reason": "Not valid: min must be less than max"}
-    partial = {"save": "saved", "results": [row], "commit": 3, "revision": 3, "warning": "1 edit(s) were not applied"}
+    row = {"op": "set", "address": ["scene.json", "channels", "param/gain", "value"], "outcome": "skipped", "reason": "Not valid: min must be less than max"}
+    partial = {"schema": 2, "save": "saved", "results": [row], "commit": 3, "revision": 3, "warning": "1 edit(s) were not applied"}
     assert _edit_result(partial)["results"][0]["reason"].startswith("Not valid")
-    assert _edit_result({"save": "unchanged", "changed": False, "results": [], "commit": 3, "revision": 3})["save"] == "unchanged"
+    assert _edit_result({"schema": 2, "save": "unchanged", "changed": False, "results": [], "commit": 3, "revision": 3})["save"] == "unchanged"
     with pytest.raises(HextileClientError):
         _edit_result({**partial, "results": [{**row, "reason": 7}]})
 
@@ -3187,8 +3197,8 @@ def test_preset_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monk
     def reply(method, path, body=None, **kwargs):
         sent.append((method, path, body))
         if path.endswith("/presets"):
-            return {"schema": 1, "shader": shader, "project_context_witness": "w", "provenance": "saved",
-                    "entries": [{"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+            return {"schema": 2, "shader": shader, "project_context_witness": "w", "provenance": "saved",
+                    "entries": [{"id": "preset_1", "member": "presets/preset_1.json", "name": "Warm", "revision": 2, "preset_hash": digest}]}
         return {"request_id": body["request_id"], "operation": "shader_apply_preset", "state": "saved"}
 
     monkeypatch.setattr(client, "request_json", reply)
@@ -3196,7 +3206,7 @@ def test_preset_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monk
     client.apply_shader_preset({"shader": shader, "project_context_witness": "w", "request_id": request_id,
                               "name": "warm"})
     assert sent[-1][2] == {"shader": shader, "project_context_witness": "w", "request_id": request_id,
-                           "preset_id": "preset_1", "expected_preset_envelope_hash": digest, "library_intent": "saved",
+                           "preset_id": "preset_1", "expected_preset_hash": digest, "library_intent": "saved",
                            "confirmation_scope": {"operation": "shader_apply_preset", "shader": shader}}
     with pytest.raises(HextileClientError, match='No Preset "Cold"'):
         client.apply_shader_preset({"shader": shader, "project_context_witness": "w", "request_id": request_id,
@@ -3213,13 +3223,13 @@ def test_preset_by_name_fills_owner_and_hash_and_sequence_takes_nested_base(monk
 
 def test_preset_resolution_refuses_a_name_and_preset_id_that_disagree(monkeypatch) -> None:
     client = Client("http://127.0.0.1:9")
-    entries = [{"id": "preset_1", "title": "Dusk", "envelope_hash": "sha256:" + "1" * 64},
-               {"id": "preset_2", "title": "Dawn", "envelope_hash": "sha256:" + "2" * 64},
-               {"id": "preset_3", "title": "Dawn", "envelope_hash": "sha256:" + "3" * 64}]
+    entries = [{"id": "preset_1", "member": "presets/preset_1.json", "name": "Dusk", "preset_hash": "sha256:" + "1" * 64},
+               {"id": "preset_2", "member": "presets/preset_2.json", "name": "Dawn", "preset_hash": "sha256:" + "2" * 64},
+               {"id": "preset_3", "member": "presets/preset_3.json", "name": "Dawn", "preset_hash": "sha256:" + "3" * 64}]
     monkeypatch.setattr(client, "get_shader_presets", lambda _args: {"entries": entries})
     base = {"shader": {"origin": "user", "shaderId": "aurora"}, "project_context_witness": "wit"}
     ok = client._resolve_preset({**base, "preset_id": "preset_1", "name": "Dusk"})
-    assert ok["preset_id"] == "preset_1" and ok["expected_preset_envelope_hash"] == entries[0]["envelope_hash"]
+    assert ok["preset_id"] == "preset_1" and ok["expected_preset_hash"] == entries[0]["preset_hash"]
     for bad, status in (({"preset_id": "preset_1", "name": "Dawn"}, 409),
                         ({"preset_id": "preset_2", "name": "Dawn"}, 409),
                         ({"preset_id": "preset_1", "name": "Nowhere"}, 409)):
@@ -3232,8 +3242,8 @@ def test_preset_resolution_refuses_a_name_and_preset_id_that_disagree(monkeypatc
 
 def test_apply_preset_conflict_is_422_only_for_the_minted_short_form(monkeypatch) -> None:
     client = Client("http://127.0.0.1:9")
-    entries = [{"id": "preset_1", "title": "Dusk", "envelope_hash": "sha256:" + "1" * 64},
-               {"id": "preset_2", "title": "Dawn", "envelope_hash": "sha256:" + "2" * 64}]
+    entries = [{"id": "preset_1", "member": "presets/preset_1.json", "name": "Dusk", "preset_hash": "sha256:" + "1" * 64},
+               {"id": "preset_2", "member": "presets/preset_2.json", "name": "Dawn", "preset_hash": "sha256:" + "2" * 64}]
     monkeypatch.setattr(client, "get_shader_presets", lambda _args: {"entries": entries})
     args = {"shader": {"origin": "user", "shaderId": "aurora"}, "project_context_witness": "wit",
             "request_id": "11111111-1111-4111-8111-111111111111", "preset_id": "preset_1", "name": "Dawn"}
@@ -3257,12 +3267,12 @@ def test_apply_preset_short_form_uses_the_long_form_native_body(monkeypatch) -> 
     def reply(method, path, body=None, **kwargs):
         calls.append((method, path, body, kwargs))
         if path.endswith("/assets"):
-            return {"schema": 1, "project_context_witness": "wit", "project": {},
+            return {"schema": 2, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
         if path.endswith("/presets"):
-            return {"schema": 1, "shader": shader, "project_context_witness": "wit",
+            return {"schema": 2, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+                        {"id": "preset_1", "member": "presets/preset_1.json", "name": "Warm", "revision": 2, "preset_hash": digest}]}
         assert path.endswith("/presets/apply")
         return {"request_id": body["request_id"], "operation": "shader_apply_preset", "state": "saved"}
 
@@ -3279,7 +3289,7 @@ def test_apply_preset_short_form_uses_the_long_form_native_body(monkeypatch) -> 
     short_body = calls[-1][2]
     assert short_body == {"shader": shader, "project_context_witness": "wit",
                           "request_id": short_reply["request_id"], "preset_id": "preset_1",
-                          "expected_preset_envelope_hash": digest, "library_intent": "saved",
+                          "expected_preset_hash": digest, "library_intent": "saved",
                           "confirmation_scope": {"operation": "shader_apply_preset", "shader": shader}}
 
     calls.clear()
@@ -3306,9 +3316,9 @@ def test_asset_state_and_presets_fill_an_omitted_witness_like_apply_preset(monke
     def reply(method, path, body=None, **kwargs):
         calls.append((method, path, kwargs.get("params")))
         if path.endswith("/assets"):
-            return {"schema": 1, "project_context_witness": "wit", "project": {},
+            return {"schema": 2, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
-        return {"schema": 1, "shader": shader, "project_context_witness": "wit", "entries": []}
+        return {"schema": 2, "shader": shader, "project_context_witness": "wit", "provenance": "saved", "entries": []}
 
     monkeypatch.setattr(client, "request_json", reply)
     server = HextileMcpServer(client=client, child_token="test")
@@ -3332,14 +3342,14 @@ def test_apply_preset_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypat
     def reply(method, path, body=None, **kwargs):
         calls.append((method, path))
         if path.endswith("/assets"):
-            return {"schema": 1, "project_context_witness": "wit", "project": {},
+            return {"schema": 2, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
         if path.endswith("/presets"):
-            return {"schema": 1, "shader": shader, "project_context_witness": "wit",
+            return {"schema": 2, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest},
-                        {"id": "preset_2", "title": "Cool", "revision": 3, "envelope_hash": digest},
-                        {"id": "preset_3", "title": "Cool", "revision": 4, "envelope_hash": digest}]}
+                        {"id": "preset_1", "member": "presets/preset_1.json", "name": "Warm", "revision": 2, "preset_hash": digest},
+                        {"id": "preset_2", "member": "presets/preset_2.json", "name": "Cool", "revision": 3, "preset_hash": digest},
+                        {"id": "preset_3", "member": "presets/preset_3.json", "name": "Cool", "revision": 4, "preset_hash": digest}]}
         raise AssertionError(f"unexpected request: {method} {path}")
 
     monkeypatch.setattr(client, "request_json", reply)
@@ -3373,12 +3383,12 @@ def test_apply_preset_short_form_error_returns_recovery_values(monkeypatch, fail
 
     def reply(method, path, body=None, **kwargs):
         if path.endswith("/assets"):
-            return {"schema": 1, "project_context_witness": "wit", "project": {},
+            return {"schema": 2, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
         if path.endswith("/presets"):
-            return {"schema": 1, "shader": shader, "project_context_witness": "wit",
+            return {"schema": 2, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+                        {"id": "preset_1", "member": "presets/preset_1.json", "name": "Warm", "revision": 2, "preset_hash": digest}]}
         if path.endswith("/presets/apply"):
             posts.append(body)
             if failure == "oversize":
@@ -3433,14 +3443,14 @@ def test_apply_preset_pre_send_refusals_carry_no_request_id(monkeypatch) -> None
 
     def reply(method, path, body=None, **kwargs):
         if path.endswith("/assets"):
-            return {"schema": 1, "project_context_witness": "wit", "project": {},
+            return {"schema": 2, "project_context_witness": "wit", "project": {},
                     "entries": [], "next_cursor": None}
         if path.endswith("/presets"):
-            return {"schema": 1, "shader": shader, "project_context_witness": "wit",
+            return {"schema": 2, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest},
-                        {"id": "preset_2", "title": "Cool", "revision": 3, "envelope_hash": digest},
-                        {"id": "preset_3", "title": "Cool", "revision": 4, "envelope_hash": digest}]}
+                        {"id": "preset_1", "member": "presets/preset_1.json", "name": "Warm", "revision": 2, "preset_hash": digest},
+                        {"id": "preset_2", "member": "presets/preset_2.json", "name": "Cool", "revision": 3, "preset_hash": digest},
+                        {"id": "preset_3", "member": "presets/preset_3.json", "name": "Cool", "revision": 4, "preset_hash": digest}]}
         posts.append(path)
         raise AssertionError(f"unexpected request: {method} {path}")
 
@@ -3466,9 +3476,9 @@ def test_apply_preset_explicit_long_form_replies_are_unchanged(monkeypatch, fail
 
     def reply(method, path, body=None, **kwargs):
         if path.endswith("/presets"):
-            return {"schema": 1, "shader": shader, "project_context_witness": "wit",
+            return {"schema": 2, "shader": shader, "project_context_witness": "wit",
                     "provenance": "saved", "entries": [
-                        {"id": "preset_1", "title": "Warm", "revision": 2, "envelope_hash": digest}]}
+                        {"id": "preset_1", "member": "presets/preset_1.json", "name": "Warm", "revision": 2, "preset_hash": digest}]}
         assert path.endswith("/presets/apply"), path
         if failure == "refusal":
             detail = {"code": "preset_stale", "message": "Preset changed",
@@ -3544,14 +3554,15 @@ def _audio_resource(**changes: Any) -> dict[str, Any]:
 
 def _audio_track_resource() -> dict[str, Any]:
     """Native agent_operations._RESOURCE_FIELDS projection: no id, digests or decoder."""
-    return {key: value for key, value in _audio_resource().items()
-            if key not in {"id", "original_sha256", "canonical_sha256", "decoder"}}
+    return {"kind": "sound", "name": "Song.wav", "original_ext": "wav",
+            "pcm_profile": "pcm16-48k/1", "sample_rate": 48000,
+            "sample_count": 480000, "channel_count": 2}
 
 
 def _audio_track(**changes: Any) -> dict[str, Any]:
-    return {"id": "track_" + "2" * 24, "label": "Song", "resource_id": "audio_" + "1" * 24,
-            "timeline_start": {"num": "0", "den": "1"}, "in_sample": 0, "out_sample": 480000,
-            "monitor_gain": 1, "monitor_mute": False, "lane": "A", "resource": _audio_track_resource(),
+    return {"id": "track_" + "2" * 24, "kind": "sound", "name": "Song", "resource_id": "audio_" + "1" * 24,
+            "timeline_start": "0", "in_sample": 0, "out_sample": 480000,
+            "monitor_gain": 1, "muted": False, "lane": "A", "resource": _audio_track_resource(),
             "signal_ids": ["signal_" + "3" * 24], **changes}
 
 
@@ -3560,8 +3571,8 @@ def _audio_signal(**changes: Any) -> dict[str, Any]:
             "measurement": {"kind": "rms", "profile_id": "hann2048-hop512/1"},
             "gain": 1, "attack": 0, "release": 0, "normalization": "fixed_full_scale",
             "offset_ms": -20, "readiness": "ready",
-            "modulators": [{"id": "mod_" + "4" * 24, "alias": "A", "label": "A", "enabled": True,
-                            "output_min": 0, "output_max": 1, "mapped_targets": ["glow"]}],
+            "modulators": [{"id": "mod_" + "4" * 24, "alias": "A", "name": "A", "on": True,
+                            "output_min": 0, "output_max": 1, "mapped_targets": ["param/glow"]}],
             **changes}
 
 
@@ -3580,7 +3591,7 @@ def _audio_receipt(kind: str, request_id: str, *, state: str = "ready", result: 
 
 
 def _audio_page(**changes: Any) -> dict[str, Any]:
-    return {"schema": 1, "shader": {"origin": "user", "shaderId": "aurora"},
+    return {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
             "project_context_witness": "wit", "selector": "tracks", "provenance": "saved",
             "owner": _audio_owner(), "base": _audio_base(), "entries": [_audio_track()],
             "total": 1, "next_cursor": None, **changes}
@@ -3667,9 +3678,9 @@ def test_audio_tool_schemas_are_closed_and_carry_required_identity() -> None:
                         schemas["audio_read_signal"])
     for bad in ({"command": "edit_signal", "signal_id": "signal_" + "3" * 24, "offset_ms": 1001},
                 {"command": "set_track", "track_id": "track_" + "2" * 24,
-                 "timeline_start": {"num": "0", "den": "1"}, "monitor_gain": 1},
+                 "timeline_start": "0", "monitor_gain": 1},
                 {"command": "attach_track", "receipt_id": "r" * 24,
-                 "timeline_start": {"num": "0", "den": "1"}, "in_sample": 0}):
+                 "timeline_start": "0", "in_sample": 0}):
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate({"request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "command": bad},
                                 schemas["shader_edit_audio"])
@@ -3716,7 +3727,7 @@ def test_audio_tool_schemas_are_closed_and_carry_required_identity() -> None:
      ("max_samples",)),
     ("shader_edit_audio", {"request_id": _AUDIO_REQUEST, "owner": _audio_owner(),
                            "command": {"command": "attach_track", "receipt_id": "r" * 24,
-                                       "timeline_start": {"num": "0", "den": "1"},
+                                       "timeline_start": "0",
                                        "in_sample": 0}}, ("out_sample",)),
     ("shader_edit_audio", {"request_id": _AUDIO_REQUEST,
                            "owner": _audio_owner(expected_document_hash="sha256:" + "a" * 64),
@@ -3782,7 +3793,7 @@ def test_shader_get_audio_pages_rows_once_and_refuses_stale_or_foreign_cursors(m
         client.get_shader_audio({**args, "cursor": "bad"})
     assert (invalid.value.receipt["code"], invalid.value.status_code) == ("invalid_cursor", 422)
     monkeypatch.setattr(client, "request_json", lambda *_a, **_k: {
-        "schema": 1, "shader": args["shader"], "project_context_witness": "wit",
+        "schema": 2, "shader": args["shader"], "project_context_witness": "wit",
         "selector": "tracks", "provenance": "saved", "owner": _audio_owner(), "entries": rows})
     with pytest.raises(HextileClientError) as old:
         client.get_shader_audio(args)
@@ -3796,7 +3807,7 @@ def test_shader_get_audio_pages_rows_once_and_refuses_stale_or_foreign_cursors(m
         key: value for key, value in _audio_page().items() if key not in {"entries", "total", "next_cursor"}},
         "selector": "set_suggestion", "suggestion": {
             "track_id": "track_" + "2" * 24, "lane": "A", "proposals": [
-                {"alias": alias, "label": label, "output_min": 0, "output_max": 1,
+                {"alias": alias, "name": label, "output_min": 0, "output_max": 1,
                  "signal_spec": _audio_spec(offset_ms=0)}
                 for alias, label in (("A", "Amp"), ("A1", "Bass"), ("A2", "Mids"), ("A3", "Highs"))],
             "modulator_slots": {"used": 1, "limit": 64}, "available": True}})
@@ -3816,7 +3827,7 @@ def test_shader_edit_audio_closed_commands_and_saved_or_mounted_replies(monkeypa
     server, client = _audio_server(monkeypatch, reply)
 
     def saved(command: dict, request_id: str = _AUDIO_REQUEST) -> dict:
-        return {"schema": 1, "request_id": request_id, "operation": "shader_edit_audio",
+        return {"schema": 2, "request_id": request_id, "operation": "shader_edit_audio",
                 "state": "saved", "save": "saved", "shader": {"origin": "user", "shaderId": "aurora"},
                 "receipt": {"commit": 5, "revision": 4, "digest": "sha256:" + "c" * 64,
                             "command": command["command"]},
@@ -3824,21 +3835,21 @@ def test_shader_edit_audio_closed_commands_and_saved_or_mounted_replies(monkeypa
 
     for command in (
         {"command": "attach_track", "receipt_id": "r" * 24,
-         "timeline_start": {"num": "0", "den": "1"}},
-        {"command": "set_track", "track_id": track_id, "timeline_start": {"num": "0", "den": "1"}},
-        {"command": "set_track", "track_id": track_id, "timeline_start": {"num": "0", "den": "1"},
-         "in_sample": 0, "out_sample": 1000, "monitor_gain": 0.5, "monitor_mute": False},
+         "timeline_start": "0"},
+        {"command": "set_track", "track_id": track_id, "timeline_start": "0"},
+        {"command": "set_track", "track_id": track_id, "timeline_start": "0",
+         "in_sample": 0, "out_sample": 1000, "monitor_gain": 0.5, "muted": False},
         {"command": "replace_track", "track_id": track_id, "receipt_id": "r" * 24,
-         "timeline_start": {"num": "0", "den": "1"}, "in_sample": 0, "out_sample": 1000},
+         "timeline_start": "0", "in_sample": 0, "out_sample": 1000},
         {"command": "remove_track", "track_id": track_id, "dependent_ids": ["mod_" + "4" * 24]},
-        {"command": "create_signal", "receipt_id": "r" * 24, "alias": "A", "label": "Amp",
+        {"command": "create_signal", "receipt_id": "r" * 24, "alias": "A", "name": "Amp",
          "output_min": 0, "output_max": 1},
         {"command": "edit_signal", "signal_id": signal_id, "offset_ms": 250},
         {"command": "edit_signal", "signal_id": signal_id, "receipt_id": "r" * 24},
         {"command": "edit_signal", "signal_id": signal_id, "receipt_id": "r" * 24,
-         "modulator_id": "mod_" + "4" * 24, "label": "Amp", "output_min": 0, "output_max": 1},
+         "modulator_id": "mod_" + "4" * 24, "name": "Amp", "output_min": 0, "output_max": 1},
         {"command": "create_set", "specs": [
-            {"receipt_id": "r" * 24, "alias": alias, "label": label, "output_min": 0, "output_max": 1}
+            {"receipt_id": "r" * 24, "alias": alias, "name": label, "output_min": 0, "output_max": 1}
             for alias, label in (("A", "Amp"), ("A1", "Bass"), ("A2", "Mids"), ("A3", "Highs"))]},
         {"command": "remove_signal", "signal_id": signal_id, "dependent_ids": ["mod_" + "4" * 24]},
     ):
@@ -3846,10 +3857,10 @@ def test_shader_edit_audio_closed_commands_and_saved_or_mounted_replies(monkeypa
         result = server.call_tool("shader_edit_audio", {
             "request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "command": command})
         assert result["isError"] is False, command["command"]
-        assert posted[-1] == {"schema": 1, "request_id": _AUDIO_REQUEST, "owner": _audio_owner(),
+        assert posted[-1] == {"schema": 2, "request_id": _AUDIO_REQUEST, "owner": _audio_owner(),
                               "command": command}
 
-    state["reply"] = {"schema": 1, "request_id": _AUDIO_REQUEST, "operation": "shader_edit_audio",
+    state["reply"] = {"schema": 2, "request_id": _AUDIO_REQUEST, "operation": "shader_edit_audio",
                       "state": "applied", "shader": {"origin": "user", "shaderId": "aurora"},
                       "receipt": {"commit": 5, "revision": 4, "command": "remove_track"}}
     assert server.call_tool("shader_edit_audio", {
@@ -3859,12 +3870,12 @@ def test_shader_edit_audio_closed_commands_and_saved_or_mounted_replies(monkeypa
 
     invalid = [
         {"command": "attach_track", "receipt_id": "r" * 24,
-         "timeline_start": {"num": "0", "den": "1"}, "in_sample": 0},
-        {"command": "set_track", "track_id": track_id, "timeline_start": {"num": "0", "den": "1"},
-         "monitor_mute": True},
+         "timeline_start": "0", "in_sample": 0},
+        {"command": "set_track", "track_id": track_id, "timeline_start": "0",
+         "muted": True},
         {"command": "edit_signal", "signal_id": signal_id, "offset_ms": 0, "receipt_id": "r" * 24},
         {"command": "create_set", "specs": []},
-        {"command": "create_signal", "receipt_id": "r" * 24, "alias": "A__bad", "label": "Amp",
+        {"command": "create_signal", "receipt_id": "r" * 24, "alias": "A__bad", "name": "Amp",
          "output_min": 0, "output_max": 1},
         {"command": "remove_signal", "signal_id": signal_id, "dependent_ids": ["bad"]},
         {"command": "restore_track", "from_request_id": "x", "track_id": track_id},
@@ -3912,7 +3923,7 @@ def test_shader_edit_audio_closed_commands_and_saved_or_mounted_replies(monkeypa
         "alias_collision", 409, next_step="Review details.aliases and send create_set again.", details=collision)))
     payload = json.loads(server.call_tool("shader_edit_audio", {
         "request_id": _AUDIO_REQUEST, "owner": _audio_owner(),
-        "command": {"command": "create_signal", "receipt_id": "r" * 24, "alias": "A", "label": "Amp",
+        "command": {"command": "create_signal", "receipt_id": "r" * 24, "alias": "A", "name": "Amp",
                     "output_min": 0, "output_max": 1}})["content"][0]["text"])
     assert (payload["code"], payload["status_code"]) == ("alias_collision", 409)
     assert payload["receipt"]["details"] == collision and payload["next_step"].startswith("Review details")
@@ -3935,7 +3946,7 @@ def test_shader_edit_audio_closed_commands_and_saved_or_mounted_replies(monkeypa
 
 def test_audio_malformed_write_reply_is_outcome_unknown_with_recovery(monkeypatch) -> None:
     """A post-write malformed reply is Unknown with the same code, step and receipt as a lost write."""
-    reply = {"schema": 1, "request_id": _AUDIO_REQUEST, "operation": "shader_edit_audio",
+    reply = {"schema": 2, "request_id": _AUDIO_REQUEST, "operation": "shader_edit_audio",
              "state": "saved", "save": "saved", "shader": {"origin": "user", "shaderId": "aurora"},
              "receipt": {"commit": 5, "revision": 4, "digest": "sha256:" + "c" * 64,
                          "command": "edit_signal"},
@@ -4061,7 +4072,7 @@ def test_audio_preparation_status_and_reads_are_bounded(monkeypatch) -> None:
                     "spec": {key: value for key, value in _audio_spec().items() if key != "offset_ms"},
                     "offset_ms": 0,
                     "track": {"id": "track_" + "2" * 24, "resource_id": "audio_" + "1" * 24,
-                              "timeline_start": {"num": "0", "den": "1"}, "in_sample": 0,
+                              "timeline_start": "0", "in_sample": 0,
                               "out_sample": 480000},
                     "sample_rate": 48000, "hop": 512, "start": body["selector"]["start"],
                     "end": body["selector"]["end"],
@@ -4142,11 +4153,12 @@ def test_existing_shader_edit_takes_sampled_modulator_ids(monkeypatch) -> None:
     """shader_get_audio's sampled mod_ IDs flow through the existing shader_edit addresses unchanged."""
     sampled = "mod_" + "4" * 24
     edits = [{"op": "set", "address": ["modulators", sampled, "alias"], "value": "Bass"},
-             {"op": "set", "address": ["modulators", sampled, "label"], "value": "Bass hit"},
-             {"op": "set", "address": ["modulators", sampled, "enabled"], "value": False},
-             {"op": "set", "address": ["drivers", "glow"],
-              "value": [{"source_id": sampled, "mode": "range", "range_min": 0, "range_max": 1}]}]
-    client, sent = _capture(monkeypatch, {"save": "saved", "results": [
+             {"op": "set", "address": ["modulators", sampled, "name"], "value": "Bass hit"},
+             {"op": "set", "address": ["modulators", sampled, "on"], "value": False},
+             {"op": "set", "address": ["scene.json", "channels", "param/glow", "driver"],
+              "value": {"source": {"mapping": "glow_map"},
+                        "mappings": [{"id": "glow_map", "modulator": sampled, "range": [0, 1]}]}}]
+    client, sent = _capture(monkeypatch, {"schema": 2, "save": "saved", "results": [
         _merge_row(op="set", address=edit["address"], value=edit["value"]) for edit in edits],
         "commit": 5, "revision": 6})
     result = client.shader_edit(_package_args(edits=edits))
@@ -4213,26 +4225,26 @@ def test_audio_prepare_signal_defaults_omitted_normalization_by_measurement(monk
 def test_shader_edit_audio_schema_admits_spectrum_history_lengths_only_where_shaping_exists() -> None:
     schema = _audio_tool("shader_edit_audio")["inputSchema"]
     signal, modulator = "signal_" + "3" * 24, "mod_" + "4" * 24
-    shaping = {"label": "Bars", "output_min": 0, "output_max": 1}
+    shaping = {"name": "Bars", "output_min": 0, "output_max": 1}
 
     def ok(command: dict[str, Any]) -> bool:
         return _admits(schema, {"request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "command": command})
 
     for length in (1000, 2000, 4000, 8000, None):
-        history = {"spectrum_history": None if length is None else {"length_ms": length}}
+        history = {"spectrum_history_ms": length}
         assert ok({"command": "create_signal", "receipt_id": "r" * 24, "alias": "S", **shaping, **history})
         assert ok({"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping, **history})
         assert ok({"command": "edit_signal", "signal_id": signal, "receipt_id": "r" * 24,
                    "modulator_id": modulator, **shaping, **history})
     assert ok({"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping})  # receipt-less
-    for bad in ({"length_ms": 3000}, {"length_ms": 2000, "extra": 1}, {}, 2000):
+    for bad in ({"length_ms": 3000}, {"length_ms": 2000, "extra": 1}, {}, 3000):
         assert not ok({"command": "create_signal", "receipt_id": "r" * 24, "alias": "S", **shaping,
-                       "spectrum_history": bad}), bad
-    spectrum_history = {"spectrum_history": {"length_ms": 2000}}
+                       "spectrum_history_ms": bad}), bad
+    spectrum_history = {"spectrum_history_ms": 2000}
     assert not ok({"command": "edit_signal", "signal_id": signal, "offset_ms": 5, **spectrum_history})
     assert not ok({"command": "edit_signal", "signal_id": signal, "receipt_id": "r" * 24, **spectrum_history})
     assert not ok({"command": "edit_signal", "signal_id": signal, "modulator_id": modulator,
-                   "label": "Bars", **spectrum_history})  # partial shaping stays refused
+                   "name": "Bars", **spectrum_history})  # partial shaping stays refused
     assert not ok({"command": "create_set", "specs": [
         {"receipt_id": "r" * 24, "alias": f"S{n}", **shaping, **spectrum_history} for n in range(4)]})
     # Exactly one branch admits each call (oneOf).
@@ -4256,7 +4268,7 @@ def test_spectrum_tool_descriptions_append_without_rewording() -> None:
     assert "max_samples x bands x planes" in read and "1024" in read and "budget" in read
     assert "interface" in _audio_tool("shader_get_audio")["description"]
     edit = _audio_tool("shader_edit_audio")["description"]
-    assert "spectrum_history" in edit and "history_unsupported" in edit and "measurement_shape" in edit
+    assert "spectrum_history_ms" in edit and "history_unsupported" in edit and "measurement_shape" in edit
 
 
 def test_client_forwards_spectrum_history_and_receipt_less_shaping(monkeypatch) -> None:
@@ -4265,34 +4277,34 @@ def test_client_forwards_spectrum_history_and_receipt_less_shaping(monkeypatch) 
 
     def reply(method, path, body=None, **kwargs):
         posted.append(body["command"])
-        return {"schema": 1, "request_id": body["request_id"], "operation": "shader_edit_audio", "state": "saved",
+        return {"schema": 2, "request_id": body["request_id"], "operation": "shader_edit_audio", "state": "saved",
                 "save": "saved", "shader": {"origin": "user", "shaderId": "aurora"},
                 "receipt": {"commit": 5, "revision": 4, "digest": "sha256:" + "c" * 64,
                             "command": body["command"]["command"]}, "base": _audio_base(4)}
 
     server, client = _audio_server(monkeypatch, reply)
-    shaping = {"label": "Bars", "output_min": 0, "output_max": 1}
+    shaping = {"name": "Bars", "output_min": 0, "output_max": 1}
     commands = [
         {"command": "create_signal", "receipt_id": "r" * 24, "alias": "S", **shaping,
-         "spectrum_history": {"length_ms": 4000}},
+         "spectrum_history_ms": 4000},
         {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping},
         {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping,
-         "spectrum_history": {"length_ms": 8000}},
+         "spectrum_history_ms": 8000},
         {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping,
-         "spectrum_history": None},
+         "spectrum_history_ms": None},
         {"command": "edit_signal", "signal_id": signal, "receipt_id": "r" * 24, "modulator_id": modulator,
-         **shaping, "spectrum_history": {"length_ms": 1000}},
+         **shaping, "spectrum_history_ms": 1000},
     ]
     for command in commands:
         client.edit_shader_audio({"request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "command": command})
     assert posted == commands
-    for bad in ({"command": "edit_signal", "signal_id": signal, "offset_ms": 5, "spectrum_history": None},
+    for bad in ({"command": "edit_signal", "signal_id": signal, "offset_ms": 5, "spectrum_history_ms": None},
                 {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping,
-                 "spectrum_history": {"length_ms": 3000}},
+                 "spectrum_history_ms": 3000},
                 {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, **shaping,
-                 "spectrum_history": {"length_ms": True}},
-                {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, "label": "Bars",
-                 "spectrum_history": {"length_ms": 2000}}):
+                 "spectrum_history_ms": True},
+                {"command": "edit_signal", "signal_id": signal, "modulator_id": modulator, "name": "Bars",
+                 "spectrum_history_ms": 2000}):
         with pytest.raises(HextileClientError):
             client.edit_shader_audio({"request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "command": bad})
     assert len(posted) == len(commands)  # nothing refused was sent
@@ -4393,8 +4405,8 @@ def test_spectrum_refusals_relay_code_and_next_step(monkeypatch) -> None:
                 "command": "edit_signal", "signal_id": signal, "receipt_id": "r" * 24}}),
         "history_unsupported": lambda: client.edit_shader_audio({
             "request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "command": {
-                "command": "edit_signal", "signal_id": signal, "modulator_id": modulator, "label": "Bars",
-                "output_min": 0, "output_max": 1, "spectrum_history": {"length_ms": 2000}}}),
+                "command": "edit_signal", "signal_id": signal, "modulator_id": modulator, "name": "Bars",
+                "output_min": 0, "output_max": 1, "spectrum_history_ms": 2000}}),
         "spectrum_budget": lambda: client.prepare_audio_signal({
             "request_id": _AUDIO_REQUEST, "owner": _audio_owner(), "demand_id": _AUDIO_DEMAND,
             "signal_spec": _audio_spec(measurement=_spectrum_measurement())}),
@@ -4468,3 +4480,270 @@ def test_history_thumbnail_of_missing_is_thumbnail_missing(monkeypatch) -> None:
                                                      "thumbnail_of": "rev:7"})
     assert result["isError"] is True
     assert "thumbnail_missing" in result["content"][0]["text"]
+
+
+def test_format_two_discovery_keeps_order_ranges_and_unit_witnesses(monkeypatch):
+    address = ["scene.json", "channels", "param/style", "value"]
+    style = {"id": "style", "name": "Style", "type": "enum", "default": 0, "options": [
+        {"value": 0, "name": "Soft"}, {"value": 1}], "value": 0, "address": address, "human": 7, "born": 2}
+    zoom = {"id": "amount", "type": "float", "default": 1, "value": 1,
+            "address": ["scene.json", "channels", "param/amount", "value"]}
+    ranges = {"range": {"start": "0", "end": "17/2"}, "range_owner": "scene.json",
+              "selected_range": {"start": "1/3", "end": "2"}}
+    page = {"schema": 2, **ranges, "parameters": [style, zoom], "count": 2, "max_parameters": 1024,
+            "next_cursor": None, "commit": 3, "revision": 2}
+    client = Client("http://127.0.0.1:9")
+    calls = []
+
+    def read(path, **kwargs):
+        calls.append((path, kwargs))
+        return page
+
+    monkeypatch.setattr(client, "get_json", read)
+    request_id = "b5897a63-59a1-4d8f-aecb-36ba083fc1ea"
+    assert client.get_shader_parameters(session_id=request_id) == page
+    assert calls[0][1]["headers"]["X-Hextile-Mcp-Session"] == request_id
+    assert calls[0][1]["max_bytes"] == 65536
+    page["schema"] = 1
+    with pytest.raises(HextileClientError) as retired:
+        client.get_shader_parameters(session_id=request_id)
+    assert retired.value.code == "unsupported_version"
+
+    shader = {"origin": "user", "shaderId": "aurora"}
+    state = {"schema": 2, **ranges, "shader": shader, "project_context_witness": "wit",
+             "status": "saved", "provenance": "mounted", "base": _audio_base(),
+             "writable": True, "save_state": "saved", "capability": {}, "units": [
+                 {"address": address, "human": 7, "born": 2}],
+             "saved_values": {"param/style": 0}, "mounted_values": {"param/style": 1},
+             "unaccepted_values": {"param/style": 0}}
+    monkeypatch.setattr(client, "request_json", lambda *a, **k: deepcopy(state))
+    assert client.get_shader_asset_state({"shader": shader, "project_context_witness": "wit"}) == state
+
+
+def test_shader_member_edit_recovery_uses_the_original_request(monkeypatch):
+    address = ["scene.json", "channels", "param/amount", "driver"]
+    driver = {"source": "expression", "expression": {"formula": "gain", "refs": {"gain": {"control": "gain"}}}}
+    edits = [
+        {"op": "set", "address": address, "value": driver},
+        {"op": "set", "address": ["scene.json", "range"], "value": {"start": "0", "end": "17/2"}},
+        {"op": "move", "address": ["parameters", "amount"], "before": None, "born": 7, "placement": 2},
+    ]
+    args = _package_args(edits=edits, seen=[{"address": address, "human": 8}])
+    jsonschema.validate(args, _schema("shader_edit")["inputSchema"])
+    recorded = _saved_body(merge=[_merge_row(address=address, value=driver),
+                                  _merge_row(op="move", address=edits[2]["address"])])
+    calls = []
+
+    def transport(method, path, body=None, **kwargs):
+        calls.append((method, path, body))
+        if method == "POST":
+            raise HextileClientError("lost reply", kind="app_down")
+        return deepcopy(recorded)
+
+    client = Client("http://127.0.0.1:9")
+    monkeypatch.setattr(client, "request_json", transport)
+    with pytest.raises(HextileClientError) as lost:
+        client.shader_edit(args)
+    assert lost.value.receipt["request_id"] == args["request_id"]
+    assert lost.value.receipt["next_action"] == "get_shader_update"
+    assert client.get_shader_update(_package_args())["merge"] == recorded["merge"]
+    assert calls == [("POST", "/api/shaders/aurora/agent/edits",
+                      {key: value for key, value in args.items() if key != "shader_id"}),
+                     ("GET", "/api/shaders/aurora/updates/req-1", None)]
+
+    for edit, code in (
+        ({"op": "set", "address": ["values", "amount"], "value": 1}, "unsupported_version"),
+        ({"op": "set", "address": address, "value": {
+            "expression": {"formula": "gain", "refs": {"gain": "controls.gain"}}}}, "unsupported_version"),
+        ({"op": "set", "address": ["scene.json", "range"], "value": {
+            "start": [0, 1], "end": [1, 1]}}, "unsupported_version"),
+        ({"op": "delete", "address": ["timelines/tl_rise.json"]}, "shader_needs_keyframes_v3"),
+        ({"op": "set", "address": ["animation"], "value": {
+            "on": True, "selected": "tl_rise"}}, "shader_needs_keyframes_v3"),
+    ):
+        with pytest.raises(HextileClientError) as refused:
+            client.shader_edit(_package_args(edits=[edit]))
+        assert refused.value.code == code
+    with pytest.raises(HextileClientError, match="1 to 64 edits"):
+        client.shader_edit(_package_args(edits=[{**edits[2], "before": "style"}]))
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(("tool", "args"), [
+    ("shader_list_assets", {"shelf": "user"}),
+    ("shader_list_assets", {"shelf": "project"}),
+    ("shader_create_asset", {"action": "new", "template_id": "hx_starter",
+                             "project_context_witness": "witness", "request_id": "99691880-c837-4a06-9efc-40d750266fe9"}),
+])
+def test_shader_library_update_refusal_reaches_the_agent(monkeypatch, tool, args):
+    message = "This Shader library needs updating. The user starts it in Settings > Storage."
+    code = "shader_library_needs_update"
+    client = Client("http://127.0.0.1:9")
+
+    def request(*_args, **_kwargs):
+        raise HextileClientError("HTTP 409", kind="http", status_code=409,
+                                 body=json.dumps({"detail": {"code": code, "message": message}}))
+
+    monkeypatch.setattr(client, "request_json", request)
+    server = HextileMcpServer(client=client, child_token="test")
+    result = server.call_tool(tool, args)
+    assert result["isError"]
+    error = json.loads(result["content"][0]["text"])
+    assert (error["status_code"], error["code"], error["message"]) == (409, code, message)
+    assert code in _audio_tool(tool)["description"]
+
+
+def test_shader_retry_migration_uses_current_page_witness_and_native_result(monkeypatch):
+    flagged = {"id": "aurora", "name": "Aurora", "migration_status": "needs_update",
+               "reason": "A source reference could not be converted."}
+    page = {"schema": 2, "project_context_witness": "current-library", "entries": [flagged],
+            "next_cursor": "second-page", "project": {}}
+    still_flagged = {"schema": 2, **flagged, "backup_location": "/verified/backup/aurora/shader.json"}
+    converted = {"schema": 2, "id": "aurora", "name": "Aurora", "migration_status": "updated"}
+    client = Client("http://127.0.0.1:9")
+    calls = []
+    native = iter((page, still_flagged, converted, {**still_flagged, "id": "other"}))
+
+    def request(method, path, body=None, **kwargs):
+        calls.append((method, path, body))
+        return next(native)
+
+    monkeypatch.setattr(client, "request_json", request)
+    server = HextileMcpServer(client=client, child_token="test")
+    listing = json.loads(server.call_tool("shader_list_assets", {})["content"][0]["text"])
+    assert listing == page
+    args = {"shader_id": listing["entries"][0]["id"], "project_context_witness": listing["project_context_witness"]}
+    tool = _audio_tool("shader_retry_migration")
+    jsonschema.validate(args, tool["inputSchema"])
+    assert not tool["annotations"]["readOnlyHint"]
+    names = {tool["name"] for tool in server.handle_rpc(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})["result"]["tools"]}
+    assert "shader_retry_migration" in names
+    assert not {"shader_start_migration", "shader_decline_migration",
+                "shader_retry_library_migration", "shader_restore_library"} & names
+    for expected in (still_flagged, converted):
+        result = server.call_tool("shader_retry_migration", args)
+        assert not result["isError"] and json.loads(result["content"][0]["text"]) == expected
+    with pytest.raises(HextileClientError, match="Invalid Shader migration result"):
+        client.retry_shader_migration(args)
+    with pytest.raises(HextileClientError):
+        client.retry_shader_migration({**args, "force": True})
+    assert calls == [("GET", "/api/shaders/agent-operations/assets", None)] + [
+        ("POST", "/api/shaders/agent-operations/migration/retry", args)] * 3
+
+
+@pytest.mark.parametrize("action", ["restore", "copy"])
+def test_shader_exact_revision_adoption_recovers_original_request(monkeypatch, action):
+    request_id = "b5897a63-59a1-4d8f-aecb-36ba083fc1ea"
+    shader = {"origin": "user", "shaderId": "aurora"}
+    target = {"document_ref": "rev:2", "document_hash": "sha256:" + "c" * 64}
+    args = {"request_id": request_id, "shader": shader, "project_context_witness": "wit",
+            "base": _audio_base(), "target": target}
+    if action == "copy":
+        args["destination_origin"] = "project"
+    operation = f"shader_{action}_revision"
+    recorded = {"schema": 1, "operation": operation, "request_id": request_id, "state": "saved",
+                "shader": shader, "project_context_witness": "wit"}
+    calls = []
+
+    def request(method, path, body=None, **kwargs):
+        calls.append((method, path, body, kwargs.get("params")))
+        if method == "POST":
+            raise HextileClientError("reply lost", kind="app_down")
+        return recorded
+
+    client = Client("http://127.0.0.1:9")
+    monkeypatch.setattr(client, "request_json", request)
+    submit = client.restore_shader_revision if action == "restore" else client.copy_shader_revision
+    with pytest.raises(HextileClientError) as lost:
+        submit(args)
+    assert lost.value.receipt == {"request_id": request_id}
+    assert client.get_shader_operation({"request_id": request_id, "shader": shader,
+                                        "project_context_witness": "wit", "scope": "asset"}) == recorded
+    assert calls == [
+        ("POST", f"/api/shaders/agent-operations/revisions/{action}",
+         {**args, "expected_working_digest": args["base"]["document_hash"], "library_intent": "saved",
+          "confirmation_scope": {"operation": operation, "shader": shader}}, None),
+        ("GET", f"/api/shaders/agent-operations/operations/{request_id}", None,
+         {"origin": "user", "shader_id": "aurora", "scope": "asset", "project_context_witness": "wit"}),
+    ]
+
+
+def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None:
+    """Changed guide examples match the format-2 schema and the shared migration/rebuild recipe."""
+    from hextile_mcp import load_guide
+
+    sys.path.insert(0, str(ROOT.parents[2] / "360-HEXTILE-APP"))
+    from plugins.shader.backend.package.animation_members import validate_current_package
+
+    guides = {name: " ".join(load_guide(name, detail=name == "workflow-schema")["markdown"].split())
+              for name in ("workflow-schema", "best-practices", "recipes", "recipes-detail")}
+    authoring = (ROOT / "skills" / "shader" / "references" / "authoring.md").read_text(encoding="utf-8")
+    shader_skill = (ROOT / "skills" / "shader" / "SKILL.md").read_text(encoding="utf-8")
+    hub = (ROOT / "skills" / "360-hextile" / "SKILL.md").read_text(encoding="utf-8")
+    cookbook = (ROOT / "skills" / "360-hextile" / "references" / "shader-cookbook.md").read_text(encoding="utf-8")
+
+    # Authoring carries canonical scene and preset member examples the format-2 validator admits.
+    blocks = re.findall(r"```json\n(.*?)```", authoring, re.S)
+    assert len(blocks) == 2
+    scene, preset = (json.loads(block) for block in blocks)
+    shader = {
+        "hexshader": 2, "meta": {"name": "Example", "tags": []}, "space": "direction_360",
+        "parameters": [
+            {"id": "zoom", "type": "float", "default": 1, "min": 0, "max": 10, "step": 0.01,
+             "widget": "slider", "name": "Zoom"},
+            {"id": "tint", "type": "color", "default": [1, 0.4, 0.1], "name": "Tint"},
+            {"id": "clouds", "type": "color_ramp", "name": "Clouds",
+             "default": [{"id": "s1", "at": 0, "color": [0, 0, 0.2]}, {"id": "s2", "at": 1, "color": [1, 1, 1]}]},
+            {"id": "glow", "type": "float", "default": 0.15, "min": 0, "max": 1, "step": 0.01,
+             "widget": "slider", "name": "Glow"},
+            {"id": "haze", "type": "float", "default": 0.2, "min": 0, "max": 1, "step": 0.01,
+             "widget": "slider", "name": "Haze"},
+        ],
+        "controls": {
+            "mouse": True, "profile": {"id": "x/1", "revision": 1, "name": "X"}, "instructions": "",
+            "channels": [{"id": "x", "alias": "X", "name": "X", "mode": "accumulator", "unit": "unitless",
+                          "min": 0, "max": 1, "default": 0}],
+            "bindings": [], "camera": None,
+        },
+        "animation": {"on": True, "selected": None},
+    }
+    validate_current_package(shader, scene, presets={"warm": preset})
+
+    # Current member paths, typed sources, exact times, move guards, preset hashes and refusals.
+    for phrase in (
+        "scene.json", "preset_hash", "shader_retry_migration", "backup_location", "read-only",
+        "shader_needs_keyframes_v3", "unsupported_version",
+    ):
+        assert phrase in guides["workflow-schema"], phrase
+        assert phrase in authoring, phrase
+    assert '"schema": 2' in guides["workflow-schema"]
+    assert '"schema": 2' in authoring
+    for phrase in ("before_born", "before_placement", "placement", "fraction", "move"):
+        assert phrase in authoring, phrase
+        assert phrase in guides["workflow-schema"], phrase
+    for phrase in ("preset_hash", "shader_needs_keyframes_v3", "spectrum_history_ms", "muted",
+                   "shader_retry_migration", "read-only"):
+        assert phrase in guides["best-practices"], phrase
+    for phrase in ("spectrum_history_ms", "scene.json", "shader_edit", '"schema":2'):
+        assert phrase in cookbook, phrase
+    for text in (shader_skill, hub):
+        for phrase in ("shader_needs_keyframes_v3", "unsupported_version", "shader_retry_migration",
+                       "older version", "schema"):
+            assert phrase in text, phrase
+
+    # Migration recipe: collect flagged ids, shared retry, read-only backup rebuild, report and human controls.
+    for text in (guides["recipes"], guides["recipes-detail"], authoring):
+        for phrase in (
+            "Whole-library Start, Retry and Restore are human actions",
+            "shader_list_assets", "shader_retry_migration", "migration_status",
+            "backup_location", "still flagged", "read-only", "rebuild",
+            "converted", "rebuilt", "still-flagged", "values left to repair",
+        ):
+            assert phrase in text, phrase
+    for phrase in ("next_cursor", "local_file_read", "local_file_stat", "shader_create_asset",
+                   "presets/<preset id>.json", "old history", "read-only"):
+        assert phrase in guides["recipes-detail"], phrase
+    for guide in (guides["recipes"], shader_skill):
+        assert any("shader_library_needs_update" in line and "Settings > Storage" in line
+                   for line in guide.splitlines())

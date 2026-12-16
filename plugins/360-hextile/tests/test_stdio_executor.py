@@ -794,7 +794,7 @@ def test_recorded_unchanged_edit_recovers_through_get_shader_update() -> None:
     sys.path.insert(0, str(ROOT / "mcp"))
     import hextile_client
 
-    value = {"save": "unchanged", "results": [], "commit": 1, "revision": 1, "changed": False}
+    value = {"schema": 2, "save": "unchanged", "results": [], "commit": 1, "revision": 1, "changed": False}
     assert hextile_client._saved_result(dict(value))["save"] == "unchanged"
 
 
