@@ -181,6 +181,7 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.
 - Validate → `validate_config {"workflow_id":"quick-scout","origin":"builtin","overrides":{"prompt":{"global":"a neon city"},"input":{"path":"<abs seed image>","source":"file"}}}`. quick-scout without an input image validates `ok:true` but warns `run_workflow` would refuse; give it an input image or a seed (`generate_seed`).
+- Style Prompt → add `"styles":[{"text":"concept art"}]` inside `overrides.prompt`. Read the returned `warnings`: an unknown setting is named there (`get_guide` `workflow-schema`).
 - Run → `run_workflow {..same..}`, then `get_status {"run_id":..,"wait_s":25}`.
 - Seed image → `list_360_loras`, `generate_seed`, `get_seed_job`.
 - Import a video as a play-only Sequence → `create_video_sequence {"path":..,"name"?,"source_format"?}`.
