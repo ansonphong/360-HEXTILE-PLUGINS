@@ -139,7 +139,8 @@ ops on `["scene.json"]` or a timeline: `selected_range_set`, `selected_range_i`
 Reads: `shader_get_asset_state` returns `on`, `selected`, `timelines` rows
 (`id`, `name`, `readable`, `key_count`; unreadable rows carry `reason`),
 `timeline_count` and `key_count` when the Shader has timelines, within the
-256 KiB state bound. `include: ["timelines"]` adds
+1 MiB timeline state read bound (256 KiB for an include without timelines).
+`include: ["timelines"]` adds
 `timeline_content {entries, total, next_cursor}` (up to 1,000 rows and 192 KiB
 per page); pass `next_cursor` as `cursor` for the next page. `invalid_cursor`
 means the cursor was altered; `page_changed` means the Shader changed, so read

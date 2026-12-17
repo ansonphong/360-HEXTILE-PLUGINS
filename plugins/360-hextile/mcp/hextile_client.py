@@ -2092,6 +2092,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                   "saved_values", "unaccepted_values", "mounted_values",
                   "range", "selected_range", "range_owner", "units",
                   "on", "selected", "timelines", "timeline_count", "key_count", "timeline_content",
+                  "timeline_content_read", "selection_fallback",
                   "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters",
                   "reframe_cameras", "input_sources"},
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
@@ -2195,6 +2196,11 @@ def _valid_shader_declarations(value: Any) -> bool:
 _TIMELINE_STATE_FIELDS = ("on", "selected", "timelines", "timeline_count", "key_count")
 _TIMELINE_ID_TEXT = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 _TIMELINE_CURSOR = re.compile(r"[0-9a-f]{64}:[0-9]+\Z")
+_STATE_DEFAULT_LIMIT = 32768
+_STATE_INCLUDE_LIMIT = 256 * 1024
+# APP agent_library keeps timeline unit generations and timeline replies under a
+# 1 MiB ceiling (_STATE_TIMELINE_LIMIT); match it so valid replies are not refused.
+_STATE_TIMELINE_LIMIT = 1024 * 1024
 
 
 def _valid_timeline_id(value: Any) -> bool:
@@ -2243,10 +2249,34 @@ def _valid_timeline_content(page: Any) -> bool:
     return True
 
 
+def _valid_timeline_content_read(read: Any) -> bool:
+    return (type(read) is dict and {"tool", "include", "paged"} <= set(read) <= {
+                "tool", "include", "paged", "over_bound"}
+            and read.get("tool") == "shader_get_asset_state" and read.get("include") == ["timelines"]
+            and read.get("paged") is True
+            and ("over_bound" not in read or read["over_bound"] is True))
+
+
+def _valid_selection_fallback(value: Any) -> bool:
+    """The selected timeline is missing or unreadable; the scene plays instead."""
+    if (type(value) is not dict or not {"reason", "selected", "message"} <= set(value)
+            or set(value) - {"reason", "selected", "message", "path", "member_reason"}
+            or value.get("reason") != "missing_selected_timeline"
+            or not _valid_timeline_id(value.get("selected"))
+            or type(value.get("message")) is not str or not 1 <= len(value["message"]) <= 1024):
+        return False
+    if "path" in value and value["path"] != f"timelines/{value['selected']}.json":
+        return False
+    if "member_reason" in value and (type(value["member_reason"]) is not str
+                                     or not 1 <= len(value["member_reason"]) <= 300):
+        return False
+    return True
+
+
 def _valid_timeline_state(data: Mapping[str, Any]) -> bool:
     present = {key for key in _TIMELINE_STATE_FIELDS if key in data}
     if not present:
-        return "timeline_content" not in data
+        return not ({"timeline_content", "timeline_content_read", "selection_fallback"} & data.keys())
     if present != set(_TIMELINE_STATE_FIELDS):
         return False
     timelines = data["timelines"]
@@ -2258,7 +2288,11 @@ def _valid_timeline_state(data: Mapping[str, Any]) -> bool:
             or type(data["key_count"]) is not int or data["key_count"] < 0
             or sum(row["key_count"] for row in timelines if row["readable"]) != data["key_count"]):
         return False
-    return "timeline_content" not in data or _valid_timeline_content(data["timeline_content"])
+    if "timeline_content" in data and not _valid_timeline_content(data["timeline_content"]):
+        return False
+    if "timeline_content_read" in data and not _valid_timeline_content_read(data["timeline_content_read"]):
+        return False
+    return "selection_fallback" not in data or _valid_selection_fallback(data["selection_fallback"])
 
 
 def _valid_shader_read_view(data: Mapping[str, Any]) -> bool:
@@ -7423,9 +7457,11 @@ class Client:
         if cursor is not None:
             params["cursor"] = cursor
         data = self._shader_request("GET", "/api/shaders/agent-operations/asset-state", params=params)
-        limit = 262144 if (include or isinstance(data, dict) and any(
-            key in data for key in ("on", "selected", "timelines", "timeline_count", "key_count", "timeline_content"))
-        ) else 32768
+        timeline_reply = "timelines" in include or isinstance(data, dict) and any(
+            key in data for key in (*_TIMELINE_STATE_FIELDS, "timeline_content", "timeline_content_read",
+                                    "selection_fallback"))
+        limit = (_STATE_TIMELINE_LIMIT if timeline_reply
+                 else _STATE_INCLUDE_LIMIT if include else _STATE_DEFAULT_LIMIT)
         return _native_read_result(data, kind="state", limit=limit)
 
     def list_shader_assets(self, args: Mapping[str, Any]) -> dict:

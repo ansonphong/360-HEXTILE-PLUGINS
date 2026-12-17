@@ -3473,6 +3473,52 @@ def test_asset_state_reads_timeline_state_paged_content_and_lifted_unit_cap(monk
         "tool": "shader_get_asset_state", "include": [], "paged": True}})
     assert not _valid_shader_connection({**view, "timeline_count": 3})
 
+    # A dangling selected timeline and an over-bound include both read without error.
+    fallback = deepcopy(state)
+    fallback.pop("timeline_content")
+    fallback.update({
+        "selected": "ghost",
+        "timelines": [*state["timelines"],
+                      {"id": "ghost", "name": None, "readable": False, "reason": "missing"}],
+        "timeline_count": 3,
+        "selection_fallback": {"reason": "missing_selected_timeline", "selected": "ghost",
+                               "message": "Selected timeline 'ghost' is unavailable. Showing the scene.",
+                               "path": "timelines/ghost.json", "member_reason": "missing"},
+        "timeline_content_read": {"tool": "shader_get_asset_state", "include": ["timelines"],
+                                  "paged": True, "over_bound": True},
+    })
+    client.request_json = lambda *args, **kwargs: deepcopy(fallback)
+    assert client.get_shader_asset_state(
+        {"shader": shader, "project_context_witness": "wit", "include": ["timelines"]}) == fallback
+    for mutation in (
+        lambda data: data["selection_fallback"].update(reason="other"),
+        lambda data: data["selection_fallback"].update(path="timelines/other.json"),
+        lambda data: data["selection_fallback"].update(extra=True),
+        lambda data: data["timeline_content_read"].update(include=[]),
+        lambda data: data["timeline_content_read"].update(over_bound=False),
+    ):
+        broken = deepcopy(fallback)
+        mutation(broken)
+        client.request_json = lambda *args, broken=broken, **kwargs: deepcopy(broken)
+        with pytest.raises(HextileClientError):
+            client.get_shader_asset_state(
+                {"shader": shader, "project_context_witness": "wit", "include": ["timelines"]})
+    for stray_key in ("selection_fallback", "timeline_content_read"):
+        stray = {key: state[key] for key in ("schema", "shader", "project_context_witness", "status",
+                                             "provenance", "base", "capability", "writable", "save_state")}
+        stray[stray_key] = fallback[stray_key]
+        client.request_json = lambda *args, stray=stray, **kwargs: deepcopy(stray)
+        with pytest.raises(HextileClientError):
+            client.get_shader_asset_state({"shader": shader, "project_context_witness": "wit"})
+
+    # Timeline replies may reach the APP's 1 MiB ceiling, above the 256 KiB include bound.
+    big = deepcopy(state)
+    big["units"] = [{"address": ["parameters", f"p{index:05d}"], "human": 1} for index in range(6000)]
+    assert 262144 < len(json.dumps(big, ensure_ascii=False).encode("utf-8")) < 1048576
+    client.request_json = lambda *args, **kwargs: deepcopy(big)
+    assert client.get_shader_asset_state(
+        {"shader": shader, "project_context_witness": "wit"}) == big
+
 
 def test_apply_preset_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypatch) -> None:
     shader = {"origin": "user", "shaderId": "aurora"}
