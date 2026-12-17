@@ -4967,7 +4967,9 @@ def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None
     ):
         assert phrase in guides["workflow-schema"], phrase
         assert phrase in authoring, phrase
-    assert "shader_needs_keyframes_v3" in authoring
+    assert "shader_needs_keyframes_v3" not in authoring
+    assert "render_scope" not in authoring
+    assert "Timelines and keyframes" in authoring and "feature_not_licensed" in authoring
     assert '"schema": 2' in guides["workflow-schema"]
     assert '"schema": 2' in authoring
     for phrase in ("before_born", "before_placement", "placement", "fraction", "move"):
@@ -4981,8 +4983,10 @@ def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None
     for text in (shader_skill, hub):
         for phrase in ("unsupported_version", "shader_retry_migration", "older version", "schema"):
             assert phrase in text, phrase
-    assert "shader_needs_keyframes_v3" in hub
-    assert "Timelines and keyframes" in shader_skill
+    assert "shader_needs_keyframes_v3" not in hub
+    assert "render_scope" not in hub
+    assert "Timelines and keyframes" in shader_skill and "Timelines and keyframes" in hub
+    assert "feature_not_licensed" in hub
     for phrase in ("Timelines and keyframes", "timeline_new", "key_add", "selected_range",
                    "scope", "timeline_id", "feature_not_licensed", "invalid_request",
                    "duplicate_id", "not_authorable", "unknown_timeline", "unknown_key",
