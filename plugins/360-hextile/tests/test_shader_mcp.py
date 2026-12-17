@@ -2753,6 +2753,72 @@ def test_get_reads_the_recorded_save_and_prepare_failure(monkeypatch) -> None:
                                           lease=_lease()))["prepare"] == "failed"
 
 
+def _timeline_delete_rows(count: int) -> list[dict]:
+    """A selected timeline delete: the selection row plus key rows, ``count`` rows in all."""
+    return [
+        {"op": "set", "address": ["animation", "selected"], "outcome": "kept", "value": None},
+        *({"op": "delete",
+           "address": ["timelines/tl_rise.json", "channels", "param/gain", "keys", f"k_{index}"],
+           "outcome": "removed"} for index in range(count - 1)),
+    ]
+
+
+def test_gesture_reply_accepts_long_and_many_report_lines(monkeypatch) -> None:
+    lines = ["x" * 1000, *["left-out curve line" for _ in range(99)]]
+    args = _package_args(edits=[{"op": "timeline_new", "address": ["timelines"],
+                                 "value": {"name": "Rise"}}])
+    reply = {"schema": 2, "save": "saved", "commit": 3, "revision": 2,
+             "results": [{"op": "create", "address": ["timelines/tl_rise.json"], "outcome": "kept"}],
+             "report": [{"op": "timeline_new", "address": ["timelines"], "action": "created",
+                         "timeline": "tl_rise", "changed": True, "lines": lines}],
+             "edit_counts": {"kept": 1, "skipped": 0}}
+    client, _sent = _capture(monkeypatch, reply)
+    assert client.shader_edit(args)["report"][0]["lines"] == lines
+    reply["report"][0]["lines"] = ["ok", 7]
+    client, _sent = _capture(monkeypatch, reply)
+    with pytest.raises(HextileClientError) as caught:
+        client.shader_edit(args)
+    assert "Malformed Shader edit result" in str(caught.value)
+
+
+def test_gesture_reply_accepts_3000_timeline_result_rows(monkeypatch) -> None:
+    rows = _timeline_delete_rows(3000)
+    args = _package_args(edits=[{"op": "timeline_delete", "address": ["timelines/tl_rise.json"], "value": {}}])
+    reply = {"schema": 2, "save": "saved", "commit": 3, "revision": 2, "results": rows,
+             "report": [{"op": "timeline_delete", "address": ["timelines/tl_rise.json"],
+                         "action": "deleted", "timeline": "tl_rise", "changed": True,
+                         "lines": ["The deleted timeline was selected, so the scene now plays."]}],
+             "edit_counts": {"kept": 1, "skipped": 0}}
+    client, _sent = _capture(monkeypatch, reply)
+    assert len(client.shader_edit(args)["results"]) == 3000
+    # Non-timeline edits keep the 2,048 result row cap.
+    plain = {"schema": 2, "save": "saved", "commit": 3, "revision": 2,
+             "results": [{"op": "set", "address": ["parameters", f"p{index}"], "outcome": "kept",
+                          "value": index} for index in range(3000)]}
+    client, _sent = _capture(monkeypatch, plain)
+    with pytest.raises(HextileClientError) as caught:
+        client.shader_edit(_package_args(edits=[{"op": "set", "address": ["parameters", "fog"], "value": 1}]))
+    assert "Malformed Shader merge report" in str(caught.value)
+
+
+def test_get_shader_update_recovery_accepts_gesture_report_and_timeline_rows(monkeypatch) -> None:
+    lines = ["y" * 1000, *["left-out curve line" for _ in range(99)]]
+    unchanged = {"schema": 2, "save": "unchanged", "results": [], "commit": 3, "revision": 2,
+                 "changed": False,
+                 "warning": "Nothing changed: this timeline gesture changes nothing. No revision was made.",
+                 "edit_counts": {"kept": 1, "skipped": 0},
+                 "report": [{"op": "timeline_delete", "address": ["timelines/tl_rise.json"],
+                             "action": "deleted", "timeline": "tl_rise", "changed": False, "lines": lines}]}
+    client, _sent = _capture(monkeypatch, unchanged)
+    assert client.get_shader_update(_package_args())["report"][0]["lines"] == lines
+    rows = _timeline_delete_rows(3000)
+    saved = {"schema": 2, "save": "saved", "merge": rows, "lease": _lease(), "commit": 3, "revision": 4}
+    client, sent = _capture(monkeypatch, saved)
+    result = client.get_shader_update(_package_args())
+    assert len(result["merge"]) == 3000
+    assert sent == [("GET", "/api/shaders/aurora/updates/req-1", None)]
+
+
 def test_package_results_refuse_malformed_bodies(monkeypatch) -> None:
     for reply, needle in (
         ({"commit": 1, "revision": 2}, "Malformed Shader open result"),

@@ -333,6 +333,12 @@ MAX_WORKSPACE_GENERATION = 2**53 - 1
 # APP keeps every loss row and only folds kept/clamped into the leftover room
 # under a 64-row cap. Drivers cap at 1024, so 512 would refuse a legal delete.
 _MERGE_MAX_ENTRIES = 2048
+# Each key is its own result row and the package budget allows 8,192 keys, so
+# timeline rows use the same units cap as timeline reads.
+_TIMELINE_UNITS_MAX = 16384
+# Gesture report lines name every muted channel or left-out curve in one line.
+_GESTURE_MAX_LINES = 4096
+_GESTURE_MAX_LINE = 16384
 _MERGE_MAX_FAMILY = 64
 _MERGE_MAX_ID = 256
 _MERGE_MAX_FIELD = 64
@@ -2308,7 +2314,7 @@ def _valid_shader_read_view(data: Mapping[str, Any]) -> bool:
     # the 256 KiB reply bound stays the practical ceiling.
     return ((owner is None or type(owner) is str
              and (owner == "scene.json" or owner.startswith("timelines/") and _SHADER_MEMBER.fullmatch(owner)))
-            and type(units) is list and len(units) <= 16384
+            and type(units) is list and len(units) <= _TIMELINE_UNITS_MAX
             and all(type(row) is dict and "address" in row and set(row) <= {"address", "human", "born", "placement"}
                     and _shader_address(row["address"]) and not _shader_retired_address(row["address"])
                     and all(_shader_generation(value) for key, value in row.items() if key != "address")
@@ -5059,9 +5065,21 @@ def _compile_pending_note(compile: Any) -> bool:
                for row in profiles)
 
 
-def _merge_rows(value: Any) -> list:
+def _edit_rows_limit(rows: Any, *, gesture: bool = False) -> int:
+    """Timeline rows may reach the units cap; every other edit result keeps the 2,048 bound."""
+    if gesture:
+        return _TIMELINE_UNITS_MAX
+    if type(rows) is list and any(
+            type(row) is dict and type(row.get("address")) is list and row["address"]
+            and type(row["address"][0]) is str and row["address"][0].startswith("timelines/")
+            for row in rows):
+        return _TIMELINE_UNITS_MAX
+    return _MERGE_MAX_ENTRIES
+
+
+def _merge_rows(value: Any, *, limit: int = _MERGE_MAX_ENTRIES) -> list:
     """R4 rows: op, address, outcome, and the value fields a read actually returned."""
-    if type(value) is not list or len(value) > _MERGE_MAX_ENTRIES:
+    if type(value) is not list or len(value) > limit:
         _malformed("Malformed Shader merge report")
     for row in value:
         if (type(row) is not dict or row.get("op") not in {"set", "create", "reshape", "delete", "move"}
@@ -5176,7 +5194,7 @@ def _saved_result(value: Any) -> dict:
         _malformed("Malformed Shader save result")
     if not _current_shader_schema(value):
         raise _shader_format_refusal(reply=True)
-    _merge_rows(value["merge"])
+    _merge_rows(value["merge"], limit=_edit_rows_limit(value["merge"]))
     if "not_adopted" in value:
         _not_adopted_rows(value["not_adopted"])
     if "compile" in value:
@@ -5201,8 +5219,8 @@ def _gesture_reports(value: Any) -> bool:
                 or not isinstance(row.get("address"), list)
                 or type(row.get("action")) is not str or not 1 <= len(row["action"]) <= 64
                 or type(row.get("changed")) is not bool
-                or type(row.get("lines")) is not list or len(row["lines"]) > 64
-                or any(type(line) is not str or len(line) > 400 for line in row["lines"])
+                or type(row.get("lines")) is not list or len(row["lines"]) > _GESTURE_MAX_LINES
+                or any(type(line) is not str or len(line) > _GESTURE_MAX_LINE for line in row["lines"])
                 or ("timeline" in row and row["timeline"] is not None
                     and (type(row["timeline"]) is not str or not 1 <= len(row["timeline"]) <= 128))):
             return False
@@ -5224,7 +5242,7 @@ def _edit_result(value: Any) -> dict:
         _malformed("Malformed Shader edit result")
     if not _current_shader_schema(value):
         raise _shader_format_refusal(reply=True)
-    _merge_rows(value["results"])
+    _merge_rows(value["results"], limit=_edit_rows_limit(value["results"], gesture="report" in value))
     if "compile" in value:
         _compile_view(value["compile"])
         if _compile_pending_note(value["compile"]):
