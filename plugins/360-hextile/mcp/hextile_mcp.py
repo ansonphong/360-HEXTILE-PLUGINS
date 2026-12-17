@@ -809,6 +809,198 @@ _PACKAGE_EDIT = {"oneOf": [
     _shader_closed({**_MOVE, "before": _PACKAGE_STEP, "before_born": _UNIT_GENERATION,
                     "before_placement": _UNIT_GENERATION}),
 ]}
+
+# Timeline and key gestures: each is one shader_edit item {op, address, value}; a
+# gesture batch carries gestures only. APP validates semantics, budgets and pins.
+_GESTURE_TIME = {"type": "string", "maxLength": 70,
+                 "pattern": r"^(?:0|-?[1-9][0-9]{0,31})(?:/[1-9][0-9]{0,31})?$"}
+_GESTURE_NULLABLE_TIME = {"oneOf": [_GESTURE_TIME, {"type": "null"}]}
+_GESTURE_TIMELINE_ID = {"type": "string", "minLength": 1, "maxLength": 128, "pattern": r"^[A-Za-z0-9_-]+$"}
+_GESTURE_TIMELINE_MEMBER = {"type": "string", "pattern": r"^timelines/[A-Za-z0-9_-]{1,128}\.json$"}
+_GESTURE_PRESET_MEMBER = {"type": "string", "pattern": r"^presets/[A-Za-z0-9_-]{1,128}\.json$"}
+_GESTURE_TIMELINES_ADDRESS = {"type": "array", "minItems": 1, "maxItems": 1,
+                              "prefixItems": [{"const": "timelines"}]}
+_GESTURE_TIMELINE_ADDRESS = {"type": "array", "minItems": 1, "maxItems": 1,
+                             "prefixItems": [_GESTURE_TIMELINE_MEMBER]}
+_GESTURE_SCENE_ADDRESS = {"type": "array", "minItems": 1, "maxItems": 1,
+                          "prefixItems": [{"const": "scene.json"}]}
+_GESTURE_TIMELINE_OR_PLAYING = {"oneOf": [_GESTURE_TIMELINE_ADDRESS, _GESTURE_TIMELINES_ADDRESS]}
+_GESTURE_VIEW_ADDRESS = {"oneOf": [_GESTURE_SCENE_ADDRESS, _GESTURE_TIMELINE_ADDRESS,
+                                   _GESTURE_TIMELINES_ADDRESS]}
+_GESTURE_SELECTION_ADDRESS = {"oneOf": [_GESTURE_SCENE_ADDRESS, _GESTURE_TIMELINE_ADDRESS]}
+_GESTURE_OWNER_PIN = {"oneOf": [{"const": "scene.json"}, _GESTURE_TIMELINE_MEMBER]}
+_GESTURE_RANGE_PIN = _shader_closed({"start": _GESTURE_TIME, "end": _GESTURE_TIME})
+_GESTURE_FPS = {"type": "array", "minItems": 2, "maxItems": 2,
+                "items": {"type": "integer", "minimum": 1, "maximum": 1000000}}
+_GESTURE_EASE = {"oneOf": [
+    {"enum": ["hold", "linear", "ease-in", "ease-out", "ease-in-out", "smooth"]},
+    _shader_closed({"bezier": _shader_closed({
+        "out": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+        "in": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}})}),
+]}
+_GESTURE_CAMERA_ADDRESS = {"type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [
+    {"const": "reframe"}, {"type": "string", "minLength": 1, "maxLength": 64, "pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"}]}
+_GESTURE_ANIMATION_SELECTED = {"type": "array", "minItems": 2, "maxItems": 2,
+                               "prefixItems": [{"const": "animation"}, {"const": "selected"}]}
+_GESTURE_ANIMATION_ON = {"type": "array", "minItems": 2, "maxItems": 2,
+                         "prefixItems": [{"const": "animation"}, {"const": "on"}]}
+_GESTURE_SCENE_RANGE = {"type": "array", "minItems": 2, "maxItems": 2,
+                        "prefixItems": [{"const": "scene.json"}, {"const": "range"}]}
+_GESTURE_PRESET_ADDRESS = {"type": "array", "minItems": 1, "maxItems": 1, "prefixItems": [_GESTURE_PRESET_MEMBER]}
+_GESTURE_SOURCE = {"oneOf": [
+    {"enum": ["keyframe", "fixed", "expression"]},
+    _shader_closed({"mapping": {"type": "string", "minLength": 1, "maxLength": 64}}),
+]}
+_GESTURE_CLIP = {"oneOf": [
+    {"type": "null"},
+    _shader_closed({"resource_id": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "timeline_start": _GESTURE_TIME,
+                    "in_sample": {"type": "integer", "minimum": 0},
+                    "out_sample": {"type": "integer", "minimum": 1}},
+                   ("in_sample", "out_sample")),
+]}
+_GESTURE_DONOR = _shader_closed({
+    "timeline": {"type": "string", "minLength": 1, "maxLength": 128},
+    "channels": {"type": "array", "maxItems": 1024,
+                 "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+}, ("channels",))
+_GESTURE_PARTS = _shader_closed({
+    "range": {"type": "object"},
+    "selected_range": {"type": "object"},
+    "audio": {"type": "object"},
+    "muted": {"type": "array", "maxItems": 1024,
+              "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+    "channels": {"type": "object"},
+    "detached_drivers": {"type": "array", "maxItems": 1024,
+                         "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+}, ("range", "selected_range", "audio", "muted", "channels", "detached_drivers"))
+_GESTURE_NAMES = _shader_closed({
+    "name": {"type": "string", "minLength": 1, "maxLength": 128}}, ("name",))
+_GESTURE_EMPTY = _shader_closed({})
+_GESTURE_PINS = {"owner": _GESTURE_OWNER_PIN, "range": _GESTURE_RANGE_PIN}
+_GESTURE_RANGES = {"start": _GESTURE_TIME, "end": _GESTURE_TIME, **_GESTURE_PINS}
+_GESTURE_PRESET_SAVE = _shader_closed({
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "motion": {"type": "boolean"},
+    "include_overrides": {"type": "boolean"},
+    "playhead": _GESTURE_NULLABLE_TIME,
+    "fps": _GESTURE_FPS,
+}, ("motion", "include_overrides", "playhead", "fps"))
+_GESTURE_IMPORT = _shader_closed({
+    "source": {"type": "string", "minLength": 1, "maxLength": 128},
+    "timeline": {"type": "object"},
+    "curves": {"type": "array"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "parts": _GESTURE_PARTS,
+}, ("source", "timeline", "curves", "name", "parts"))
+
+
+def _gesture_item(name: str, address: dict[str, Any], value: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return _shader_closed({"op": {"const": name}, "address": address, "value": value, **extra})
+
+
+_SHADER_GESTURE_EDITS = [
+    _gesture_item("timeline_new", _GESTURE_TIMELINES_ADDRESS, _GESTURE_NAMES),
+    _gesture_item("timeline_duplicate", _GESTURE_TIMELINE_ADDRESS, _GESTURE_NAMES),
+    _gesture_item("timeline_rename", _GESTURE_TIMELINE_ADDRESS,
+                  _shader_closed({"name": {"type": "string", "minLength": 1, "maxLength": 128}})),
+    _gesture_item("timeline_delete", _GESTURE_TIMELINE_ADDRESS, _GESTURE_EMPTY),
+    _gesture_item("timeline_select", _GESTURE_ANIMATION_SELECTED, _shader_closed({
+        "selected": {"oneOf": [_GESTURE_TIMELINE_ID, {"type": "null"}]}})),
+    _gesture_item("timeline_on", _GESTURE_ANIMATION_ON, _shader_closed({"on": {"type": "boolean"}})),
+    _gesture_item("timeline_length", _GESTURE_TIMELINE_ADDRESS, _shader_closed({"length": _GESTURE_TIME})),
+    _gesture_item("timeline_return_length", _GESTURE_TIMELINE_ADDRESS, _GESTURE_EMPTY),
+    _gesture_item("scene_range_set", _GESTURE_SCENE_RANGE,
+                  _shader_closed({"start": _GESTURE_TIME, "end": _GESTURE_TIME})),
+    _gesture_item("selected_range_set", _GESTURE_SELECTION_ADDRESS, _shader_closed(_GESTURE_RANGES, ("owner", "range"))),
+    _gesture_item("selected_range_i", _GESTURE_SELECTION_ADDRESS, _shader_closed({
+        "fps": _GESTURE_FPS, "playhead": _GESTURE_TIME, **_GESTURE_PINS}, ("owner", "range"))),
+    _gesture_item("selected_range_o", _GESTURE_SELECTION_ADDRESS, _shader_closed({
+        "fps": _GESTURE_FPS, "playhead": _GESTURE_TIME, **_GESTURE_PINS}, ("owner", "range"))),
+    _gesture_item("selected_range_clear", _GESTURE_SELECTION_ADDRESS, _shader_closed(_GESTURE_PINS, ("owner", "range"))),
+    _gesture_item("key_first", {"oneOf": [_GESTURE_TIMELINES_ADDRESS, _GESTURE_TIMELINE_ADDRESS]}, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "time": _GESTURE_TIME, "value": {}, "ease": _GESTURE_EASE}, ("ease",))),
+    _gesture_item("key_add", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "time": _GESTURE_TIME, "value": {}, "ease": _GESTURE_EASE},
+        ("value", "ease"))),
+    _gesture_item("key_update", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128}, "value": {}})),
+    _gesture_item("key_move", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "time": _GESTURE_TIME})),
+    _gesture_item("key_delete", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128}})),
+    _gesture_item("key_ease", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "ease": _GESTURE_EASE})),
+    _gesture_item("key_stop", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "stop": _GESTURE_NULLABLE_TIME})),
+    _gesture_item("row_key", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "row": {"type": "string", "minLength": 1, "maxLength": 512}, "time": _GESTURE_TIME,
+        "value": {}, "values": {"type": "object"}, "ease": _GESTURE_EASE}, ("value", "values", "ease"))),
+    _gesture_item("row_ease", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "row": {"type": "string", "minLength": 1, "maxLength": 512}, "time": _GESTURE_TIME, "ease": _GESTURE_EASE})),
+    _gesture_item("row_stop", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "row": {"type": "string", "minLength": 1, "maxLength": 512}, "time": _GESTURE_TIME,
+        "stop": _GESTURE_NULLABLE_TIME})),
+    _gesture_item("row_distribute", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "row": {"type": "string", "minLength": 1, "maxLength": 512}})),
+    _gesture_item("value_set", _GESTURE_VIEW_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "value": {}, "time": _GESTURE_TIME}, ("time",))),
+    _gesture_item("own_value", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({
+        "parameter": {"type": "string", "minLength": 1, "maxLength": 512}})),
+    _gesture_item("return_value", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({
+        "parameter": {"type": "string", "minLength": 1, "maxLength": 512}})),
+    _gesture_item("keys_mute", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "muted": {"type": "boolean"}})),
+    _gesture_item("return_keys", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({"channel": _CHANNEL_ADDRESS})),
+    _gesture_item("source_choose", _GESTURE_VIEW_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "source": _GESTURE_SOURCE, "time": _GESTURE_TIME,
+        "value": {}, "ease": _GESTURE_EASE}, ("time", "value", "ease"))),
+    _gesture_item("hold_steady", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({"channel": _CHANNEL_ADDRESS})),
+    _gesture_item("return_driver", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({"channel": _CHANNEL_ADDRESS})),
+    _gesture_item("driver_edit", _GESTURE_VIEW_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "mapping": {"type": "object"},
+        "remove_mapping": {"type": "string", "minLength": 1, "maxLength": 128},
+        "expression": {"oneOf": [{"type": "object"}, {"type": "null"}]}},
+        ("mapping", "remove_mapping", "expression"))),
+    _gesture_item("curve_read_insert", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "curve": _CHANNEL_ADDRESS,
+        "at": {"type": "integer", "minimum": 0}}, ("at",))),
+    _gesture_item("timeline_audio", _GESTURE_TIMELINE_OR_PLAYING, _shader_closed({
+        "track": {"type": "string", "minLength": 1, "maxLength": 128}, "clip": _GESTURE_CLIP})),
+    _gesture_item("item_duplicate", _GESTURE_CAMERA_ADDRESS, _shader_closed({
+        "id": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 128}}, ("name",))),
+    _gesture_item("curves_paste", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "curves": {"type": "array"}, "channel": _CHANNEL_ADDRESS,
+        "row": {"type": "string", "minLength": 1, "maxLength": 512}, "here": _GESTURE_TIME,
+        "mode": {"enum": ["replace", "add"]}, "use_keyframe": {"type": "boolean"},
+        "keep_detached": {"type": "boolean"}, "owner": _GESTURE_OWNER_PIN},
+        ("channel", "row", "here", "mode", "use_keyframe", "keep_detached", "owner"))),
+    _gesture_item("curves_import", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "curves": {"type": "array"}, "donor": _GESTURE_DONOR, "channel": _CHANNEL_ADDRESS,
+        "row": {"type": "string", "minLength": 1, "maxLength": 512},
+        "mode": {"enum": ["replace", "add"]}, "use_keyframe": {"type": "boolean"},
+        "keep_detached": {"type": "boolean"}, "owner": _GESTURE_OWNER_PIN},
+        ("curves", "donor", "channel", "row", "mode", "use_keyframe", "keep_detached", "owner"))),
+    _gesture_item("detached_attach", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "detached_id": {"type": "string", "minLength": 1, "maxLength": 128}, "channel": _CHANNEL_ADDRESS})),
+    _gesture_item("transfer_send", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "source": {"type": "string", "minLength": 1, "maxLength": 128},
+        "rows": {"type": "array", "maxItems": 1024, "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+        "drivers": {"type": "array", "maxItems": 1024, "items": {"type": "string", "minLength": 1, "maxLength": 512}},
+        "mode": {"enum": ["replace", "add"]}, "driver_mode": {"enum": ["replace", "add"]},
+        "use_keyframe": {"type": "boolean"}, "owner": _GESTURE_OWNER_PIN},
+        ("rows", "drivers", "mode", "driver_mode", "use_keyframe", "owner"))),
+    _gesture_item("timeline_import", _GESTURE_TIMELINES_ADDRESS, _GESTURE_IMPORT),
+    _gesture_item("preset_apply", _GESTURE_PRESET_ADDRESS, _shader_closed(
+        {"owner": _GESTURE_OWNER_PIN}, ("owner",))),
+    _gesture_item("preset_save", _GESTURE_TIMELINES_ADDRESS, _GESTURE_PRESET_SAVE),
+    _gesture_item("look_make", _GESTURE_PRESET_ADDRESS, _GESTURE_EMPTY),
+    _gesture_item("look_save", _GESTURE_TIMELINE_ADDRESS, _GESTURE_PRESET_SAVE),
+]
 _CREDIT_HASH = {"anyOf": [_WORKSPACE_DIGEST, {"type": "null"}]}
 _CREDIT_KEYS = ("licenses_append", "contributor", "contribution", "record", "retained", "lineage", "text")
 _CREDIT_STR = {"type": "string", "maxLength": 4096}
@@ -1102,6 +1294,10 @@ _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "frame_count": {"type": "integer", "minimum": 1, "maximum": 9007199254740991,
                     "description": "Exact frames from start_time, end_time and frame_rate. Counts are safe integers, not a total-job cap."},
     "start_time": _SHADER_RATIONAL, "end_time": _SHADER_RATIONAL,
+    "scope": {"enum": ["whole", "selected"],
+              "description": "whole (default when timing is omitted) or selected. Resolves timing from the timeline; omit all four timing fields with it."},
+    "timeline_id": {"type": "string", "minLength": 1, "maxLength": 256,
+                    "description": "Timeline id to render; absent uses the playing timeline (the scene when none plays)."},
     "width": {"type": "integer", "minimum": 2, "maximum": 9007199254740991,
               "description": "At least 4 for equirectangular and Dome; Reframe admits 2."},
     "height": {"type": "integer", "minimum": 2, "maximum": 9007199254740991},
@@ -1114,9 +1310,21 @@ _SHADER_SEQUENCE_REQUEST = _shader_closed({
     "render_route": _RENDER_ROUTE,
     "video": {"oneOf": [{"type": "null"}, _SHADER_VIDEO_INTENT]},
 }, ("resource_manifest_hash", "selected_resource_frames", "supersampling", "folder_export", "publication_mode", "input_capture_id", "raster_policy", "render_route", "saved_sequence", "video",
-    "base", "working_revision", "document_hash", "source_hash"))
+    "base", "working_revision", "document_hash", "source_hash",
+    "frame_rate", "frame_count", "start_time", "end_time", "scope", "timeline_id"))
 _SHADER_SEQUENCE_REQUEST["allOf"] = [
     {"anyOf": [{"required": ["base"]}, {"required": ["working_revision", "document_hash", "source_hash"]}]},
+    # A scope resolves timing; explicit scope with explicit timing, or partial timing, is refused.
+    {"if": {"required": ["scope"]},
+     "then": {"not": {"anyOf": [{"required": ["start_time"]}, {"required": ["end_time"]},
+                                 {"required": ["frame_rate"]}, {"required": ["frame_count"]}]}},
+     "else": {"oneOf": [
+         {"required": ["start_time", "end_time", "frame_rate", "frame_count"]},
+         {"required": ["frame_rate", "frame_count"],
+          "not": {"anyOf": [{"required": ["start_time"]}, {"required": ["end_time"]}]}},
+         {"not": {"anyOf": [{"required": ["start_time"]}, {"required": ["end_time"]},
+                            {"required": ["frame_rate"]}, {"required": ["frame_count"]}]}},
+     ]}},
     # Reframe admits a 2-pixel width; equirectangular and Dome keep their
     # 4-pixel minimum.
     {"if": {"required": ["output"], "properties": {"output": {
@@ -1731,6 +1939,8 @@ TOOLS: list[dict[str, Any]] = [
         "A failed preview can include source-mapped diagnostics. A diagnostic saying the Shader crashed the GPU "
         "driver means that exact source killed the viewer's GPU context and is not previewed again until its code "
         "changes or the user presses COMPILE. showing_previous means an earlier frame is visible. "
+        "When the mounted Shader has timelines the reply adds on, selected, timelines, timeline_count, key_count and "
+        "timeline_content_read (the pointer to shader_get_asset_state include=\"timelines\"). "
         "With no Shader mounted it returns connected:false or shader:null and a next hint. Default "
         "view=\"full\" returns the full document snapshot with doc_generation (needed by "
         "apply_config_delta). If no document is open it fails 403 \"No document is open in 360 "
@@ -3018,9 +3228,13 @@ TOOLS: list[dict[str, Any]] = [
         "before_placement when before is an id. Use before:null to move to the end. Send observed human generations in seen. "
         "Use expected_working_digest for Reframe changes. Write complete GLSL at the code root and pass the current lease. "
         "Keep the original request_id for get_shader_update and inspect kept and skipped operations. "
-        "Key and timeline authoring need Keyframes V3. Credits go through shader_propose_credits.",
+        "Timeline and key gestures are edits {op, address, value} sent alone in a batch (for example timeline_new, "
+        "key_first, key_add, selected_range_set); get_guide workflow-schema, Timelines and keyframes, names every op and "
+        "refusal code. On the Standard tier key writes answer 402 feature_not_licensed and write nothing; reads work. "
+        "Credits go through shader_propose_credits.",
         {"schema": _SHADER_FORMAT, "shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,
-         "edits": {"type": "array", "minItems": 1, "maxItems": 64, "items": _PACKAGE_EDIT},
+         "edits": {"type": "array", "minItems": 1, "maxItems": 64,
+                   "items": {"oneOf": [*_PACKAGE_EDIT["oneOf"], *_SHADER_GESTURE_EDITS]}},
          "lease": _LEASE, "seen": _SEEN,
          "expected_working_digest": {**_SHADER_DIGEST, "description": "Required with Reframe rows. "
                                      "Pass base.document_hash from the read used to build the batch."}},
@@ -3030,8 +3244,10 @@ TOOLS: list[dict[str, Any]] = [
                     "(shader_ref), project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
                     "and base {kind, working_revision, document_hash, source_hash} (from shader_get_asset_state or a write "
                     "reply; the flat working_revision/document_hash/source_hash fields also work), plus "
-                    "idempotency_key, name, frame_rate, frame_count, start_time, end_time (exact fractions), width, "
-                    "height, seed and output. Returns a deterministic sequence_id and request_hash; keep them to "
+                    "idempotency_key, name, width, height, seed and output. Give explicit timing "
+                    "(start_time, end_time, frame_rate, frame_count as exact fractions) or scope whole/selected with "
+                    "optional timeline_id and omit timing; preflight then returns scope, timeline_id and the resolved "
+                    "schedule. Returns a deterministic sequence_id and request_hash; keep them to "
                     "recover a lost render reply. PNG/JPG/EXR direct output uses folder_export (destination_folder is "
                     "the sequence folder); deferred output keeps a managed master. supersampling is at least 1 "
                     "(window presets 1, 1.5, 2). Viewer - High precision sequences are EXR. Absent render_route is "
@@ -3049,7 +3265,8 @@ TOOLS: list[dict[str, Any]] = [
      "inputSchema": _SHADER_INSPECT, "annotations": _annotations("inspect_shader_sequence_output")},
     {"name": "render_shader_sequence",
      "description": "Use to queue the Shader sequence you already preflighted, with the same arguments (base or the "
-                    "flat hashes) and the same idempotency_key and confirmed revision. Direct output uses its folder and encoding. After a lost "
+                    "flat hashes) and the same idempotency_key and confirmed revision. Scope requests keep scope, "
+                    "timeline_id and the preflighted schedule (omit explicit timing). Direct output uses its folder and encoding. After a lost "
                     "reply call get_shader_sequence with the known sequence_id and compare request_hash; a 404 is "
                     "unknown, never repost blindly. The agent does not produce frames: the open Workshop does when a "
                     "WebGL route is used.",
@@ -3600,10 +3817,16 @@ SHADER_EXTENSION_TOOLS = [
                                         "(Built-ins too). include [\"parameters\"] adds identified declarations in display order (name, help, group, "
                                         "range, options); include [\"source\"] adds the saved GLSL as {\"source.glsl\": text, "
                                         "\"modules/x.glsl\": text} (up to 192 KB); include [\"input_sources\"] adds, per image input of a My Library Shader, "
-                                        "where the image came from {name, render_name, source}. reframe_cameras lists the saved Reframe cameras in order "
-                                        "(only when the Shader has any).",
-              {**_NATIVE_SHADER_TARGET, "include": {"type": "array", "uniqueItems": True, "maxItems": 3,
-                                                    "items": {"enum": ["source", "parameters", "input_sources"]}}},
+                                        "where the image came from {name, render_name, source}. When the Shader has timelines (or include has "
+                                        "\"timelines\"), the reply adds on, selected, timelines [{id, name, readable, key_count}] "
+                                        "(unreadable rows carry reason), timeline_count and key_count. include [\"timelines\"] adds "
+                                        "timeline_content {entries, total, next_cursor}; pass next_cursor as cursor to read the next page. "
+                                        "reframe_cameras lists the saved Reframe cameras in order (only when the Shader has any).",
+              {**_NATIVE_SHADER_TARGET,
+               "include": {"type": "array", "uniqueItems": True, "maxItems": 4,
+                           "items": {"enum": ["source", "parameters", "input_sources", "timelines"]}},
+               "cursor": {"type": "string", "minLength": 1, "maxLength": 160,
+                          "description": "next_cursor from a previous include=[\"timelines\"] reply."}},
               ["shader"]),
     _tool_def("shader_request_preview", "Use to render a full-size preview of a saved Shader and inspect it. Pass shader, "
                                         "project_context_witness (freshness token, from get_live_context(view=\"shader\")), "

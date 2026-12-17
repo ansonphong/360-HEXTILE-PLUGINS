@@ -344,7 +344,18 @@ _PACKAGE_ADDRESS = re.compile(r"^[A-Za-z0-9_.-]{1,128}\Z")
 _SHADER_MEMBER = re.compile(r"(?:scene\.json|presets/[A-Za-z0-9_-]{1,128}\.json|timelines/[A-Za-z0-9_-]{1,128}\.json)")
 _SHADER_CHANNEL = re.compile(r"(?:param|reframe)/(?:[^/~\x00-\x20]|~[01])+(?:/(?:[^/~\x00-\x20]|~[01])+)*")
 _SHADER_TIME = re.compile(r"(?:0|-?[1-9][0-9]{0,31})(?:/[1-9][0-9]{0,31})?")
-_SHADER_BRIDGE_FIELDS = frozenset({"scope", "render_scope", "timeline_id", "timeline", "keyframes", "keys"})
+_SHADER_GESTURE_OPS = frozenset({
+    "timeline_new", "timeline_duplicate", "timeline_rename", "timeline_delete",
+    "timeline_select", "timeline_on", "timeline_length", "timeline_return_length",
+    "scene_range_set", "selected_range_set", "selected_range_i", "selected_range_o",
+    "selected_range_clear", "key_first", "key_add", "key_update", "key_move",
+    "key_delete", "key_ease", "key_stop", "row_key", "row_ease", "row_stop",
+    "row_distribute", "value_set", "own_value", "return_value", "keys_mute",
+    "return_keys", "source_choose", "hold_steady", "return_driver", "driver_edit",
+    "curve_read_insert", "timeline_audio", "item_duplicate", "curves_paste",
+    "curves_import", "detached_attach", "transfer_send", "timeline_import",
+    "preset_apply", "preset_save", "look_make", "look_save",
+})
 
 
 def _shader_format_refusal(*, reply: bool = False) -> HextileClientError:
@@ -354,11 +365,6 @@ def _shader_format_refusal(*, reply: bool = False) -> HextileClientError:
         kind="unsupported" if reply else "other", status_code=409 if reply else 422, code="unsupported_version",
         next_step="Use the current Shader format-2 schema and member addresses.",
     )
-
-
-def _shader_bridge_refusal() -> HextileClientError:
-    return HextileClientError("This Shader operation needs Keyframes V3.", kind="other",
-                             status_code=422, code="shader_needs_keyframes_v3")
 
 
 def _shader_exact_time(value: Any, *, signed: bool = True) -> bool:
@@ -1213,6 +1219,23 @@ def _shader_preflight_guidance(reply: Mapping[str, Any]) -> dict:
     return result
 
 
+def _valid_sequence_schedule(value: Any) -> bool:
+    """The resolved exact schedule of one scoped or explicit render request."""
+    def pair(item: Any, strings: bool) -> bool:
+        if type(item) is not dict or set(item) != {"num", "den"}:
+            return False
+        if strings:
+            return (type(item["num"]) is str and re.fullmatch(r"(?:0|-?[1-9][0-9]{0,31})", item["num"]) is not None
+                    and type(item["den"]) is str and re.fullmatch(r"[1-9][0-9]{0,31}", item["den"]) is not None)
+        return (type(item["num"]) is int and item["num"] > 0
+                and type(item["den"]) is int and item["den"] > 0)
+    return (type(value) is dict
+            and set(value) == {"start_time", "end_time", "frame_rate", "frame_count"}
+            and pair(value["start_time"], True) and pair(value["end_time"], True)
+            and pair(value["frame_rate"], False)
+            and type(value["frame_count"]) is int and 1 <= value["frame_count"] <= 2**53 - 1)
+
+
 def _shader_guided_refusal(detail: Mapping[str, Any]) -> dict | None:
     if "diagnostic" not in detail and "route_discovery" not in detail:
         return None
@@ -1709,9 +1732,6 @@ def _valid_shader_duplicate_status(result: Any, args: Mapping[str, Any]) -> bool
 
 
 def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
-    if isinstance(args, Mapping) and (_SHADER_BRIDGE_FIELDS & args.keys()
-            or isinstance(args.get("output"), Mapping) and _SHADER_BRIDGE_FIELDS & args["output"].keys()):
-        raise _shader_bridge_refusal()
     common = {"shader", "project_context_witness", "request_id"}
     fields = {
         "sequence_input": (_OUTPUT_OWNER, {"expected_edit_sequence"}),
@@ -2071,6 +2091,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                   "document_schema", "draft_state", "writable", "save_state", "reasons",
                   "saved_values", "unaccepted_values", "mounted_values",
                   "range", "selected_range", "range_owner", "units",
+                  "on", "selected", "timelines", "timeline_count", "key_count", "timeline_content",
                   "bundle_state", "human_only", "inputs", "source", "source_omitted", "parameters",
                   "reframe_cameras", "input_sources"},
         "assets": {"schema", "project_context_witness", "entries", "next_cursor", "project"},
@@ -2171,6 +2192,75 @@ def _valid_shader_declarations(value: Any) -> bool:
                     for row in value))
 
 
+_TIMELINE_STATE_FIELDS = ("on", "selected", "timelines", "timeline_count", "key_count")
+_TIMELINE_ID_TEXT = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
+_TIMELINE_CURSOR = re.compile(r"[0-9a-f]{64}:[0-9]+\Z")
+
+
+def _valid_timeline_id(value: Any) -> bool:
+    return type(value) is str and _TIMELINE_ID_TEXT.fullmatch(value) is not None
+
+
+def _valid_timeline_summary(row: Any) -> bool:
+    if (type(row) is not dict or not _valid_timeline_id(row.get("id"))
+            or "name" not in row or row["name"] is not None and (
+                type(row["name"]) is not str or len(row["name"]) > 128)
+            or type(row.get("readable")) is not bool):
+        return False
+    if row["readable"]:
+        return (set(row) == {"id", "name", "readable", "key_count"}
+                and type(row["key_count"]) is int and row["key_count"] >= 0)
+    return ("reason" in row and type(row["reason"]) is str and 0 < len(row["reason"]) <= 300
+            and set(row) <= {"id", "name", "readable", "reason", "message"}
+            and ("message" not in row or type(row["message"]) is str and len(row["message"]) <= 300))
+
+
+def _valid_timeline_content(page: Any) -> bool:
+    if (type(page) is not dict or set(page) != {"entries", "total", "next_cursor"}
+            or type(page["entries"]) is not list or len(page["entries"]) > 1000
+            or type(page["total"]) is not int or page["total"] < 0):
+        return False
+    cursor = page["next_cursor"]
+    if cursor is not None and (type(cursor) is not str or len(cursor) > 160
+                               or _TIMELINE_CURSOR.fullmatch(cursor) is None):
+        return False
+    for row in page["entries"]:
+        if (type(row) is not dict or not _valid_timeline_id(row.get("timeline"))
+                or type(row.get("path")) is not list or not 1 <= len(row["path"]) <= 8
+                or any(type(part) is not str and not (type(part) is int and part >= 0)
+                       for part in row["path"])):
+            return False
+        if "value" in row and "text" not in row:
+            if set(row) != {"timeline", "path", "value"}:
+                return False
+        elif "text" in row and "value" not in row:
+            if (set(row) != {"timeline", "path", "part", "of", "text"}
+                    or type(row["part"]) is not int or type(row["of"]) is not int
+                    or not 0 <= row["part"] < row["of"] or type(row["text"]) is not str):
+                return False
+        else:
+            return False
+    return True
+
+
+def _valid_timeline_state(data: Mapping[str, Any]) -> bool:
+    present = {key for key in _TIMELINE_STATE_FIELDS if key in data}
+    if not present:
+        return "timeline_content" not in data
+    if present != set(_TIMELINE_STATE_FIELDS):
+        return False
+    timelines = data["timelines"]
+    if (type(data["on"]) is not bool
+            or data["selected"] is not None and not _valid_timeline_id(data["selected"])
+            or type(timelines) is not list or len(timelines) > 128
+            or not all(map(_valid_timeline_summary, timelines))
+            or type(data["timeline_count"]) is not int or data["timeline_count"] != len(timelines)
+            or type(data["key_count"]) is not int or data["key_count"] < 0
+            or sum(row["key_count"] for row in timelines if row["readable"]) != data["key_count"]):
+        return False
+    return "timeline_content" not in data or _valid_timeline_content(data["timeline_content"])
+
+
 def _valid_shader_read_view(data: Mapping[str, Any]) -> bool:
     for field in ("range", "selected_range"):
         span = data.get(field)
@@ -2180,13 +2270,16 @@ def _valid_shader_read_view(data: Mapping[str, Any]) -> bool:
             return False
     owner = data.get("range_owner")
     units = data.get("units", [])
+    # Each key is a unit (8192 keys in the model budget) beside entries, drivers and parameters;
+    # the 256 KiB reply bound stays the practical ceiling.
     return ((owner is None or type(owner) is str
              and (owner == "scene.json" or owner.startswith("timelines/") and _SHADER_MEMBER.fullmatch(owner)))
-            and type(units) is list and len(units) <= 4096
+            and type(units) is list and len(units) <= 16384
             and all(type(row) is dict and "address" in row and set(row) <= {"address", "human", "born", "placement"}
                     and _shader_address(row["address"]) and not _shader_retired_address(row["address"])
                     and all(_shader_generation(value) for key, value in row.items() if key != "address")
-                    for row in units))
+                    for row in units)
+            and _valid_timeline_state(data))
 
 
 def _valid_migration_row(row: Mapping[str, Any]) -> bool:
@@ -2657,10 +2750,6 @@ def _shader_driver_refs(value: Any) -> bool:
 
 def _check_shader_member_edit(address: list[str], value: Any) -> None:
     root, field = address[0], address[-1]
-    if root.startswith("timelines/") or root == "animation" and (
-            field == "selected" and value is not None or field == "animation" and type(value) is dict
-            and value.get("selected") is not None):
-        raise _shader_bridge_refusal()
     if root == "upgrade":
         raise HextileClientError("Shader upgrade evidence is read-only.", kind="other", status_code=422)
     member = _SHADER_MEMBER.fullmatch(root)
@@ -2674,8 +2763,6 @@ def _check_shader_member_edit(address: list[str], value: Any) -> None:
         if root in {"parameters", "modulators", "inputs", "reframe"} and len(address) == 1 and type(value) is dict:
             raise _shader_format_refusal()
         return
-    if member and field in {"keys", "muted"}:
-        raise _shader_bridge_refusal()
     if member:
         if field == "value" and _retired_shader_value(value):
             raise _shader_format_refusal()
@@ -2730,8 +2817,6 @@ def _check_shader_channels(channels: Any) -> None:
 def _check_shader_entry(value: Any) -> None:
     if type(value) is not dict:
         return
-    if {"keys", "muted"} & value.keys():
-        raise _shader_bridge_refusal()
     mappings = value.get("mappings", [])
     if (not _shader_driver_refs(value) or _retired_shader_value(value.get("value"))
             or type(mappings) is not list or any(type(mapping) is not dict
@@ -2770,6 +2855,14 @@ def _shader_package_edit(value: Any) -> bool:
         return False
     return (("value" in value or op == "delete")
             and ("born" not in value or _shader_generation(value["born"])))
+
+
+def _shader_gesture_edit(value: Any) -> bool:
+    """A timeline gesture edit: op, address and value only; gestures never mix with unit edits."""
+    return (type(value) is dict and set(value) == {"op", "address", "value"}
+            and value["op"] in _SHADER_GESTURE_OPS
+            and _shader_address(value["address"]) and not _shader_retired_address(value["address"])
+            and type(value["value"]) is dict)
 
 
 def validate_shader_workspace(operation: str, args: Mapping[str, Any]) -> None:
@@ -2813,13 +2906,16 @@ def validate_shader_workspace(operation: str, args: Mapping[str, Any]) -> None:
         edits = args.get("edits")
         if type(edits) is list and any(type(row) is dict and _shader_retired_address(row.get("address")) for row in edits):
             raise _shader_format_refusal()
+        gestures = (type(edits) is list
+                    and any(type(row) is dict and row.get("op") in _SHADER_GESTURE_OPS for row in edits))
         if (set(args) - {"shader_id", "request_id", "schema", "edits", "lease", "seen", "expected_working_digest"}
                 or type(edits) is not list or not 1 <= len(edits) <= 64
-                or any(not _shader_package_edit(row) for row in edits)):
+                or any(not (_shader_gesture_edit(row) if gestures else _shader_package_edit(row)) for row in edits)):
             refuse("shader_edit takes shader_id, request_id, 1 to 64 edits, and optional lease, seen "
                    "and expected_working_digest")
-        for row in edits:
-            _check_shader_member_edit(row["address"], row.get("value"))
+        if not gestures:
+            for row in edits:
+                _check_shader_member_edit(row["address"], row.get("value"))
         if "lease" in args and not _shader_lease(args["lease"]):
             refuse("Malformed code lease")
         digest = args.get("expected_working_digest")
@@ -2881,12 +2977,13 @@ class HextileClientError(RuntimeError):
 
 _SHADER_SEQUENCE_REQUIRED = {
     "shader_ref", "project_context_witness", "working_revision", "document_hash",
-    "source_hash", "idempotency_key", "name", "frame_rate", "frame_count",
-    "start_time", "end_time", "width", "height", "seed", "output",
+    "source_hash", "idempotency_key", "name", "width", "height", "seed", "output",
 }
+_SHADER_SEQUENCE_TIMING = frozenset({"start_time", "end_time", "frame_rate", "frame_count"})
 _SHADER_SEQUENCE_OPTIONAL = {"resource_manifest_hash", "selected_resource_frames",
                              "supersampling", "folder_export", "publication_mode", "input_capture_id", "raster_policy",
-                             "render_route", "saved_sequence", "video"}
+                             "render_route", "saved_sequence", "video",
+                             *_SHADER_SEQUENCE_TIMING, "scope", "timeline_id"}
 _RENDER_ROUTE_NAMES = {
     "native", "webgl-raw-float", "webgl-display-native-encode",
     "webgl-browser-encode-desktop", "webgl-browser-encode-backend",
@@ -3635,10 +3732,6 @@ def _flat_sequence_base(body: Any) -> Any:
 
 def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
     """Closed transport guard; APP remains authoritative for saved identity and resources."""
-    if isinstance(body, Mapping) and (_SHADER_BRIDGE_FIELDS & body.keys()
-            or isinstance(body.get("output"), Mapping) and _SHADER_BRIDGE_FIELDS & body["output"].keys()):
-        raise _shader_bridge_refusal()
-
     def refuse() -> None:
         raise HextileClientError("Expected a closed saved-native Shader sequence request", kind="other", status_code=422)
 
@@ -3664,6 +3757,10 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
 
     if (not isinstance(body, Mapping) or not _SHADER_SEQUENCE_REQUIRED <= set(body)
             or set(body) - _SHADER_SEQUENCE_REQUIRED - _SHADER_SEQUENCE_OPTIONAL):
+        refuse()
+    if "scope" in body and body["scope"] not in ("whole", "selected"):
+        refuse()
+    if "timeline_id" in body and not text(body["timeline_id"], 256):
         refuse()
     if "render_route" in body and not _checked_render_route(body["render_route"]):
         refuse()
@@ -3715,21 +3812,46 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
                     or not integer(frame["width"], 1, 2**31 - 1)
                     or not integer(frame["height"], 1, 2**31 - 1)):
                 refuse()
-    rate = body["frame_rate"]
-    if (type(rate) is not dict or set(rate) != {"num", "den"}
-            or not integer(rate["num"], 1, 1_000_000) or not integer(rate["den"], 1, 1_000_000)):
+    given_timing = _SHADER_SEQUENCE_TIMING & set(body)
+    scope_given = "scope" in body
+    if scope_given and given_timing:
         refuse()
-    fps = Fraction(rate["num"], rate["den"])
-    if fps.denominator != rate["den"] or fps < 1:
-        refuse()
-    start, end = rational(body["start_time"]), rational(body["end_time"])
-    count = (end - start) * fps
-    expected_count = -(-count.numerator // count.denominator)
-    # Exact count-versus-interval only; counts and extents need a safe representation,
-    # never an agent-level total-frame cap.
-    if (not 0 <= start < end <= 86400
-            or not integer(body["frame_count"], 1, 2**53 - 1)
-            or body["frame_count"] != expected_count or not integer(body["seed"], 0, 2**32 - 1)
+    if not scope_given and given_timing:
+        if "start_time" in body or "end_time" in body:
+            if not {"start_time", "end_time", "frame_rate", "frame_count"} <= set(body):
+                refuse()
+            start, end = rational(body["start_time"]), rational(body["end_time"])
+            frame_rate = body["frame_rate"]
+            if (type(frame_rate) is not dict or set(frame_rate) != {"num", "den"}
+                    or not integer(frame_rate["num"], 1, 1_000_000)
+                    or not integer(frame_rate["den"], 1, 1_000_000)):
+                refuse()
+            fps = Fraction(frame_rate["num"], frame_rate["den"])
+            if fps.denominator != frame_rate["den"] or fps < 1:
+                refuse()
+            count = (end - start) * fps
+            expected_count = -(-count.numerator // count.denominator)
+            # Exact count-versus-interval only; counts and extents need a safe representation,
+            # never an agent-level total-frame cap.
+            if (not 0 <= start < end <= 86400
+                    or not integer(body["frame_count"], 1, 2**53 - 1)
+                    or body["frame_count"] != expected_count):
+                refuse()
+        else:
+            if not {"frame_rate", "frame_count"} <= set(body):
+                refuse()
+            frame_rate = body["frame_rate"]
+            if (type(frame_rate) is not dict or set(frame_rate) != {"num", "den"}
+                    or not integer(frame_rate["num"], 1, 1_000_000)
+                    or not integer(frame_rate["den"], 1, 1_000_000)):
+                refuse()
+            fps = Fraction(frame_rate["num"], frame_rate["den"])
+            if fps.denominator != frame_rate["den"] or fps < 1:
+                refuse()
+            if (not integer(body["frame_count"], 1, 2**53 - 1)
+                    or Fraction(body["frame_count"], 1) / fps > 86400):
+                refuse()
+    if (not integer(body["seed"], 0, 2**32 - 1)
             # Reframe admits a 2-pixel width; equirect and Dome keep their minimum.
             or not integer(body["width"], 2 if reframe else 4, 2**53 - 1)
             or not integer(body["height"], 2, 2**53 - 1)):
@@ -3841,12 +3963,24 @@ def _valid_shader_connection(result: Any) -> bool:
     required = {"schema", "view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled"}
     optional = {"name", "writable", "project_context_witness", "studio_surface_id", "agent_open",
                 "saved_base", "next", "preview", "reframe_active_camera_id", "workshops",
-                "range", "selected_range", "range_owner", "units", "provenance"}
+                "range", "selected_range", "range_owner", "units", "provenance",
+                *_TIMELINE_STATE_FIELDS, "timeline_content", "timeline_content_read"}
     if (type(result) is not dict or not required <= set(result) <= required | optional
             or not _current_shader_schema(result) or result["view"] != "shader" or result["stack"] != "v2"
             or type(result["connected"]) is not bool or type(result["mcp_enabled"]) is not bool):
         return False
     if not _valid_shader_read_view(result):
+        return False
+    if "timeline_content_read" in result:
+        read = result["timeline_content_read"]
+        if (type(read) is not dict or not {"tool", "include", "paged"} <= set(read) <= {
+                "tool", "include", "paged", "over_bound"}
+                or read.get("tool") != "shader_get_asset_state" or read.get("include") != ["timelines"]
+                or read.get("paged") is not True
+                or ("over_bound" in read and read["over_bound"] is not True)
+                or not all(key in result for key in _TIMELINE_STATE_FIELDS)):
+            return False
+    elif "timeline_content" in result:
         return False
     if "workshops" in result:
         states = result["workshops"]
@@ -5019,11 +5153,35 @@ def _saved_result(value: Any) -> dict:
     return value
 
 
+def _gesture_reports(value: Any) -> bool:
+    """Bounded per-gesture report rows from a timeline gesture shader_edit."""
+    if type(value) is not list or len(value) > 64:
+        return False
+    try:
+        if len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 262144:
+            return False
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        return False
+    for row in value:
+        if (type(row) is not dict or row.get("op") not in _SHADER_GESTURE_OPS
+                or not isinstance(row.get("address"), list)
+                or type(row.get("action")) is not str or not 1 <= len(row["action"]) <= 64
+                or type(row.get("changed")) is not bool
+                or type(row.get("lines")) is not list or len(row["lines"]) > 64
+                or any(type(line) is not str or len(line) > 400 for line in row["lines"])
+                or ("timeline" in row and row["timeline"] is not None
+                    and (type(row["timeline"]) is not str or not 1 <= len(row["timeline"]) <= 128))):
+            return False
+    return True
+
+
 def _edit_result(value: Any) -> dict:
     if (type(value) is not dict or value.get("save") not in {"saved", "unchanged"}
             or not {"save", "results", "commit", "revision"} <= set(value)
-            or set(value) - {"schema", "save", "results", "commit", "revision", "compile", "changed", "warning", "base", "edit_counts"}
+            or set(value) - {"schema", "save", "results", "commit", "revision", "compile", "changed",
+                             "warning", "base", "edit_counts", "report"}
             or ("edit_counts" in value and not _valid_edit_counts(value["edit_counts"]))
+            or ("report" in value and not _gesture_reports(value["report"]))
             or ("base" in value and not _reply_base(value["base"]))
             or ("changed" in value and type(value["changed"]) is not bool)
             or ("warning" in value and (type(value["warning"]) is not str or len(value["warning"]) > 300))
@@ -6752,6 +6910,19 @@ class Client:
             raise HextileClientError("Invalid Shader sequence receipt", kind="other")
         if preflight:
             result.update(_shader_preflight_guidance(data))
+            if "scope" in data:
+                if data["scope"] not in ("whole", "selected", None):
+                    raise HextileClientError("Invalid Shader sequence receipt", kind="other")
+                result["scope"] = data["scope"]
+            if "timeline_id" in data:
+                if data["timeline_id"] is not None and (type(data["timeline_id"]) is not str
+                                                        or not 1 <= len(data["timeline_id"]) <= 256):
+                    raise HextileClientError("Invalid Shader sequence receipt", kind="other")
+                result["timeline_id"] = data["timeline_id"]
+            if "schedule" in data:
+                if not _valid_sequence_schedule(data["schedule"]):
+                    raise HextileClientError("Invalid Shader sequence receipt", kind="other")
+                result["schedule"] = data["schedule"]
             if _valid_reframe_summary(data.get("reframe")):
                 result["reframe"] = data["reframe"]
             video = _shader_video_plan(data.get("video"))
@@ -7235,16 +7406,27 @@ class Client:
     def get_shader_asset_state(self, args: Mapping[str, Any]) -> Any:
         include = args.get("include", []) if isinstance(args, Mapping) else []
         if (type(include) is not list or len(set(include)) != len(include)
-                or any(item not in {"source", "parameters", "input_sources"} for item in include)):
-            raise HextileClientError('include takes "source", "parameters" and/or "input_sources"', status_code=422, kind="other")
-        _native_shader_args("state", {key: value for key, value in args.items() if key != "include"})
+                or any(item not in {"source", "parameters", "input_sources", "timelines"} for item in include)):
+            raise HextileClientError(
+                'include takes "source", "parameters", "input_sources" and/or "timelines"', status_code=422, kind="other")
+        cursor = args.get("cursor") if isinstance(args, Mapping) else None
+        if cursor is not None and (type(cursor) is not str or not 1 <= len(cursor) <= 160
+                                   or "timelines" not in include):
+            raise HextileClientError(
+                "Pass cursor with include=timelines.", status_code=422, kind="other", code="invalid_cursor",
+                next_step="Read timeline content with include=timelines, then pass next_cursor.")
+        _native_shader_args("state", {key: value for key, value in args.items() if key not in {"include", "cursor"}})
         params = {"origin": args["shader"]["origin"], "shader_id": args["shader"]["shaderId"],
                   "project_context_witness": args["project_context_witness"]}
         if include:
             params["include"] = ",".join(include)
-        return _native_read_result(self._shader_request("GET", "/api/shaders/agent-operations/asset-state",
-                                                        params=params), kind="state",
-                                   limit=262144 if include else 32768)
+        if cursor is not None:
+            params["cursor"] = cursor
+        data = self._shader_request("GET", "/api/shaders/agent-operations/asset-state", params=params)
+        limit = 262144 if (include or isinstance(data, dict) and any(
+            key in data for key in ("on", "selected", "timelines", "timeline_count", "key_count", "timeline_content"))
+        ) else 32768
+        return _native_read_result(data, kind="state", limit=limit)
 
     def list_shader_assets(self, args: Mapping[str, Any]) -> dict:
         _native_read_args(args, set(), {
@@ -8319,8 +8501,6 @@ class Client:
             projected = workspace_refusal(detail)
             if projected and projected["code"] == "unsupported_version":
                 raise _shader_format_refusal() from exc
-            if projected and projected["code"] == "shader_needs_keyframes_v3":
-                raise _shader_bridge_refusal() from exc
             if exc.status_code == 404 and detail == "Not Found":
                 raise HextileClientError("Upgrade 360 Hextile to a version with Shader workspaces, then retry.",
                                          kind="upgrade", status_code=404) from exc
@@ -10525,8 +10705,6 @@ def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False
     code, message, next_step = detail.get("code"), detail.get("message"), detail.get("next_step")
     if shader_format and code == "unsupported_version":
         raise _shader_format_refusal() from exc
-    if shader_format and code == "shader_needs_keyframes_v3" and next_step is None:
-        raise _shader_bridge_refusal() from exc
     if shader_format and code == "shader_library_needs_update" and next_step is None:
         next_step = "Ask the user to start the update in Settings > Storage."
     if next_step is None and type(code) is str:

@@ -2694,6 +2694,55 @@ def test_shader_edit_posts_the_batch_and_keeps_lost_to_human(monkeypatch) -> Non
         client.shader_edit(_package_args(edits=[{"op": "set", "address": ["parameters", "fog"]}]))
 
 
+def test_shader_edit_gestures_send_timeline_key_ops_and_report(monkeypatch) -> None:
+    edits = [
+        {"op": "timeline_new", "address": ["timelines"], "value": {"name": "Rise"}},
+        {"op": "key_add", "address": ["timelines/tl_rise.json"],
+         "value": {"channel": "param/gain", "time": "1/2", "value": 0.5, "ease": "linear"}},
+    ]
+    args = _package_args(edits=edits)
+    jsonschema.validate(args, _schema("shader_edit")["inputSchema"])
+    report = [
+        {"op": "timeline_new", "address": ["timelines"], "action": "created", "timeline": "tl_rise",
+         "changed": True, "lines": [], "name": "Rise", "selected": "tl_rise"},
+        {"op": "key_add", "address": ["timelines/tl_rise.json"], "action": "added", "timeline": "tl_rise",
+         "changed": True, "lines": [], "channel": "param/gain", "key_id": "k_1", "time": "1/2", "value": 0.5},
+    ]
+    reply = {"schema": 2, "save": "saved", "commit": 3, "revision": 2, "results": [
+        {"op": "set", "address": ["animation", "selected"], "outcome": "kept"},
+        {"op": "create", "address": ["timelines/tl_rise.json"], "outcome": "kept"},
+        {"op": "create", "address": ["timelines/tl_rise.json", "channels", "param/gain", "keys", "k_1"],
+         "outcome": "kept"},
+    ], "report": report, "edit_counts": {"kept": 2, "skipped": 0},
+        "base": {"kind": "saved", "working_revision": 2, "document_hash": "sha256:" + "a" * 64,
+                 "source_hash": "sha256:" + "b" * 64}}
+    client, sent = _capture(monkeypatch, reply)
+    result = client.shader_edit(args)
+    assert sent == [("POST", "/api/shaders/aurora/agent/edits",
+                     {k: v for k, v in args.items() if k != "shader_id"})]
+    assert result["report"] == report
+    # A recorded replay with the same request id returns the same report without a second write.
+    assert client.shader_edit(args)["report"] == report
+    # Mixed gesture and direct unit edits are refused locally.
+    with pytest.raises(HextileClientError):
+        client.shader_edit(_package_args(edits=[
+            edits[0], {"op": "set", "address": ["parameters", "fog"], "value": 1}]))
+    with pytest.raises(HextileClientError):
+        client.shader_edit(_package_args(edits=[{"op": "key_add", "address": ["timelines/tl_rise.json"]}]))
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(_package_args(edits=[{"op": "key_add", "address": ["timelines/tl_rise.json"]}]),
+                            _schema("shader_edit")["inputSchema"])
+
+
+def test_shader_edit_timeline_member_edits_are_sent_not_bridge_refused(monkeypatch) -> None:
+    args = _package_args(edits=[{"op": "delete", "address": ["timelines/tl_rise.json"]}])
+    client, sent = _capture(monkeypatch, {"schema": 2, "save": "saved", "results": [], "commit": 1,
+                                          "revision": 1, "edit_counts": {"kept": 1, "skipped": 0}})
+    client.shader_edit(args)
+    assert sent[0][1] == "/api/shaders/aurora/agent/edits"
+    assert sent[0][2]["edits"] == args["edits"]
+
+
 def test_get_reads_the_recorded_save_and_prepare_failure(monkeypatch) -> None:
     client, sent = _capture(monkeypatch, _saved_body())
     saved = client.get_shader_update(_package_args())
@@ -3357,6 +3406,72 @@ def test_asset_state_and_presets_fill_an_omitted_witness_like_apply_preset(monke
         server.call_tool(name, {"shader": shader, "project_context_witness": "given"})
         assert calls[0][1].endswith(path) and calls[0][2]["project_context_witness"] == "given"
         assert not any(call[1].endswith("/assets") for call in calls)
+
+
+def test_asset_state_reads_timeline_state_paged_content_and_lifted_unit_cap(monkeypatch) -> None:
+    from copy import deepcopy
+    from hextile_client import _valid_shader_connection
+    shader = {"origin": "user", "shaderId": "aurora"}
+    base = {"kind": "saved", "working_revision": 1, "document_hash": "sha256:" + "a" * 64,
+            "source_hash": "sha256:" + "b" * 64}
+    cursor = "a" * 64 + ":2"
+    state = {
+        "schema": 2, "shader": shader, "project_context_witness": "wit", "status": "saved",
+        "provenance": "saved", "base": base, "capability": {}, "writable": True, "save_state": "saved",
+        "saved_values": {}, "on": True, "selected": "late",
+        "timelines": [{"id": "late", "name": "Late", "readable": True, "key_count": 2},
+                      {"id": "bad", "name": None, "readable": False, "reason": "invalid_json",
+                       "message": "could not read"}],
+        "timeline_count": 2, "key_count": 2,
+        "timeline_content": {"entries": [
+            {"timeline": "late", "path": ["channels", "param/gain", "keys", 0],
+             "value": {"id": "k1", "time": "0", "value": 0.5, "ease": "linear"}},
+            {"timeline": "late", "path": ["channels"], "part": 0, "of": 1, "text": "{\"param/gain\":{}}"}],
+            "total": 2, "next_cursor": cursor},
+        "units": [{"address": [f"parameter_{index}"], "human": 1} for index in range(4100)],
+    }
+    calls = []
+    client = Client("http://127.0.0.1:9")
+
+    def request(method, path, body=None, *, params=None, **_kwargs):
+        calls.append((method, path, params))
+        return deepcopy(state)
+
+    monkeypatch.setattr(client, "request_json", request)
+    assert client.get_shader_asset_state(
+        {"shader": shader, "project_context_witness": "wit"}) == state
+    assert "include" not in calls[0][2] and "cursor" not in calls[0][2]
+    paged = client.get_shader_asset_state({"shader": shader, "project_context_witness": "wit",
+                                           "include": ["timelines"], "cursor": cursor})
+    assert calls[1][2] == {"origin": "user", "shader_id": "aurora",
+                           "project_context_witness": "wit", "include": "timelines", "cursor": cursor}
+    assert paged["timeline_content"]["next_cursor"] == cursor
+    for bad in ({"shader": shader, "project_context_witness": "wit", "cursor": cursor},
+                {"shader": shader, "project_context_witness": "wit", "include": ["bogus"]}):
+        with pytest.raises(HextileClientError):
+            client.get_shader_asset_state(bad)
+    for mutation in (
+        lambda data: data.pop("key_count"),
+        lambda data: data["timelines"].append({"id": "x", "name": "X", "readable": True,
+                                               "key_count": 0, "extra": True}),
+        lambda data: data["timeline_content"].update({"next_cursor": "short"}),
+        lambda data: data["timeline_content"]["entries"].append({"timeline": "late", "path": []}),
+    ):
+        broken = deepcopy(state)
+        mutation(broken)
+        client.request_json = lambda *args, broken=broken, **kwargs: deepcopy(broken)
+        with pytest.raises(HextileClientError):
+            client.get_shader_asset_state({"shader": shader, "project_context_witness": "wit"})
+    view = {"schema": 2, "view": "shader", "stack": "v2", "connected": True, "shader": shader,
+            "lease": None, "commit": 1, "revision": 1, "mcp_enabled": True,
+            "on": True, "selected": "late", "timelines": state["timelines"],
+            "timeline_count": 2, "key_count": 2,
+            "timeline_content_read": {"tool": "shader_get_asset_state", "include": ["timelines"],
+                                      "paged": True, "over_bound": True}}
+    assert _valid_shader_connection(view)
+    assert not _valid_shader_connection({**view, "timeline_content_read": {
+        "tool": "shader_get_asset_state", "include": [], "paged": True}})
+    assert not _valid_shader_connection({**view, "timeline_count": 3})
 
 
 def test_apply_preset_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypatch) -> None:
@@ -4583,9 +4698,6 @@ def test_shader_member_edit_recovery_uses_the_original_request(monkeypatch):
             "expression": {"formula": "gain", "refs": {"gain": "controls.gain"}}}}, "unsupported_version"),
         ({"op": "set", "address": ["scene.json", "range"], "value": {
             "start": [0, 1], "end": [1, 1]}}, "unsupported_version"),
-        ({"op": "delete", "address": ["timelines/tl_rise.json"]}, "shader_needs_keyframes_v3"),
-        ({"op": "set", "address": ["animation"], "value": {
-            "on": True, "selected": "tl_rise"}}, "shader_needs_keyframes_v3"),
     ):
         with pytest.raises(HextileClientError) as refused:
             client.shader_edit(_package_args(edits=[edit]))
@@ -4739,24 +4851,37 @@ def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None
     # Current member paths, typed sources, exact times, move guards, preset hashes and refusals.
     for phrase in (
         "scene.json", "preset_hash", "shader_retry_migration", "backup_location", "read-only",
-        "shader_needs_keyframes_v3", "unsupported_version",
+        "unsupported_version",
     ):
         assert phrase in guides["workflow-schema"], phrase
         assert phrase in authoring, phrase
+    assert "shader_needs_keyframes_v3" in authoring
     assert '"schema": 2' in guides["workflow-schema"]
     assert '"schema": 2' in authoring
     for phrase in ("before_born", "before_placement", "placement", "fraction", "move"):
         assert phrase in authoring, phrase
         assert phrase in guides["workflow-schema"], phrase
-    for phrase in ("preset_hash", "shader_needs_keyframes_v3", "spectrum_history_ms", "muted",
+    for phrase in ("preset_hash", "spectrum_history_ms", "muted",
                    "shader_retry_migration", "read-only"):
         assert phrase in guides["best-practices"], phrase
     for phrase in ("spectrum_history_ms", "scene.json", "shader_edit", '"schema":2'):
         assert phrase in cookbook, phrase
     for text in (shader_skill, hub):
-        for phrase in ("shader_needs_keyframes_v3", "unsupported_version", "shader_retry_migration",
-                       "older version", "schema"):
+        for phrase in ("unsupported_version", "shader_retry_migration", "older version", "schema"):
             assert phrase in text, phrase
+    assert "shader_needs_keyframes_v3" in hub
+    assert "Timelines and keyframes" in shader_skill
+    for phrase in ("Timelines and keyframes", "timeline_new", "key_add", "selected_range",
+                   "scope", "timeline_id", "feature_not_licensed", "invalid_request",
+                   "duplicate_id", "not_authorable", "unknown_timeline", "unknown_key",
+                   "unknown_address", "not_keyable", "value_out_of_domain", "meaning_mismatch",
+                   "policy_required", "key_collision", "budget_exceeded", "cycle",
+                   "next_cursor"):
+        assert phrase in guides["workflow-schema"], phrase
+    assert "Timelines and keys" in guides["recipes"]
+    assert "Timelines and keys" in guides["recipes-detail"]
+    for name in ("workflow-schema", "best-practices", "recipes", "recipes-detail"):
+        assert "shader_needs_keyframes_v3" not in guides[name], name
 
     # Migration recipe: collect flagged ids, shared retry, read-only backup rebuild, report and human controls.
     for text in (guides["recipes"], guides["recipes-detail"], authoring):

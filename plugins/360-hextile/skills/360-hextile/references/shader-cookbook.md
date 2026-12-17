@@ -13,7 +13,7 @@ trails, feedback, history: history, palette-fog-light
 audio, spectrum, music, visualizer, waterfall: the section Using the spectrum in a shader (detail:true; not a card)
 tunnel-flight includes neon rings, organic cave, mechanical lattice and twisting corridor variations.
 Future only: clouds and water.
-Format 2: values and driver blocks live in `scene.json` channels at canonical addresses; canonical authored examples are in the shader skill's authoring guide and recipes-detail. Old-format inputs and retired addresses return `unsupported_version`; 1.4.0 plays the scene and refuses key/timeline or scoped render requests with `shader_needs_keyframes_v3`.
+Format 2: values and driver blocks live in `scene.json` channels at canonical addresses; canonical authored examples are in the shader skill's authoring guide and recipes-detail. Old-format inputs and retired addresses return `unsupported_version`; timelines and keys use `shader_edit` gesture ops (workflow-schema, Timelines and keyframes) and scoped renders use `scope` and `timeline_id`.
 
 coordinates — fundamental — shader-cookbook
 direction-ramp — technique — shader-cookbook

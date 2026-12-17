@@ -27,14 +27,14 @@ description: "Connect to the open Shader and inspect it, or edit a My Library Sh
 8. Rename a Shader title with `shader_rename_asset` (format 2 updates `meta.name` and keeps tags); package name edit is `["meta","name"]` (`["meta","title"]` is refused). To change the ID and folder name, use `shader_change_id {"shader":S,"base":B,"project_context_witness":W,"request_id":U,"new_shader_id":"new_id"}`. Both operations are My Library only.
 9. Duplicate → `shader_duplicate_asset {"shader":S,"base":B,"destination_origin":"user","title":"Copy",..}`; `shader_save_as` (on screen) replies `pending` and the Workshop switches to the copy — confirm with `shader_list_assets`.
 10. Delete → `shader_delete_asset` with `W`, `B` — My Library only.
-11. Play, pause, jump to 3 s → `shader_control_clock {"action":"play"|"pause"|"seek","time":3,..}` — on screen; 1.4.0 plays the scene, while an authored timeline needs Keyframes V3.
+11. Play, pause, jump to 3 s → `shader_control_clock {"action":"play"|"pause"|"seek","time":3,..}` — on screen; the playing view is the selected timeline when `animation.on` is true, otherwise the scene.
 12. Set a value, save it as a Preset, change it, apply the Preset (4 calls) → `shader_list_assets {"search":"<name>"}` for `S`, `W`; `shader_edit {"schema":2,"shader_id":"<id>","request_id":"a","edits":[{"op":"set","address":["scene.json","channels","param/travel_speed","value"],"value":0.4},{"op":"create","address":["presets/warm.json"],"value":{"version":1,"name":"Warm","channels":{"param/travel_speed":{"value":0.4}}}}]}`; `shader_edit` the new value; `shader_apply_preset {"shader":S,"name":"Warm"}`. Keep the returned `request_id` and `project_context_witness`; recover with `shader_get_operation {shader, scope:"asset", request_id, project_context_witness}` using the reply's values, never by resending the short form. Parameter id = the name in snake_case ("Travel speed" → `travel_speed`); don't look it up first (a wrong id is 400 `unknown_id`, nothing saved). Current values only: `shader_save_preset {"shader":S,"project_context_witness":W,"request_id":U,"name":"Warm"}`. `shader_get_presets` rows carry `id`, `name`, `member` (`presets/<id>.json`) and canonical `preset_hash`; replace or delete needs `preset_id` plus `expected_preset_hash`; rename takes `new_name`.
 13. Go back a restore point → `shader_restore_revision {..,"steps_back":1}` steps back one restore point (one agent session, or one sealed point). Undoing a single edit means sending the inverse shader_edit. Or use a history row's `document_ref` and `document_hash`. Migration starts current history fresh; old history stays in the verified backup.
 14. Render a still → `shader_preflight_still_export` then `shader_export_still` — on screen (below). Status `shader_get_output_job`; stop `shader_stop_output_job`; both by the export request ID/profile.
 15. Render a sequence → `preflight_shader_sequence` then `render_shader_sequence` (below). Status `get_shader_sequence`; stop `control_shader_sequence` with the observed `run_id`; reconcile the original sequence ID and request hash.
 16. Edit a Built-in → `shader_edit` by its id when `writable` is true (dev mode); a `read_only` reply means duplicate it and edit the copy.
 17. New Shader from pasted GLSL → `shader_create_asset {"request_id":U,"project_context_witness":W,"action":"paste","title":"..","source":"<glsl>"}`. To create a named blank, use `"action":"new","template_id":"hx_starter","title":".."`. Omit `title` for `Untitled Shader`. Recover a lost reply with the original request ID and `scope:"creation"` in `shader_get_operation`.
-18. Clock, range or playback → `["clock","bpm"|"speed"]`, `["clock","anchor","time"]` exact fraction string; `["scene.json","range"]` `{"start":"0","end":"4"}`; `["playback","fps"]` `[num,den]` and `["playback","loop"]` (absent playback = loop on at 60 fps); optional `["scene.json","selected_range"]`. Key or timeline authoring and non-null `animation.selected` need Keyframes V3 and refuse in 1.4.0 with `shader_needs_keyframes_v3`; keep existing timeline members untouched.
+18. Clock, range or playback → `["clock","bpm"|"speed"]`, `["clock","anchor","time"]` exact fraction string; `["scene.json","range"]` `{"start":"0","end":"4"}`; `["playback","fps"]` `[num,den]` and `["playback","loop"]` (absent playback = loop on at 60 fps); optional `["scene.json","selected_range"]`. Key and timeline edits use the timeline gesture ops of `shader_edit`; see `get_guide(name="workflow-schema")`, Timelines and keyframes.
 19. Generate a 360 from a prompt → `validate_config` then `run_workflow` and `get_status` (hub skill).
 20. Change a Fractal value or play its timeline → `fractal` skill; `get_fractal_context` fails until a Fractal scene is open.
 
@@ -114,10 +114,9 @@ the original UUID. A lost write opens or exports by the original request ID:
 source-policy refusal, open the reported file and line, then preflight the
 corrected saved revision. Format 2: `capture.fps` is `[n, d]`; `shader_set_capture`
 action `defaults` requires `"schema":2` and the full `capture_defaults` (no
-`frame_rate`), while `live_seed` takes only `seed`. Scoped render requests
-(`scope`, `render_scope`, `timeline_id`, `timeline`, `keyframes`, `keys`) are
-refused in 1.4.0 with `shader_needs_keyframes_v3`; use explicit interval, FPS and
-frame count. Old-format files, bundles, presets and retired addresses return
+`frame_rate`), while `live_seed` takes only `seed`. Scoped render requests take
+`scope` (`whole` or `selected`) and optional `timeline_id`; omit explicit interval,
+FPS and frame count when the scope resolves them. Old-format files, bundles, presets and retired addresses return
 `unsupported_version` (“This Shader was made with an older version.”).
 
 ## Audio
@@ -165,10 +164,10 @@ return `unsupported_version` with “This Shader was made with an older version.
 and save nothing. Current driver blocks use typed `expression.refs`
 (`{modulator}`, `{control}`, `{value}`, `{curve}`, `{broken}`); reorder an item
 with `move` carrying its `born`, `placement`, `before` (null or sibling id) and
-the anchor's `before_born`/`before_placement`. In 1.4.0 playback works on the
-scene; active authored timelines, key editing, `keys`/`muted` and scoped render
-requests are refused with `shader_needs_keyframes_v3` until Keyframes V3 (1.4.1).
-Keep existing timeline members untouched. `shader_list_assets` pages include
+the anchor's `before_born`/`before_placement`. Timelines, keys, `selected_range`
+and scoped renders: see `get_guide(name="workflow-schema")`, Timelines and
+keyframes, for the gesture ops, refusal codes and the Standard 402 answer.
+`shader_list_assets` pages include
 flagged rows (`migration_status: "needs_update"` and `reason`) that block open,
 edit and render; call `shader_retry_migration` with that page's
 `project_context_witness` for each. Whole-library Start, Retry and Restore are

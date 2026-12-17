@@ -1071,17 +1071,51 @@ def test_control_shader_sequence_retry_companions_bad_arguments(bad) -> None:
     assert not any(url.endswith("/companions/retry") for url in calls)
 
 
-def test_bridge_refuses_scoped_shader_render_before_native_dispatch() -> None:
-    client = Client(opener=lambda *a, **k: pytest.fail("Scoped renders must never reach the app"))
-    server = HextileMcpServer(client=client, child_token="test")
-    for tool, args in (
-        ("preflight_shader_sequence", {"scope": "whole"}),
-        ("inspect_shader_sequence_output", {"request": {"scope": "selected"}}),
-        ("render_shader_sequence", {"output": {"projection": "reframe", "timeline_id": "tl_rise"}}),
-    ):
-        result = server.call_tool(tool, args)
-        assert result["isError"]
-        assert json.loads(result["content"][0]["text"])["code"] == "shader_needs_keyframes_v3"
+def _scope_body(**extra: Any) -> dict[str, Any]:
+    return {"shader_ref": {"origin": "user", "id": "aurora"},
+            "project_context_witness": "w", "working_revision": 1,
+            "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64,
+            "idempotency_key": "one", "name": "Scope", "width": 8, "height": 4, "seed": 1,
+            "output": {"projection": "equirectangular", "pan": 0, "tilt": 0, "roll": 0},
+            "folder_export": {"destination_folder": "/tmp/scope", "format": "PNG", "quality_if_jpg": None},
+            **extra}
+
+
+def test_scoped_shader_render_requests_validate_scope_and_timing_exclusivity() -> None:
+    from hextile_client import validate_shader_sequence_request
+    base = _scope_body()
+    validate_shader_sequence_request(base)
+    validate_shader_sequence_request({**base, "scope": "whole"})
+    validate_shader_sequence_request({**base, "scope": "selected", "timeline_id": "tl_rise"})
+    validate_shader_sequence_request({**base, "frame_rate": {"num": 24, "den": 1}, "frame_count": 48})
+    for bad in ({**base, "scope": "whole", "frame_count": 48},
+                {**base, "scope": "selected", "start_time": {"num": "0", "den": "1"}},
+                {**base, "scope": "other"}, {**base, "frame_count": 1},
+                {**base, "timeline_id": ""}):
+        with pytest.raises(HextileClientError):
+            validate_shader_sequence_request(bad)
+
+
+def test_preflight_projects_scope_timeline_and_resolved_schedule() -> None:
+    sid = "seq_" + "a" * 32
+    schedule = {"start_time": {"num": "1", "den": "1"}, "end_time": {"num": "2", "den": "1"},
+                "frame_rate": {"num": 24, "den": 1}, "frame_count": 24}
+    payload = {"sequence_id": sid, "status": "ready", "request_hash": "sha256:" + "c" * 64,
+               "scope": "selected", "timeline_id": "tl_rise", "schedule": schedule}
+    seen: dict[str, Any] = {}
+    body = _scope_body(scope="selected", timeline_id="tl_rise")
+    client = _client(seen, payload)
+    client._require_native_render = lambda **_kwargs: None
+    result = client.preflight_shader_sequence(body)
+    assert result["scope"] == "selected" and result["timeline_id"] == "tl_rise"
+    assert result["schedule"] == schedule
+    sent = json.loads(seen["data"])
+    assert sent["scope"] == "selected" and sent["timeline_id"] == "tl_rise" and "frame_count" not in sent
+    bad = {**payload, "schedule": {**schedule, "frame_count": 0}}
+    bad_client = _client({}, bad)
+    bad_client._require_native_render = lambda **_kwargs: None
+    with pytest.raises(HextileClientError):
+        bad_client.preflight_shader_sequence(body)
 
 
 def test_native_render_new_semantics_require_advertised_contract() -> None:

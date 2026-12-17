@@ -106,14 +106,69 @@ bundles, presets and retired payload shapes/addresses refuse with
 “Update 360 Hextile to use the Shader format-2 MCP contract.” for an old APP
 reply) with zero writes.
 
-1.4.0 plays the scene (`animation.on`/`selected: null`). A readable active
-authored timeline needs Keyframes V3: preview, rendering, playback/edit requests
-that require playing it, key/timeline authoring (`keys`, `muted`,
-`timelines/...`, non-null `animation.selected`) and scoped render requests
-(`scope`, `render_scope`, `timeline_id`, `timeline`, `keyframes`, `keys`) refuse
-with `shader_needs_keyframes_v3` and “This Shader operation needs Keyframes V3.”
-Preserve timeline files untouched; use explicit `start_time`, `end_time`,
-`frame_rate` and `frame_count` on the existing render tools.
+### Timelines and keyframes
+
+A Shader may hold up to 16 timeline files (`timelines/<id>.json`). The scene
+plays unless `animation.on` is true and `animation.selected` names a readable
+timeline. Timeline and key writes are timeline gesture edits on `shader_edit`:
+pass `"schema": 2`, a fresh `request_id` and a batch of gesture edits alone,
+each `{"op": "<name>", "address": [...], "value": {...}}`. A gesture batch
+never mixes with `set`, `create`, `reshape`, `delete` or `move`. The reply
+carries a `report` row per gesture and a replay with the same `request_id`
+writes nothing twice.
+
+Timeline ops: `timeline_new`, `timeline_duplicate`, `timeline_rename`,
+`timeline_delete`, `timeline_select` (`["animation","selected"]`),
+`timeline_on` (`["animation","on"]`), `timeline_length`,
+`timeline_return_length`, `timeline_import` (with optional `parts`), and
+`item_duplicate`. Key ops, addressed to `["timelines/<id>.json"]` (`key_first`
+also accepts `["timelines"]` for the playing view): `key_first`, `key_add`,
+`key_update`, `key_move`, `key_delete`, `key_ease`, `key_stop`, `row_key`,
+`row_ease`, `row_stop`, `row_distribute`, `keys_mute`, `return_keys` and
+`curve_read_insert`. Source and driver ops: `value_set`, `own_value`,
+`return_value`, `source_choose` (`keyframe`, `fixed`, `expression` or
+`{"mapping": id}`), `hold_steady`, `return_driver`, `driver_edit`,
+`curves_paste`, `curves_import`, `detached_attach`, `transfer_send`. Preset and
+Look ops: `preset_apply`, `preset_save`, `look_make`, `look_save`. Selection
+ops on `["scene.json"]` or a timeline: `selected_range_set`, `selected_range_i`
+(`fps`, `playhead`), `selected_range_o`, `selected_range_clear` and
+`scene_range_set`; selection and transfer gestures accept optional `owner` and
+(selection only) `range` `{start, end}` pins, and a stale pin refuses
+`value_out_of_domain`. Stored times are exact fraction strings.
+
+Reads: `shader_get_asset_state` returns `on`, `selected`, `timelines` rows
+(`id`, `name`, `readable`, `key_count`; unreadable rows carry `reason`),
+`timeline_count` and `key_count` when the Shader has timelines, within the
+256 KiB state bound. `include: ["timelines"]` adds
+`timeline_content {entries, total, next_cursor}` (up to 1,000 rows and 192 KiB
+per page); pass `next_cursor` as `cursor` for the next page. `invalid_cursor`
+means the cursor was altered; `page_changed` means the Shader changed, so read
+again without `cursor`. `get_live_context(view="shader")` adds the same counts
+and `timeline_content_read`, the pointer to that paged read (`over_bound: true`
+when inline content exceeds 32 KiB). `get_capabilities` and `get_license_status`
+report `keyframes_enabled`.
+
+Render scope: `preflight_shader_sequence` and `render_shader_sequence` take
+`scope` `"whole"` (the default when timing is omitted) or `"selected"`, and
+optional `timeline_id` (absent uses the playing timeline, or the scene when
+none plays). Omit `start_time`, `end_time`, `frame_rate` and `frame_count` when
+`scope` resolves them; explicit scope together with explicit timing is refused
+with `invalid_timeline`. Preflight returns the resolved `scope`, `timeline_id`
+and `schedule`, and the resolved schedule is frozen with the request.
+`scope: "selected"` with no selection refuses with `invalid_timeline`. Status,
+stop and output stay on `get_shader_sequence` and `control_shader_sequence`.
+
+Refusals, one cause each and nothing written: `invalid_request`,
+`duplicate_id`, `not_authorable` (the door is closed), `unknown_timeline`
+(an unknown timeline id), `unknown_key`, `unknown_address`, `not_keyable`,
+`value_out_of_domain`, `meaning_mismatch`, `policy_required` (Replace or Add
+not chosen for a keyed destination), `key_collision`, `budget_exceeded` and
+`cycle` (the formula cycle refusal). Engine refusals (`too_large`, `needs_read`,
+`lost_to_human`, `request_expired`, `resync`, `busy`) follow the co-edit rules.
+On Standard a key write answers HTTP 402 `feature_not_licensed` and writes
+nothing; reads never refuse for the tier. The Pro answer is Hextile Pro:
+`get_capabilities.keyframes_enabled` is false on Standard, and Pro enables
+timeline and key writing.
 
 Render status, cancellation and request lookup stay on the original identities:
 preview uses `shader_request_preview` → `shader_get_preview` →
@@ -324,7 +379,7 @@ Scene-linear EXR supersampling uses the same strict CPU float resolve for native
 
 Before editing, use the installed Shader skill and its `references/authoring.md`.
 
-`open_shader_workspace` takes `shader_id` and `request_id` only and returns `schema: 2`, the lease, commit and revision, and workspace path(s) whose text members are `shader.json`, `scene.json`, `provenance.json`, `source.glsl`, modules, `presets/<id>.json` and `timelines/<id>.json`; read saved files from the sibling `revisions/<NNNNNN>/`. `shader_edit` requires `"schema": 2` and sends `set`, `create`, `reshape`, `delete` or `move` on one canonical address, plus `seen` and `lease` when the edit needs them, and saves each accepted batch. Address forms: member roots `scene.json`, `presets/<id>.json`, `timelines/<id>.json` (each one step); declaration item ids (`["parameters","zoom"]`, `["modulators","mod_<24 hex>"]`, `["reframe","<camera id>"]`, `["controls","channels","<id>"]`, `["controls","bindings","<id>"]`, `["inputs","input1"]`); channel addresses as one step (`param/<id>`, `param/<id>/<component>`, `param/<id>/<stop>/at|r|g|b`, `reframe/<camera id>/pan|tilt|roll|fov`); and channel units `[<member>,"channels",<channel>,"value"|"driver"]`. Range and selection are `["scene.json","range"]` / `["scene.json","selected_range"]` with `{start, end}` exact fraction strings; declaration fields use `name` (not `label`), `widget` (not `control`), and no `order`/`option_labels`. Write a driver block at `[...,"driver"]`: `source` is `"fixed"`, `"expression"` or `{"mapping": id}`; `mappings` are `[{id, modulator|control, range:[at0,at1]|add:depth}]` sorted by id; `expression` is `{formula, refs}` with each ref exactly one of `{modulator}`, `{control}`, `{value}`, `{curve}`, `{broken}`. Retired payload shapes/addresses refuse `unsupported_version` with “This Shader was made with an older version.” and save nothing; an old APP reply says to update 360 Hextile. A `move` names the item by id and carries `born`, `placement`, `before` (null for the end, or a sibling id) and, when `before` is an id, `before_born` and `before_placement`; its item/anchor witnesses are separate from compatible field edits; a stale or conflicting move refuses the batch. `seen` carries observed unit generations; `expected_working_digest` (`base.document_hash`) is required for `reframe` or `scene.json` `reframe/...` channel edits. `upgrade` is read-only (422). In 1.4.0, key/timeline authoring (`timelines/...`, `keys`, `muted`, non-null `animation.selected`) refuses `shader_needs_keyframes_v3`. `register_shader_update` is only for the file-workspace flow and takes `schema: 2`, the package digest, lease and seen; `get_shader_update` reads a recorded `shader_edit` or register result. Read merge. Watch compile. Prepare failure is `prepare: failed` plus diagnostics. A repair uses a new request id. The same request id returns the recorded result. Current presets are member files addressed by id: `shader_get_presets` returns rows `{id, name, member: "presets/<id>.json", preset_hash, revision, ...}`; `shader_save_preset` requires `name`; `shader_apply_preset` takes `name` or `preset_id` and optional `expected_preset_hash`; `shader_rename_preset` takes `new_name`; `shader_delete_preset` takes `name`/`preset_id`; all recover by original request ID with `shader_get_operation` scope `"asset"` and never use retired `envelope_hash`/`title` fields.
+`open_shader_workspace` takes `shader_id` and `request_id` only and returns `schema: 2`, the lease, commit and revision, and workspace path(s) whose text members are `shader.json`, `scene.json`, `provenance.json`, `source.glsl`, modules, `presets/<id>.json` and `timelines/<id>.json`; read saved files from the sibling `revisions/<NNNNNN>/`. `shader_edit` requires `"schema": 2` and sends `set`, `create`, `reshape`, `delete` or `move` on one canonical address, plus `seen` and `lease` when the edit needs them, and saves each accepted batch. Address forms: member roots `scene.json`, `presets/<id>.json`, `timelines/<id>.json` (each one step); declaration item ids (`["parameters","zoom"]`, `["modulators","mod_<24 hex>"]`, `["reframe","<camera id>"]`, `["controls","channels","<id>"]`, `["controls","bindings","<id>"]`, `["inputs","input1"]`); channel addresses as one step (`param/<id>`, `param/<id>/<component>`, `param/<id>/<stop>/at|r|g|b`, `reframe/<camera id>/pan|tilt|roll|fov`); and channel units `[<member>,"channels",<channel>,"value"|"driver"]`. Range and selection are `["scene.json","range"]` / `["scene.json","selected_range"]` with `{start, end}` exact fraction strings; declaration fields use `name` (not `label`), `widget` (not `control`), and no `order`/`option_labels`. Write a driver block at `[...,"driver"]`: `source` is `"fixed"`, `"expression"` or `{"mapping": id}`; `mappings` are `[{id, modulator|control, range:[at0,at1]|add:depth}]` sorted by id; `expression` is `{formula, refs}` with each ref exactly one of `{modulator}`, `{control}`, `{value}`, `{curve}`, `{broken}`. Retired payload shapes/addresses refuse `unsupported_version` with “This Shader was made with an older version.” and save nothing; an old APP reply says to update 360 Hextile. A `move` names the item by id and carries `born`, `placement`, `before` (null for the end, or a sibling id) and, when `before` is an id, `before_born` and `before_placement`; its item/anchor witnesses are separate from compatible field edits; a stale or conflicting move refuses the batch. `seen` carries observed unit generations; `expected_working_digest` (`base.document_hash`) is required for `reframe` or `scene.json` `reframe/...` channel edits. `upgrade` is read-only (422). A batch of timeline gesture edits (`op`, `address`, `value`) uses the ops in Timelines and keyframes above; direct timeline member edits keep canonical member addresses. `register_shader_update` is only for the file-workspace flow and takes `schema: 2`, the package digest, lease and seen; `get_shader_update` reads a recorded `shader_edit` or register result. Read merge. Watch compile. Prepare failure is `prepare: failed` plus diagnostics. A repair uses a new request id. The same request id returns the recorded result. Current presets are member files addressed by id: `shader_get_presets` returns rows `{id, name, member: "presets/<id>.json", preset_hash, revision, ...}`; `shader_save_preset` requires `name`; `shader_apply_preset` takes `name` or `preset_id` and optional `expected_preset_hash`; `shader_rename_preset` takes `new_name`; `shader_delete_preset` takes `name`/`preset_id`; all recover by original request ID with `shader_get_operation` scope `"asset"` and never use retired `envelope_hash`/`title` fields.
 
 For Playable Shaders, read recipes and best-practices. `conventions/1` and `modulation/2` name the fly camera and the envelope recipe. Read `available` and `executable_capabilities`, and observe `execution_ready` independently of the saved package. Camera helpers are `vec3 hxCameraPosition`, `mat3 hxCameraRotation`, `vec3 hxCameraDirection(vec3 canonicalDirection)`. A null camera is identity. Fly GLSL uses `ro=hxCameraPosition` and `rd=hxCameraDirection(hx.direction)`. Portable conventions/1 sources remain keyboard/mouse. MIDI/OSC/gamepad adapters stay unsupported unless APP reports them. Control authoring never arms Interact, presses keys, changes live pose or writes Project presets. `frame-accumulation/1` is executable only when listed in `executable_capabilities`. Do not add a pass graph, a history file, or a new tool.
 
