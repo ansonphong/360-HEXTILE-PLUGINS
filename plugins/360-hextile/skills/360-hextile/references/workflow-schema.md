@@ -47,6 +47,12 @@ This renders `a lantern-lit harbor, concept art`. A pass can carry its own `prom
 - `validate_config` / `dry_run: true` — empty `input.path` is OK.
 - `run_workflow` live — after merge, `input.path` must be a real file (or a render id when `source=render`).
 
+## Estimate and progress
+
+`validate_config` / dry_run returns `estimate`: `{seconds, passes:[{index, tiles, seconds}], describe_seconds, load_seconds, timed}` for all enabled passes with no prompt writing. `seconds` is null when any part has no history yet (`timed: false`); a failing estimate returns `estimate: null` and validation still succeeds.
+
+`get_status` returns the render's run fields: `estimated_time_remaining` (seconds or null; null means not known yet), `avg_time_per_tile`, `render_stage` (`load`, `tiles`, `saving`, or null), `pass_plan` (`[{index, name, tiles}]`), `done_faces` (tile numbers finished in the current pass), and `op` (`{id, outcome}`). `op.outcome` is the outcome of the last run, because an added pass ends with the render still `completed` whether that pass worked, stopped or failed; `op` can be null, then use `status`. `cancel_run` stops a running render.
+
 ## Persist
 
 `POST /api/workflows/{user|project}` create-only. Builtin is immutable. Existing id → 409.
