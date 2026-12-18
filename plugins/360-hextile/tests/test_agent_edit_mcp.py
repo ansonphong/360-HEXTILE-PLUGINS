@@ -66,7 +66,7 @@ def test_try_edit_ready_gives_before_and_variations():
                                  "variations": 2, "wait_s": 25}
     looks = [c["body"] for c in native[1:]]
     assert [b["node_id"] for b in looks] == ["n2", "d1", "d2"]
-    assert looks[0] == {"node_id": "n2", "views": [{"yaw": 40, "pitch": -5, "fov": 60.0}], "size": 768}
+    assert looks[0] == {"node_id": "n2", "views": [{"yaw": 40, "pitch": -5, "fov": 50.0}], "size": 768}
 
 
 def test_try_edit_tile_view_and_non_ready_statuses():

@@ -18,8 +18,14 @@ use the tools in `get_guide(name="recipes")` (Studio workflows).
      subject" in every direction paints several suns.
    - Neighbouring directions share something where they meet (the same stones, the
      same water).
+   - A strong Style Prompt through a multi-pass build repaints the whole scene at
+     every pass. If the scout already has the look, leave the Style Prompt off for
+     the build, or expect a looser, more abstract result.
 3. **Scout small.** Run 2–4 small, cheap renders with different seeds or wording.
    Look at each `panorama`. Pick the strongest composition. Do not polish a weak one.
+   Seed scouts (`generate_seed`) are image files, not renders: open the files to judge
+   them. After a build, compare versions with `look_at_render` and `node_id`; if a
+   later pass lost what the scout had, go back with `set_render_version`.
 4. **Look properly.** `look_at_render` with `["panorama","around"]`, then close views
    of the seam (yaw 180), straight up (pitch -90), straight down (pitch 90) and the focal point. Write the
    weaknesses down, worst first.
@@ -77,6 +83,14 @@ convention: positive looks down, negative looks up (-90 is straight up). These a
 same numbers the app's Spot tool, Describe and directional prompts use.
 
 ## Field of view sets detail
+
+A Spot repaints the middle of its `fov` and feathers out to nothing at the edge, so
+aim it at the thing and make `fov` about a third wider than the thing.
+
+`strength` is how much may change (0 to 1). Left out, it uses the render's own, which
+is usually gentle (about 0.25): good for cleaning up, too weak to add or replace
+something. Use 0.5–0.6 to reshape what is there and 0.75–0.85 to paint something new.
+If every variation looks like the original, raise `strength`; do not repeat the call.
 
 A Spot is painted at about 1024 px across. A wide Spot on a large panorama is softer
 than its surroundings; a narrow one loses the scene around it.

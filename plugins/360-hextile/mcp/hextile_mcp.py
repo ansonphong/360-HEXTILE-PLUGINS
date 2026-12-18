@@ -4553,7 +4553,9 @@ _AGENT_EDIT_TOOLS = [
          "prompt": {"type": "string", "minLength": 1, "maxLength": 4000,
                     "description": "What belongs in this place. Send with target."},
          "variations": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1},
-         "strength": {"type": "number", "minimum": 0, "maximum": 1},
+         "strength": {"type": "number", "minimum": 0, "maximum": 1,
+                      "description": "How much may change. Left out: the render's own, usually gentle. "
+                                     "0.5-0.6 reshapes, 0.75-0.85 paints something new."},
          "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
         required=["render_id", "edit_id"],
     ),
@@ -7057,7 +7059,7 @@ class HextileMcpServer:
                     "pitch": target.get("face_pitch", target.get("pitch", 0)), "fov": 100}
         else:
             view = {"yaw": target.get("yaw", 0), "pitch": target.get("pitch", 0),
-                    "fov": min(150, float(target.get("fov", 100)) * 1.5)}
+                    "fov": min(150, float(target.get("fov", 100)) * 1.25)}
         render_id = args["render_id"]
         out: list[Any] = [self._look_one(render_id, state["parent_node_id"], view, "before")]
         lines = []
