@@ -90,6 +90,11 @@ Proven on a real scene (misty temple courtyard, SDXL):
    ground> seen from directly above". Then give the scene one subject the eye lands on
    (a lighthouse, an animal, a hut): Spot `fov` 45–55 near the horizon, strength 0.85,
    three variations, keep the one whose scale and light fit.
+   If the up view is streaked, give the top pole the same wide Spot (`pitch` -90).
+   Name the scene's haze and light in a subject's prompt so it does not look pasted in.
+
+What this route gives is a composed 8K draft with some soft areas, not full 8K detail
+everywhere. Say so when you report, and name the soft areas you saw.
 
 Interiors and hard architecture (columns, shelves, vaults) bend on this route. Tell the
 user so before starting one. `progressive-build` repaints harder than the detail pass;
