@@ -70,15 +70,24 @@ Proven on a real scene (misty temple courtyard, SDXL):
    the scout exactly and gives a clean, coherent base. The `output` size is required:
    without it the render stays at the scout's size. Check the `Panorama:` line of the
    next look says 8192 x 4096 before fixing anything.
-3. `look_at_render` `["panorama","around"]`, then close views. List what is soft or missing.
-4. One `try_edit` Spot per weakness, `strength` about 0.8 to add something, 2–3
+3. Detail pass for a sharp, natural scene (landscape, rock, forest, ruins): `run_workflow`
+   `painters-pass` with `overrides` `{"input":{"path":<output_path from get_status of
+   step 2>,"source":"file"},"output":{"width":8192,"height":4096},
+   "post_process":{"enabled":false},"diffusion":{"strength":0.38},
+   "prompt":{"global":<the scene, plus texture words>}}`. About four minutes. It adds
+   real texture, fills empty ground and cleans the poles. It makes a new render id; fix
+   that one from here on. Skip it for fog, mist or a painterly look (it smears them) and
+   look at the result before going on: if it lost what the scout had, stay on step 2's render.
+4. `look_at_render` `["panorama","around"]`, then close views. List what is soft or missing.
+5. One `try_edit` Spot per weakness, `strength` about 0.8 to add something, 2–3
    variations, `"pipeline":"sdxl"` (an upscaled render remembers no model family, so
-   say which one paints). Keep the variation that belongs to its surroundings.
+   say which one paints). Keep the variation that belongs to its surroundings. Give the
+   scene one or two mid-size focal things, not one small object.
 
-The multi-pass builds (`progressive-build`, `painters-pass`) repaint every tile. With a
-foggy or painterly prompt they came out smeared or patchy in this trial. Use them when
-the scout's structure is wrong, look at every version they make, and go back with
-`set_render_version` if a pass lost what the scout had.
+Interiors and hard architecture (columns, shelves, vaults) bend on this route. Tell the
+user so before starting one. `progressive-build` repaints harder than the detail pass;
+use it only when the scout's structure is wrong, and go back with `set_render_version`
+if a pass lost what the scout had.
 
 ## A Spot fix in three calls
 
