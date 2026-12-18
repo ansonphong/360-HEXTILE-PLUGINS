@@ -2061,7 +2061,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "validate_config",
-        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues.",
+        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed).",
         {
             "workflow_id": {"type": "string"},
             "origin": {"type": "string", "default": "builtin"},
@@ -2072,7 +2072,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "get_status",
-        "Use to check a render started by run_workflow. Pass its run_id. Not for sequences (get_sequence) or Batch jobs (get_batch). Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read.",
+        "Use to check a render started by run_workflow. Pass its run_id. Not for sequences (get_sequence) or Batch jobs (get_batch). Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. Also returns estimated_time_remaining (null means not known yet), avg_time_per_tile, render_stage, pass_plan, done_faces and op {id, outcome}; op.outcome is the last run's outcome because an added pass leaves the render 'completed' whether that pass worked, stopped or failed, op can be null (use status), and cancel_run stops it.",
         {
             "run_id": {
                 "type": "string",

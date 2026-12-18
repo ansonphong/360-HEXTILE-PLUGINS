@@ -17,7 +17,7 @@ Validated by APP `HextileConfig`. The MCP never merges or validates as authority
 | `hextile` | Template + tile sizes (`template` like `Dodecahedron`) |
 | `input` | `source` is **`file` or `render` only**. `path` must be non-empty for a **live** run |
 | `diffusion` | `model`, `seed` (`-1` random), `strength`, `guidance_scale`, `num_inference_steps` |
-| `prompt` | At least `prompt.global`. Tile / directional prompts optional |
+| `prompt` | At least `prompt.global`. `prompt.styles` is the Style Prompt (below). Tile / directional prompts optional |
 | `output` | Width/height, `file_format`, optional `path` |
 | `passes` | Optional multipass list (max 10). Arrays **replace wholesale** on merge |
 | `upscale` | Optional. `scale_factor` is `2` or `4` |
@@ -25,10 +25,33 @@ Validated by APP `HextileConfig`. The MCP never merges or validates as authority
 
 Retired render-time `input.source` values (`pattern`, `360_lora`, `solid_color`, `marble`, `blockade`) coerce to `file`. Do not write them.
 
+## Style Prompt
+
+The text of every enabled `prompt.styles` entry is added to the end of the prompt, after the style words of enabled LoRAs:
+
+```json
+{"prompt": {"global": "a lantern-lit harbor", "styles": [{"text": "concept art"}, {"text": "pointillism", "enabled": false}]}}
+```
+
+This renders `a lantern-lit harbor, concept art`. A pass can carry its own `prompt.styles`, which replaces the root list for that pass. A LoRA entry adds its `style_prompt` unless `inject_style` is `false`.
+
+## Warnings
+
+`validate_config` and `run_workflow` return `warnings`. Read them before a live run:
+
+- `<path> is not a setting the app knows`: the value was kept but probably does nothing. Fix the spelling; `get_config_schema` lists the real names. Batch refuses such a recipe instead.
+- `Removed <paths>`: the app's own runtime keys (starting with `_`), old setting names, or app-saved values that nothing reads. They had no effect; use the current name if you meant to set one.
+
 ## Live run vs dry_run
 
 - `validate_config` / `dry_run: true` — empty `input.path` is OK.
 - `run_workflow` live — after merge, `input.path` must be a real file (or a render id when `source=render`).
+
+## Estimate and progress
+
+`validate_config` / dry_run returns `estimate`: `{seconds, passes:[{index, tiles, seconds}], describe_seconds, load_seconds, timed}` for all enabled passes with no prompt writing. `seconds` is null when any part has no history yet (`timed: false`); a failing estimate returns `estimate: null` and validation still succeeds.
+
+`get_status` returns the render's run fields: `estimated_time_remaining` (seconds or null; null means not known yet), `avg_time_per_tile`, `render_stage` (`load`, `tiles`, `saving`, or null), `pass_plan` (`[{index, name, tiles}]`), `done_faces` (tile numbers finished in the current pass), and `op` (`{id, outcome}`). `op.outcome` is the outcome of the last run, because an added pass ends with the render still `completed` whether that pass worked, stopped or failed; `op` can be null, then use `status`. `cancel_run` stops a running render.
 
 ## Persist
 
