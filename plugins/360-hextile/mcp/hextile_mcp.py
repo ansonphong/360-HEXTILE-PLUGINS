@@ -52,7 +52,7 @@ from hextile_client import (  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "hextile"
-SERVER_VERSION = "0.6.31"
+SERVER_VERSION = "0.6.32"
 ACTIVITY_SCHEMA = "hextile.agent.activity.v1"
 CHILD_TOKEN_ENV = "HEXTILE_MCP_CHILD_TOKEN"
 MCP_STATUS_TTL_S = 5.0
@@ -90,6 +90,8 @@ TOOL_NAMES = (
     "get_cache_buckets",
     "clear_disposable_cache",
     "get_license_status",
+    "get_agent_preferences",
+    "save_agent_preferences",
     "describe_image",
     "get_live_context",
     "apply_config_delta",
@@ -254,6 +256,7 @@ _READ_ONLY = frozenset(
         "get_storage_summary",
         "get_cache_buckets",
         "get_license_status",
+        "get_agent_preferences",
         "get_live_context",
         "validate_config",
         "get_status",
@@ -330,6 +333,7 @@ _MUTATING = frozenset(
         "export_palettes",
         "delete_palettes",
         "update_app_preferences",
+        "save_agent_preferences",
         "clear_disposable_cache",
         "set_hotkey_bindings",
         "remove_hotkey_binding",
@@ -543,6 +547,7 @@ GUIDE_NAMES = (
 )
 _GUIDE_INDEX = (
     "A workflow starts with get_capabilities. "
+    "Orient with get_live_context(view=\"focus\"): it carries what's open and the user's saved agent preferences. "
     "For Color Library palettes, first list_palettes and read get_guide(name=\"recipes\"); keep the returned revision for each write. "
     "A read-only \"what Shader is open?\" question is only get_live_context(view=\"shader\") and does not call get_capabilities. "
     "Shader edits use shader_edit, which saves itself; register_shader_update is only for the file-workspace flow. One-line recipes: get_guide(name=\"recipes\"); full steps per recipe: get_guide(name=\"recipes-detail\"). "
@@ -1900,6 +1905,35 @@ TOOLS: list[dict[str, Any]] = [
         {},
     ),
     _tool_def(
+        "get_agent_preferences",
+        "What agents have learned about this user (the agent-preferences file), not app settings. "
+        "Returns {content, revision} and file_invalid when the file was hand-edited into invalid JSON "
+        "(content is then the starter document). Read-only, no file path. The same preferences also arrive "
+        "with get_live_context(view=\"focus\").",
+        {},
+    ),
+    _tool_def(
+        "save_agent_preferences",
+        "Replace the whole agent-preferences document: what agents have learned about this user, not app "
+        "settings. Send content (the whole updated JSON object: _about, preferences {key: {value, note?}}, "
+        "dont_ask [string], unknown top-level keys kept) and base_revision from get_agent_preferences or the "
+        "last save. Only save what the user said or agreed to: a stated always, never, from now on or I "
+        "prefer is saved at once with note 'said YYYY-MM-DD' and confirmed in one line; a noticed pattern "
+        "(the same choice twice) gets at most one light optional question at the end of a normal reply, never "
+        "while the user is fixing a problem, never blocking and never repeated in a session, saved with "
+        "note 'agreed when asked YYYY-MM-DD' only on yes, and on no add a short line to dont_ask; a one-off "
+        "choice or no answer saves nothing. 'Forget that' or 'stop doing X' deletes or updates the entry and "
+        "confirms. Contradictions: the newer statement replaces the older one, no duplicates. The user's "
+        "words now beat saved preferences. On 409 preferences_changed, merge your change into the returned "
+        "current content and save once more with its revision. On 409 preferences_file_busy, ask the user "
+        "to close the file and retry. On 422 preferences_invalid, fix what the message names (over 4 KB: "
+        "prune or merge entries). After a lost reply call get_agent_preferences and check whether your "
+        "change is already there before saving again (there is no request_id; the revision check makes a "
+        "resend harmless). Never store secrets, passwords, keys or personal details.",
+        {"content": {"type": "object"}, "base_revision": {"type": "string", "minLength": 1, "maxLength": 512}},
+        ["content", "base_revision"],
+    ),
+    _tool_def(
         "describe_image",
         "Use to get a text description of a local image or an equirectangular crop, using the app's local "
         "vision model. Pass source (an absolute local path; no URL or base64) and optional crop. Needs "
@@ -1953,13 +1987,15 @@ TOOLS: list[dict[str, Any]] = [
         "When the mounted Shader has timelines the reply adds on, selected, timelines, timeline_count, key_count and "
         "timeline_content_read (the pointer to shader_get_asset_state include=\"timelines\"). "
         "With no Shader mounted it returns connected:false or shader:null and a next hint. Default "
+        "view=\"focus\" returns a compact \"what's open\" (workspace, target, document, agent_preferences "
+        "{content, revision}) and works even with nothing open; use it to orient. Default "
         "view=\"full\" returns the full document snapshot with doc_generation (needed by "
         "apply_config_delta). If no document is open it fails 403 \"No document is open in 360 "
         "Hextile...\": ask the user to open one, then try once. Do not poll. Read-only; it does not prove "
         "Apply or Save happened.",
         {
-            "view": {"type": "string", "enum": ["full", "shader"], "default": "full",
-                     "description": "shader: compact mounted Shader discovery only; full: existing app snapshot."},
+            "view": {"type": "string", "enum": ["full", "shader", "focus"], "default": "full",
+                     "description": "focus: compact what's open (workspace, target, document, agent preferences) to orient; shader: compact mounted Shader discovery only; full: existing app snapshot."},
             "include_nav": {
                 "type": "boolean",
                 "description": "Include descriptive nav manifest. Default false.",
@@ -5076,6 +5112,8 @@ _CLOSED_ARGUMENT_KEYS = {
     **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _PALETTE_TOOLS},
     "get_app_preferences": frozenset(),
     "update_app_preferences": frozenset({"changes"}),
+    "get_agent_preferences": frozenset(),
+    "save_agent_preferences": frozenset({"content", "base_revision"}),
     "get_storage_summary": frozenset({"refresh"}),
     "get_cache_buckets": frozenset(),
     "clear_disposable_cache": frozenset({"bucket"}),
@@ -5177,6 +5215,8 @@ class HextileMcpServer:
             **{name: (lambda args, name=name: self._palette_tool(name, args)) for name in ('list_palettes', 'generate_colors', 'save_palettes', 'move_palettes', 'rename_palette_group', 'copy_palettes', 'import_palettes', 'export_palettes', 'delete_palettes')},
             "get_app_preferences": self._get_app_preferences,
             "update_app_preferences": self._update_app_preferences,
+            "get_agent_preferences": self._get_agent_preferences,
+            "save_agent_preferences": self._save_agent_preferences,
             "get_storage_summary": self._get_storage_summary,
             "get_cache_buckets": self._get_cache_buckets,
             "clear_disposable_cache": self._clear_disposable_cache,
@@ -5400,25 +5440,28 @@ class HextileMcpServer:
                         "version": SERVER_VERSION,
                     },
                     "instructions": (
-                        "Start with get_guide(name=\"recipes\"): one line per task with the exact tool and arguments. "
-                        "Orient with one get_live_context(view=\"shader\"); edit a Shader by shader_id with shader_edit "
-                        "(send schema:2 with canonical member paths such as scene.json or presets/<id>.json and exact fraction times), "
-                        "it saves itself, and one shader_edit call can batch several edits (for example delete a parameter together with "
-                        "the code change that stops using it); register_shader_update is only for the file-workspace flow. "
-                        "get_live_context only describes the Shader on screen: shader_edit and shader_get_asset_state work on any "
-                        "My Library Shader by id without opening it, and its project_context_witness is project-wide (valid for every Shader). "
-                        "A Shader not on screen takes lease {\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace for it "
-                        "(read the lease there only after a 409 stale_lease). Set a value and save it as a Preset in one shader_edit "
-                        "(set [\"scene.json\",\"channels\",\"param/<id>\",\"value\"] plus create [\"presets/<preset id>.json\"]). "
-                        "Old-format Shaders and retired addresses return unsupported_version; whole-library Start, Retry and Restore "
-                        "are human actions (per-Shader shader_retry_migration is the shared native retry). "
-                        "For shader_library_needs_update, flagged Shaders or the 1.4 library update, follow "
-                        "get_guide(name=\"recipes-detail\") \"Migrate all my Shaders\"; never hold the library folder open. "
-                        "A 403 \"No document is open\" or connected:false means nothing is open: do not poll or retry; "
-                        "ask the user to open a document or the Shader Workshop, then try once. "
-                        "Every Shader write reply carries base: pass it to the next write instead of re-reading. "
-                        "Recover a lost reply with the same request_id; for lost_to_human and lease rules see "
-                        "get_guide(name=\"workflow-schema\")."
+                        "Orient with get_live_context(view=\"focus\"). When the user does not name a target, they mean "
+                        "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula', which is open.\"). "
+                        "Ask only when nothing is open or two open things fit equally. Before an action that cannot be undone "
+                        "(delete, overwrite, long render), name the target in one line, then proceed as the user asked. The "
+                        "focus reply also carries the user's saved agent preferences: follow them unless the user now says otherwise. "
+                        "Save a preference at once when the user says always, never or from now on, and confirm in one line. "
+                        "When a choice repeats, ask one light optional question at the end of a normal reply; save only on yes, "
+                        "and add it to dont_ask on no (rules: save_agent_preferences). "
+                        "Start with get_guide(name=\"recipes\") for one-line recipes. For a Shader, orient with "
+                        "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
+                        "paths, exact fraction times); it saves itself and one call can batch several edits; "
+                        "register_shader_update is only for the file-workspace flow. A Shader not on screen takes lease "
+                        "{\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace for it (read the lease "
+                        "there only after a 409 stale_lease). Old-format Shaders and retired addresses return "
+                        "unsupported_version; whole-library Start, Retry and Restore are human actions (per-Shader "
+                        "shader_retry_migration is the shared native retry). For shader_library_needs_update, flagged "
+                        "Shaders or the 1.4 library update, follow get_guide(name=\"recipes-detail\") \"Migrate all my "
+                        "Shaders\"; never hold the library folder open. A 403 \"No document is open\" or connected:false "
+                        "means nothing is open: do not poll or retry; ask the user to open a document or the Shader "
+                        "Workshop, then try once. Every Shader write reply carries base: pass it to the next write instead "
+                        "of re-reading. Recover a lost reply with the same request_id; for lost_to_human and lease rules "
+                        "see get_guide(name=\"workflow-schema\")."
                     ),
                 },
             )
@@ -5953,6 +5996,15 @@ class HextileMcpServer:
                 "changes must be a nonempty partial preferences object", kind="other", status_code=422,
             )
         return self.client.update_app_preferences(args["changes"])
+
+    def _get_agent_preferences(self, args: dict[str, Any]) -> Any:
+        _closed_tool_args(args, _CLOSED_ARGUMENT_KEYS["get_agent_preferences"])
+        return self.client.get_agent_preferences()
+
+    def _save_agent_preferences(self, args: dict[str, Any]) -> Any:
+        args = _closed_tool_args(args, _CLOSED_ARGUMENT_KEYS["save_agent_preferences"],
+                                 _TOOL_REQUIRED["save_agent_preferences"])
+        return self.client.save_agent_preferences(args["content"], args["base_revision"])
 
     def _get_storage_summary(self, args: dict[str, Any]) -> Any:
         args = _closed_tool_args(args, _CLOSED_ARGUMENT_KEYS["get_storage_summary"])
@@ -6799,9 +6851,9 @@ class HextileMcpServer:
     def _get_live_context(self, args: dict[str, Any]) -> Any:
         _closed_tool_args(args, frozenset({"view", "include_nav", "include_active_tool"}))
         view = args.get("view", "full")
-        if not isinstance(view, str) or view not in {"full", "shader"} or any(
+        if not isinstance(view, str) or view not in {"full", "shader", "focus"} or any(
                 type(args[key]) is not bool for key in ("include_nav", "include_active_tool") if key in args):
-            raise HextileClientError("Expected view full or shader and boolean include options", kind="other", status_code=422)
+            raise HextileClientError("Expected view full, shader or focus and boolean include options", kind="other", status_code=422)
         try:
             return self.client.get_live_context(
                 include_nav=bool(args.get("include_nav", False)),

@@ -33,6 +33,7 @@ One line per task. Long examples (Recipes A–J, sequence JSON, library, Fractal
 
 ## Find what's open
 
+- What's open? → `get_live_context {"view":"focus"}` returns a compact `focus` (workspace, target, document; `workspace:"none"` when nothing is open) plus `agent_preferences` `{content, revision}`. Orient with it first; an unnamed target means `focus.target`.
 - Which Shader is open → `get_live_context {"view":"shader"}` (format-2 fields: `schema:2`, `name`, `shaderId`/`shader_id`, ranges, unit generations).
 - Did this saved source reach the Workshop → `get_live_context {"view":"shader"}`. Match `preview.studio_surface_id`, `working_revision`, `document_hash` and `source_hash` to the mounted saved base. `presented` confirms a visible frame. For `failed`, read the source-mapped diagnostics. `showing_previous:true` marks an earlier frame.
 - Preview `failed` with a diagnostic saying the Shader crashed the GPU driver → that exact source killed the viewer's GPU context and stays paused. Fix the source with `shader_edit` (a new source hash previews normally) or ask the user to press COMPILE once; do not loop retries.
@@ -41,7 +42,7 @@ One line per task. Long examples (Recipes A–J, sequence JSON, library, Fractal
 - Another Shader's name, tags, saved values and ranges → `shader_get_asset_state {"shader":S,"project_context_witness":W}`. Values are maps keyed by canonical channel address (`saved_values`, `unaccepted_values`, `mounted_values` such as `param/style`); `units` carries `human`/`born`/`placement`, with `range`, `selected_range`, `range_owner`, compound `inputs`, and ordered `reframe_cameras`.
 - On-screen parameters → `get_shader_parameters {"limit":32}`. Follow `next_cursor` with `{"cursor":"<next_cursor>"}` until null. Rows are declarations in display order with `id`, current `name`, type/range/`options:[{value,name}]`, current `value`, canonical `address` (`["scene.json","channels","param/<id>","value"]`) and `human`/`born` generations; the page gives `range`/`selected_range`/`range_owner`, `count` and `max_parameters` (1,024). A wide enum continues with the same parameter id and the next slice of its options.
 - Read GLSL and parameter help/names/options, any Shader (off-screen Built-ins too) → `shader_get_asset_state {"shader":S,"project_context_witness":W,"include":["source","parameters"]}` — one call.
-- Package files on disk (`shader.json`, `scene.json`, `presets/*.json`, `timelines/*.json`, `source.glsl`, `modules/*.glsl`) → `open_shader_workspace` (file flow only; the sibling `revisions/<NNNNNN>/` of `workspace_path` is the saved copy).
+- Package files on disk (`shader.json`, `scene.json`, `presets/*.json`, `timelines/*.json`, `source.glsl`, `modules/*.glsl`) → `open_shader_workspace` (file flow only; the sibling `revisions/<NNNNNN>/` of `workspace_path` is the saved copy). `register_shader_update` is only for this file-workspace flow; everything else uses `shader_edit`.
 
 ## Shader parameters
 
@@ -177,6 +178,12 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Check `hextile.edit.kaleidoscope#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_kaleidoscope_enabled` with `get_app_preferences {}`.
 - After approval, use `apply_render_kaleidoscope {"render_id":..,"parent_id":..,"mode":"radial","segments":12}` for radial slices, or use `"mode":"spherical"` with a spherical preset such as `"2_3_5"`.
 - After a lost reply, call `list_render_kaleidoscopes {"render_id":..,"parent_id":..}` with the original source. Compare mode, parameters and creation time before reporting the outcome. Never replay an uncertain bake.
+
+## Agent preferences
+
+- Remember a preference → `get_agent_preferences {}`, edit its returned `content` object, then `save_agent_preferences {"content":<whole document>,"base_revision":"<revision from the read>"}`. Send the whole document (not a patch); on 409 `preferences_changed`, merge your change into the returned current `content` and save once more with its `revision`.
+- Forget a preference → `get_agent_preferences {}`, remove the entry from `content.preferences` (or its line from `content.dont_ask`), then `save_agent_preferences {"content":<whole document>,"base_revision":"<revision>"}`.
+- When to save → save at once on a stated always, never, from now on or I prefer (note `"said YYYY-MM-DD"`), and confirm in one line: `Saved to your preferences: 8K PNG exports.` A noticed pattern (the same choice twice) gets at most one short optional question at the end of a normal reply, never blocking, never while the user is fixing a problem and never again in that session: on yes save with note `"agreed when asked YYYY-MM-DD"`, on no add a short line to `dont_ask`. A one-off choice or no answer saves nothing. "Forget that" or "stop doing X" deletes or updates the entry and confirms. Contradictions replace the older entry, no duplicates. The user's words now beat saved preferences. Never save what the user did not say or agree to, and never store secrets, passwords, keys or personal details. No `request_id`: after a lost reply call `get_agent_preferences` and check whether your change is already there before saving again. 422 `preferences_invalid` names the fix (over 4 KB: prune or merge entries); 409 `preferences_file_busy` means close the file and retry.
 
 ## Studio workflows
 

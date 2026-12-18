@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "mcp"))
 
 from hextile_client import Client, HextileClientError  # noqa: E402
 from hextile_mcp import (  # noqa: E402
+    SERVER_VERSION,
     TOOL_NAMES,
     TOOLS,
     HextileMcpServer,
@@ -70,6 +71,9 @@ def _server(payloads: dict[tuple[str, str], tuple[int, bytes]]) -> tuple[Hextile
         assert headers["x-hextile-agent"] == "mcp"
         if path == "/api/agent/events":
             return _Response(b"{}")
+        if path == "/api/workflows/capabilities" and (method, path) not in payloads and (method, path, target.query) not in payloads:
+            # The version-mismatch probe reads capabilities; a matching peer keeps the original error.
+            return _Response(json.dumps({"agent_plugin_version": SERVER_VERSION}).encode())
         spec = payloads.get((method, path, target.query))
         if spec is None:
             spec = payloads.get((method, path))
@@ -113,7 +117,7 @@ def test_shader_connection_is_one_compact_read_and_preserves_full_default() -> N
     assert len(_native_calls(calls)) == 1
     assert _native_calls(calls)[0][1] == "/api/agent/live-context"
     assert json.loads(server.call_tool("get_live_context", {})["content"][0]["text"]) == full
-    assert _tool("get_live_context")["inputSchema"]["properties"]["view"]["enum"] == ["full", "shader"]
+    assert _tool("get_live_context")["inputSchema"]["properties"]["view"]["enum"] == ["full", "shader", "focus"]
 
 
 @pytest.mark.parametrize("payload", [
@@ -133,7 +137,8 @@ def test_shader_connection_never_claims_success_for_old_or_invalid_metadata(payl
     result = server.call_tool("get_live_context", {"view": "shader"})
     assert result["isError"] is True
     assert json.loads(result["content"][0]["text"])["kind"] == "unsupported"
-    assert len(_native_calls(calls)) == 1  # no fallback inventory or source reads
+    reads = [call for call in _native_calls(calls) if call[1] != "/api/workflows/capabilities"]
+    assert len(reads) == 1  # no fallback inventory or source reads (the capabilities call is only the version probe)
 
 
 def test_shader_connection_invalid_arguments_do_not_reach_app() -> None:

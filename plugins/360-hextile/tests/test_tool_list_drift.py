@@ -79,6 +79,8 @@ EXPECTED_TOOLS = (
     "get_cache_buckets",
     "clear_disposable_cache",
     "get_license_status",
+    "get_agent_preferences",
+    "save_agent_preferences",
     "describe_image",
     "get_live_context",
     "apply_config_delta",
@@ -335,7 +337,8 @@ def test_open4_annotations_partition() -> None:
     assert {
         "get_app_preferences", "get_storage_summary", "get_cache_buckets", "get_license_status",
     } <= _READ_ONLY
-    assert {"update_app_preferences", "clear_disposable_cache"} <= _MUTATING
+    assert {"update_app_preferences", "save_agent_preferences", "clear_disposable_cache"} <= _MUTATING
+    assert "get_agent_preferences" in _READ_ONLY
     assert "clear_disposable_cache" in _DESTRUCTIVE
     assert "update_app_preferences" not in _DESTRUCTIVE
 
@@ -454,7 +457,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 164 and len(SHADER_EXTENSION_TOOLS) == 55
+    assert len(TOOLS) == 166 and len(SHADER_EXTENSION_TOOLS) == 55
 
 
 def test_trusted_local_file_contract() -> None:
@@ -1365,7 +1368,7 @@ def test_mcp_initialize() -> None:
     )
     assert resp is not None
     assert resp["result"]["serverInfo"]["name"] == "hextile"
-    assert resp["result"]["serverInfo"]["version"] == "0.6.31"
+    assert resp["result"]["serverInfo"]["version"] == "0.6.32"
     assert resp["result"]["protocolVersion"] == "2024-11-05"
     assert "tools" in resp["result"]["capabilities"]
     instructions = resp["result"]["instructions"]

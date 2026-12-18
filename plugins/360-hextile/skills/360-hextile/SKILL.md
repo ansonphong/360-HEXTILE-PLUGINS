@@ -7,7 +7,7 @@ description: "Drive 360 Hextile workflows from an AI coding agent. Use when gene
 
 ## How to work fast
 
-- Orient with one read: `get_live_context(view="shader")` for the Shader Workshop, `get_live_context` for the Studio, `get_fractal_context` for Fractal.
+- Orient with `get_live_context(view="focus")` (what's open: workspace, target, document, plus the user's saved agent preferences — follow them unless the user now says otherwise), then one read for the surface: `get_live_context(view="shader")` for the Shader Workshop, `get_live_context` for the Studio, `get_fractal_context` for Fractal.
 - Edit a Shader by `shader_id` with `shader_edit` (one call can batch several edits), no open step, no Save; it saves itself.
 - 403 `No document is open` or `connected:false`: never poll it; ask the user to open a document, then try once.
 - Lost reply: resend the same request with the same `request_id` for tools that supply one. Color Library writes have no request id: list first and never auto-retry a create without listing.
@@ -123,11 +123,13 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `get_plugin_catalog` | Read plugin metadata, availability, dependencies, and operations. Does not start CREATE or animation and returns no private filesystem paths | no |
 | `get_app_preferences` | Read safe app preferences and effective_default_pipeline. Omits output folder, creator profile, EULA, credentials, and filesystem paths | no |
 | `update_app_preferences` | Patch one nonempty partial of those safe fields. Null does not clear a field. Privacy toggles change only when explicitly selected. Unknown acknowledgement: reread and do not replay. mcp_enabled false uses the native disconnect | **yes** |
+| `get_agent_preferences` | What agents have learned about this user (agent-preferences file), not app settings. Returns {content, revision} and file_invalid when present; no path. Also arrives with `get_live_context(view="focus")` | no |
+| `save_agent_preferences` | Replace the whole agent-preferences document with content + base_revision. Save only what the user said or agreed to; on 409 preferences_changed merge into the returned content and save once more; after a lost reply reread first | **yes** |
 | `get_storage_summary` | Read disk free and total, default and fallback flags, and class identity. refresh defaults to false. No roots or paths | no |
 | `get_cache_buckets` | Read cache bucket identity, display name, size, file count, protection, and total size. No cache directories | no |
 | `clear_disposable_cache` | Clear disposable cache through the native clear routes. Protected buckets and live owners stay refused. Listed errors are not success and must not be replayed | **yes** |
 | `get_license_status` | Read current activation, tier, access state and source, features, and non-secret access flags. No tier argument and no machine id or license key hint | no |
-| `get_live_context` | Studio snapshot (current owner, doc_generation and live export) | no |
+| `get_live_context` | Studio snapshot (current owner, doc_generation and live export); `view="focus"` gives a compact what's open (workspace, target, document, agent preferences) | no |
 | `apply_config_delta` | Live delta on the current open file. Never queues | **yes** |
 | `get_guide` | Schema, practices, recipes, website index | no |
 | `search_docs` | Search the public docs bundled with this APP version. Hits include URLs; then `read_doc` | no |
@@ -284,6 +286,8 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 `get_app_preferences` reads the safe preference fields and `effective_default_pipeline`. It omits the output folder, creator profile, EULA, credentials, and filesystem paths.
 
 `update_app_preferences(changes)` sends one nonempty partial object of those safe fields. Null does not clear a field. `error_reporting_enabled` and `telemetry_enabled` change only when the user explicitly selects them. If the acknowledgement is unknown, reread those preferences and do not replay the change. `mcp_enabled` false uses the native switch and its revoke. A disconnected client cannot turn MCP back on.
+
+`get_agent_preferences` and `save_agent_preferences` read and replace the user's agent preferences file (what agents learned about this user; not app settings). Save at once on always, never or from now on and confirm in one line; ask one light optional question when a choice repeats and save only on yes (dont_ask on no). Send the whole document with `base_revision`; on 409 `preferences_changed`, merge your change into the returned content and save once more. There is no `request_id`: after a lost reply, call `get_agent_preferences` to see whether your change landed.
 
 `get_storage_summary` reads disk free and total, default and fallback flags, and class identity. `refresh` defaults to false and keeps the memoized scan. It returns no configured roots or paths.
 

@@ -127,7 +127,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 219 tools
+### `hextile` MCP server — 221 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -439,7 +439,7 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 </details>
 
 <details>
-<summary><strong>App, settings and diagnostics</strong> (16)</summary>
+<summary><strong>App, settings and diagnostics</strong> (18)</summary>
 
 | Tool | What it does |
 |:--|:--|
@@ -450,6 +450,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `get_plugin_catalog` | Read plugin metadata, availability, dependencies, and operations. |
 | `get_app_preferences` | Read safe app preferences plus effective_default_pipeline. |
 | `update_app_preferences` | Patch one nonempty closed set of safe preferences through the native settings update. |
+| `get_agent_preferences` | What agents have learned about this user (the agent-preferences file), not app settings. Returns {content, revision} and file_invalid when present. |
+| `save_agent_preferences` | Replace the whole agent-preferences document with content and base_revision. On 409 preferences_changed, merge into the returned content and save once more. |
 | `get_storage_summary` | Read disk free and total, default and fallback flags, and storage class identity. refresh defaults to false and keeps the native memoized scan. |
 | `get_cache_buckets` | Read cache bucket identity, display name, size, file count, protection, and total size. |
 | `clear_disposable_cache` | Clear disposable cache through the native clear routes. |

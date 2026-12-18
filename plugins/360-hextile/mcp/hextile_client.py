@@ -4373,6 +4373,64 @@ def _project_preferences(payload: Any, *, required_fields: Collection[str] = ())
     return projected
 
 
+_AGENT_PREFERENCES_MAX_BYTES = 64 * 1024
+_AGENT_PREFERENCES_VERSION = "Update 360 Hextile to use agent preferences."
+_AGENT_PREFERENCES_NEXT_STEP = "Update 360 Hextile, then retry."
+
+
+def _project_agent_preferences(payload: Any) -> dict[str, Any]:
+    """Agent-preferences file {content, revision, file_invalid?}. The file path never leaves APP."""
+    if (type(payload) is not dict or type(payload.get("content")) is not dict
+            or type(payload.get("revision")) is not str or not 1 <= len(payload["revision"]) <= 512):
+        raise _discovery_malformed("Agent preferences are malformed")
+    projected: dict[str, Any] = {"content": payload["content"], "revision": payload["revision"]}
+    if "file_invalid" in payload:
+        if type(payload["file_invalid"]) is not bool:
+            raise _discovery_malformed("Agent preferences are malformed")
+        projected["file_invalid"] = payload["file_invalid"]
+    return projected
+
+
+def _agent_preferences_refusal(exc: HextileClientError) -> HextileClientError:
+    """A 404 means an older APP; typed save refusals pass through with code, message and recovery."""
+    if exc.kind == "http" and exc.status_code == 404:
+        return HextileClientError(_AGENT_PREFERENCES_VERSION, kind="unsupported", status_code=404,
+                                  next_step=_AGENT_PREFERENCES_NEXT_STEP)
+    try:
+        parsed = json.loads(exc.body or "")
+    except (ValueError, TypeError):
+        parsed = None
+    detail = parsed.get("detail") if isinstance(parsed, dict) else None
+    code = detail.get("code") if type(detail) is dict else None
+    if exc.kind != "http" or type(code) is not str or _REFUSAL_CODE.fullmatch(code) is None:
+        return exc
+    message = detail.get("message")
+    message = message if type(message) is str and message.strip() and len(message) <= 500 else code
+    next_step = detail.get("next_step")
+    next_step = next_step if type(next_step) is str and next_step.strip() and len(next_step) <= 300 else None
+    if code == "preferences_changed":
+        content, revision = detail.get("content"), detail.get("revision")
+        if type(content) is dict and type(revision) is str and revision:
+            receipt: dict[str, Any] = {"code": code, "message": message, "content": content, "revision": revision}
+            if next_step:
+                receipt["next_step"] = next_step
+            error = HextileClientError(
+                message, status_code=exc.status_code, kind="http", code=code, receipt=receipt,
+                next_step=next_step or "Merge your change into this content and save once more with this revision.",
+            )
+            error.recovery_values = {"content": content, "revision": revision}
+            return error
+    elif code == "preferences_file_busy":
+        next_step = next_step or "Close the agent-preferences file in the other program and try again."
+    elif code == "preferences_invalid":
+        next_step = next_step or "Fix the content (over 4 KB: prune or merge entries) and save again."
+    receipt = {"code": code, "message": message}
+    if next_step:
+        receipt["next_step"] = next_step
+    return HextileClientError(message, status_code=exc.status_code, kind="http", code=code,
+                              receipt=receipt, next_step=next_step)
+
+
 def _project_bucket(row: Any) -> dict[str, Any]:
     name = row.get("name") if type(row) is dict else None
     if type(name) is not str or _STATUS_TOKEN.fullmatch(name) is None:
@@ -5492,8 +5550,9 @@ class Client:
             )
             if preflight:
                 limit = _SHADER_PREFLIGHT_ERROR_CAP
-            elif path == "/api/agent/hotkeys/requests" or path.startswith("/api/agent/shader-workspaces/"):
-                limit = 64 * 1024  # Structured conflict details.
+            elif (path == "/api/agent/hotkeys/requests" or path == "/api/agent/preferences"
+                  or path.startswith("/api/agent/shader-workspaces/")):
+                limit = 64 * 1024  # Structured conflict details (preferences_changed carries the current document).
             else:
                 limit = _ERROR_BODY_SNIPPET
             read_limit = limit + 1 if preflight or exc.code == 503 else limit
@@ -6020,6 +6079,42 @@ class Client:
     def get_app_preferences(self) -> Any:
         """GET /api/settings projected to the safe preference fields."""
         return _project_preferences(self._read_status("/api/settings"))
+
+    def get_agent_preferences(self) -> dict[str, Any]:
+        """GET /api/agent/preferences projected to {content, revision}; the file path is dropped."""
+        try:
+            payload = self.get_json(
+                "/api/agent/preferences", max_bytes=_AGENT_PREFERENCES_MAX_BYTES,
+                too_large_code="preferences_too_large",
+            )
+        except HextileClientError as exc:
+            mapped = _agent_preferences_refusal(exc)
+            if mapped is exc:
+                raise
+            raise mapped from exc
+        return _project_agent_preferences(payload)
+
+    def save_agent_preferences(self, content: Any, base_revision: Any) -> dict[str, Any]:
+        """POST /api/agent/preferences: whole document replace checked against base_revision.
+
+        No request_id: the revision check makes a resend harmless.
+        """
+        if type(content) is not dict:
+            raise HextileClientError("content must be the whole agent-preferences JSON object",
+                                     kind="other", status_code=422)
+        if type(base_revision) is not str or not 1 <= len(base_revision) <= 512:
+            raise HextileClientError("base_revision must come from get_agent_preferences or the last save",
+                                     kind="other", status_code=422)
+        try:
+            payload = self.post_json(
+                "/api/agent/preferences", {"content": content, "base_revision": base_revision},
+            )
+        except HextileClientError as exc:
+            mapped = _agent_preferences_refusal(exc)
+            if mapped is exc:
+                raise
+            raise mapped from exc
+        return _project_agent_preferences(payload)
 
     def update_app_preferences(self, changes: Any) -> Any:
         """PATCH /api/settings with one closed partial object. Never replay an uncertain write."""
@@ -8634,17 +8729,28 @@ class Client:
         include_active_tool: bool = False,
         view: str = "full",
     ) -> Any:
-        """GET /api/agent/live-context. Optional source-free Shader view; no local merge."""
-        if type(view) is not str or view not in {"full", "shader"}:
-            raise HextileClientError("view must be full or shader", kind="other", status_code=422)
-        result = self.get_json(
-            "/api/agent/live-context",
-            params={
-                "include_nav": 1 if include_nav else 0,
-                "include_active_tool": 1 if include_active_tool else 0,
-                **({"view": "shader", "include_shader_preview": 1} if view == "shader" else {}),
-            },
-        )
+        """GET /api/agent/live-context. Optional source-free Shader or focus view; no local merge."""
+        if type(view) is not str or view not in {"full", "shader", "focus"}:
+            raise HextileClientError("view must be full, shader or focus", kind="other", status_code=422)
+        try:
+            result = self.get_json(
+                "/api/agent/live-context",
+                params={
+                    "include_nav": 1 if include_nav else 0,
+                    "include_active_tool": 1 if include_active_tool else 0,
+                    **({"view": "shader", "include_shader_preview": 1} if view == "shader" else {}),
+                    **({"view": "focus"} if view == "focus" else {}),
+                },
+            )
+        except HextileClientError as exc:
+            if view == "focus" and exc.kind == "http" and exc.status_code == 422:
+                raise HextileClientError(
+                    "Update 360 Hextile to use the focus view.", kind="unsupported", status_code=422,
+                    next_step="Update 360 Hextile, then orient with get_live_context(view=\"focus\").",
+                ) from exc
+            raise
+        if view == "focus" and isinstance(result, dict) and isinstance(result.get("agent_preferences"), dict):
+            result["agent_preferences"] = _project_agent_preferences(result["agent_preferences"])
         if view == "shader" and not _valid_shader_connection(result):
             if isinstance(result, dict) and result.get("view") == "shader" and not _current_shader_schema(result):
                 raise _shader_format_refusal(reply=True)
