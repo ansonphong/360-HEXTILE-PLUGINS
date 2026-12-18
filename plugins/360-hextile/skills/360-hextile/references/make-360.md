@@ -28,7 +28,8 @@ use the tools in `get_guide(name="recipes")` (Studio workflows).
    later pass lost what the scout had, go back with `set_render_version`.
 4. **Look properly.** `look_at_render` with `["panorama","around"]`, then close views
    of the seam (yaw 180), straight up (pitch -90), straight down (pitch 90) and the focal point. Write the
-   weaknesses down, worst first.
+   weaknesses down, biggest area first. Repair what is broken (poles, seam, smeared
+   walls) before adding anything new.
 5. **Fix the worst thing with the smallest tool.**
 
    | Problem | Tool |
@@ -49,7 +50,9 @@ use the tools in `get_guide(name="recipes")` (Studio workflows).
 
 6. **Judge.** `try_edit` returns the place before and each variation after, at the same
    view. Keep one only if it fixes the problem, still matches the style, light and
-   edges around it, and breaks nothing new. If the original was better, discard and
+   edges around it, and breaks nothing new. Check the subject is whole (not clipped by
+   the Spot's edge) and has the mood you asked for. If none is good, discard and run
+   again with the Spot moved or made wider. After a keep, look once at a wider view. If the original was better, discard and
    try a different prompt, not the same one again.
 7. **Finish.** Upscale to 8K, look around once more, fix focal details with narrow
    Spots, then stop when nothing left is worth another edit. Report what you did.
