@@ -52,8 +52,8 @@ use the tools in `get_guide(name="recipes")` (Studio workflows).
    view. Keep one only if it fixes the problem, still matches the style, light and
    edges around it, and breaks nothing new. Check the subject is whole (not clipped by
    the Spot's edge) and has the mood you asked for. If none is good, discard and run
-   again with the Spot moved or made wider. After a keep, look once at a wider view. If the original was better, discard and
-   try a different prompt, not the same one again.
+   again with the Spot moved or made wider. After a keep, look once at a wider view. If the original was better, go
+   back with `set_render_version` and try a different prompt, not the same one again.
 7. **Finish.** Upscale to 8K, look around once more, fix focal details with narrow
    Spots, then stop when nothing left is worth another edit. Report what you did.
 
@@ -80,10 +80,12 @@ the scout's structure is wrong, look at every version they make, and go back wit
 ```
 look_at_render {"render_id":R,"views":[{"yaw":40,"pitch":-5,"fov":70}]}
 try_edit       {"render_id":R,"edit_id":"fix-face-1","target":{"kind":"spot","yaw":40,"pitch":-5,"fov":45},
-                "prompt":"a weathered stone face, eyes closed","variations":3}
+                "prompt":"a weathered stone face, eyes closed","variations":3,"expected_current":V}
 finish_edit    {"render_id":R,"edit_id":"fix-face-1","action":"keep","variation":2}
 ```
 
+- `expected_current` is the version the look showed (`V`); if the render moved on since,
+  `try_edit` starts nothing and answers `head_moved`.
 - If `try_edit` answers `rendering`, call it again with only `render_id` and `edit_id`.
   It never starts twice. A cold model or several variations take a few calls.
 - `busy` means the graphics card is in use. Wait and call again; do not start

@@ -69,6 +69,34 @@ def test_try_edit_ready_gives_before_and_variations():
     assert looks[0] == {"node_id": "n2", "views": [{"yaw": 40, "pitch": -5, "fov": 50.0}], "size": 768}
 
 
+def test_try_edit_expected_current_partial_pictures_and_narrow_view():
+    from hextile_client import HextileClientError
+    state = {"edit_id": "e1", "render_id": R, "status": "ready", "parent_node_id": "n2",
+             "error": "stopped after 1: busy", "target": {"kind": "spot", "yaw": 0, "pitch": 0, "fov": 5},
+             "variations": [{"n": 1, "node_id": "d1", "seed": 7}, {"n": 2, "node_id": "d2", "seed": 8}]}
+    server, _, calls = _server({("POST", "/api/agent-edits"): _ok(state),
+                                ("POST", f"/api/renders/{R}/look"): _ok(_look("x"))})
+    look = server.client.look_at_render
+
+    def flaky(render_id, body):
+        if body["node_id"] == "d2":
+            raise HextileClientError("gone", status_code=404, kind="other")
+        return look(render_id, body)
+
+    server.client.look_at_render = flaky
+    result = server.call_tool("try_edit", {"render_id": R, "edit_id": "e1", "target": state["target"],
+                                            "prompt": "x", "expected_current": "n2"})
+    texts = [c["text"] for c in result["content"] if c["type"] == "text"]
+    assert result["isError"] is False and texts[:2] == ["before", "variation 1"]
+    assert texts[2] == "variation 2: picture unavailable" and "stopped after 1: busy" in texts[3]
+    native = _native(calls)
+    assert native[0]["body"]["expected_current"] == "n2"
+    assert native[1]["body"]["views"] == [{"yaw": 0, "pitch": 0, "fov": 10.0}]
+    look_fov = _tool("look_at_render")["inputSchema"]["properties"]["views"]["items"]["oneOf"][1]
+    assert (look_fov["properties"]["fov"]["minimum"], look_fov["properties"]["fov"]["maximum"]) == (10, 150)
+    assert "expected_current" in _tool("try_edit")["inputSchema"]["properties"]
+
+
 def test_try_edit_tile_view_and_non_ready_statuses():
     tile = {"edit_id": "e2", "render_id": R, "status": "ready", "parent_node_id": "n2",
             "target": {"kind": "tile", "yaw": 10, "pitch": 0, "face_index": 3, "face_yaw": 12.5, "face_pitch": 4},

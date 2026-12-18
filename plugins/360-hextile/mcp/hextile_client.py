@@ -8783,7 +8783,7 @@ class Client:
     def finish_edit(self, edit_id: str, body: Mapping[str, Any]) -> Any:
         """POST /api/agent-edits/{edit_id}/finish → keep, discard or cancel."""
         eid = urllib.parse.quote(edit_id, safe="")
-        return self.post_json(f"/api/agent-edits/{eid}/finish", body)
+        return self.post_json(f"/api/agent-edits/{eid}/finish", body, timeout=LONG_OPERATION_TIMEOUT_S)
 
     def set_render_version(self, render_id: str, node_id: str, expected_current: str) -> Any:
         """PATCH /api/renders/{render_id}/head with the expected-head check."""

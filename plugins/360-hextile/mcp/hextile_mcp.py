@@ -4513,7 +4513,7 @@ _LOOK_VIEW = {"oneOf": [
     {"type": "object", "additionalProperties": False, "required": ["yaw", "pitch", "fov"],
      "properties": {"yaw": {"type": "number", "minimum": -360, "maximum": 360},
                     "pitch": {"type": "number", "minimum": -90, "maximum": 90},
-                    "fov": {"type": "number", "minimum": 5, "maximum": 170}}},
+                    "fov": {"type": "number", "minimum": 10, "maximum": 150}}},
 ], "description": "panorama, around, or {yaw, pitch, fov}. " + _ANGLES + "."}
 _EDIT_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,64}$",
             "description": "An id you choose for this edit; use it again to poll, keep or discard."}
@@ -4559,7 +4559,9 @@ _AGENT_EDIT_TOOLS = [
          "pipeline": {"type": "string", "pattern": "^[a-z0-9_]{2,32}$",
                       "description": "Model family to paint with, for example sdxl. Needed only when the "
                                      "render's last step was an upscale; otherwise leave out."},
-         "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
+         "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+         "expected_current": {"type": "string", "minLength": 1, "maxLength": 128,
+                              "description": "The version you looked at; refused if the render moved on."}},
         required=["render_id", "edit_id"],
     ),
     _tool_def(
@@ -5060,7 +5062,8 @@ _CLOSED_ARGUMENT_KEYS = {
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size"}),
-    "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed"}),
+    "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed",
+                           "expected_current"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
     "set_render_version": frozenset({"render_id", "node_id", "expected_current"}),
     "inspect_sequence_upscale": frozenset({"source_id"}),
@@ -7041,7 +7044,8 @@ class HextileMcpServer:
 
     def _try_edit(self, args: dict[str, Any]) -> Any:
         body = {key: args[key] for key in
-                ("render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed")
+                ("render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed",
+                 "expected_current")
                 if args.get(key) is not None}
         body["wait_s"] = 25
         state = self.client.try_edit(body)
@@ -7064,16 +7068,25 @@ class HextileMcpServer:
                     "pitch": target.get("face_pitch", target.get("pitch", 0)), "fov": 100}
         else:
             view = {"yaw": target.get("yaw", 0), "pitch": target.get("pitch", 0),
-                    "fov": min(150, float(target.get("fov", 100)) * 1.25)}
+                    "fov": max(10.0, min(150.0, float(target.get("fov", 100)) * 1.25))}
         render_id = args["render_id"]
-        out: list[Any] = [self._look_one(render_id, state["parent_node_id"], view, "before")]
+
+        def picture(node_id: str, label: str) -> Any:
+            try:
+                return self._look_one(render_id, node_id, view, label)
+            except HextileClientError:
+                return f"{label}: picture unavailable"
+
+        out: list[Any] = [picture(state["parent_node_id"], "before")]
         lines = []
         for item in state.get("variations") or []:
-            out.append(self._look_one(render_id, item["node_id"], view, f"variation {item['n']}"))
+            out.append(picture(item["node_id"], f"variation {item['n']}"))
             lines.append(f"variation {item['n']}: seed {item.get('seed')}, node_id {item['node_id']}")
+        if state.get("error"):
+            lines.append(state["error"])
         out.append(f"Edit {edit_id} status: ready.\n" + "\n".join(lines)
                    + "\nNext: finish_edit with action keep and variation N, or discard.")
-        return out
+        return out if any(isinstance(item, _McpImage) for item in out) else "\n".join(out)
 
     def _finish_edit(self, args: dict[str, Any]) -> Any:
         body = {key: args[key] for key in ("render_id", "action", "variation") if args.get(key) is not None}
