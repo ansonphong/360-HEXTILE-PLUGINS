@@ -101,7 +101,11 @@ finish_edit    {"render_id":R,"edit_id":"fix-face-1","action":"keep","variation"
 
 `yaw` 0 is the front, positive to the right, 180 is the seam. `pitch` is the app's Spot
 convention: positive looks down, negative looks up (-90 is straight up). These are the
-same numbers the app's Spot tool, Describe and directional prompts use.
+numbers `look_at_render`, `try_edit` and the app's Spot tool use.
+
+Directional prompt tiles and `describe_image` `crop` count yaw from the seam instead:
+use `yaw + 180` there (wrapped into -180..180) and the same `pitch`. A place you saw
+at yaw 40 is a directional prompt at yaw -140.
 
 ## Field of view sets detail
 
