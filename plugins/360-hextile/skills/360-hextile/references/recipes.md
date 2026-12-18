@@ -190,3 +190,10 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Working copy status → `get_sequence_working_copy {"job_id":"wc_.."}` until `completed`, then use its `sequence_id`.
 - Stop a working copy → `cancel_sequence_working_copy {"job_id":"wc_.."}`.
 - Upscale, layers, Fractal, library, settings, docs: recipes-detail.
+
+## Fix a render (Spot and Tiles)
+
+- Look → `look_at_render {"render_id":R,"views":["panorama",{"yaw":40,"pitch":5,"fov":70}]}`. Full loop: `get_guide(name="make-360")`.
+- Try a fix → `try_edit {"render_id":R,"edit_id":"fix-1","target":{"kind":"spot","yaw":40,"pitch":5,"fov":45},"prompt":"a stone face","variations":2}`; if `rendering`, call again with only `render_id` and `edit_id`.
+- Keep or drop → `finish_edit {"render_id":R,"edit_id":"fix-1","action":"keep","variation":1}` (or `"discard"`, `"cancel"`).
+- Undo → `set_render_version {"render_id":R,"node_id":"<earlier version>","expected_current":"<current version>"}`.

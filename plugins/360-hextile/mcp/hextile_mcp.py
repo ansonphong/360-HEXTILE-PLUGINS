@@ -230,6 +230,10 @@ TOOL_NAMES = (
     "import_palettes",
     "export_palettes",
     "delete_palettes",
+    "look_at_render",
+    "try_edit",
+    "finish_edit",
+    "set_render_version",
 )
 
 # OPEN-4 annotations (read-only vs mutating).
@@ -286,6 +290,7 @@ _READ_ONLY = frozenset(
         "preflight_file_export",
         "list_reframe_shots",
         "read_reframe_shot",
+        "look_at_render",
         "list_render_offsets",
         "list_render_mirrors",
         "list_render_depinches",
@@ -339,6 +344,9 @@ _MUTATING = frozenset(
         "generate_seed",
         "cancel_run",
         "retry_run",
+        "try_edit",
+        "finish_edit",
+        "set_render_version",
         "queue_render_pass",
         "remove_queued_pass",
         "cancel_seed",
@@ -459,6 +467,7 @@ _CONTROL_TOOLS = frozenset(
         "get_batch",
         "get_batch_items",
         "cancel_run",
+        "finish_edit",
         "cancel_seed",
         "stop_sequence",
         "cancel_batch",
@@ -530,6 +539,7 @@ GUIDE_NAMES = (
     "recipes",
     "recipes-detail",
     "shader-cookbook",
+    "make-360",
 )
 _GUIDE_INDEX = (
     "A workflow starts with get_capabilities. "
@@ -545,7 +555,8 @@ _GUIDE_INDEX = (
     "Use the same saved hashes and the same frozen inputs. "
     "Width and height are top-level on shader_request_preview. "
     "preserve_360 is for Dome and Reframe; on Reframe send false for Direct or omit it for Preserve 360°. "
-    "A Shader technique question is get_guide(name=\"shader-cookbook\") and does not open a Shader."
+    "A Shader technique question is get_guide(name=\"shader-cookbook\") and does not open a Shader. "
+    "Making a 360 and fixing weak spots with look_at_render, try_edit and finish_edit is get_guide(name=\"make-360\")."
 )
 _WORKFLOW_SCHEMA_SPLIT = "## Native render requests"
 _COOKBOOK_SPLIT = "## Cards"
@@ -4495,7 +4506,79 @@ TOOLS.insert(0, _tool_def("call_hextile_api", "Use to call a Hextile app endpoin
     {"method": {"enum": ["GET", "POST", "PATCH", "PUT", "DELETE"]},
      "path": {"type": "string", "minLength": 1},
      "query": {"type": "object"}, "body": {}}, ["method", "path"]))
+_ANGLES = ("yaw 0 is the front, positive to the right, 180 is the seam; pitch is the app's Spot "
+           "convention: positive looks down, negative looks up, -90 to 90")
+_LOOK_VIEW = {"oneOf": [
+    {"type": "string", "enum": ["panorama", "around"]},
+    {"type": "object", "additionalProperties": False, "required": ["yaw", "pitch", "fov"],
+     "properties": {"yaw": {"type": "number", "minimum": -360, "maximum": 360},
+                    "pitch": {"type": "number", "minimum": -90, "maximum": 90},
+                    "fov": {"type": "number", "minimum": 5, "maximum": 170}}},
+], "description": "panorama, around, or {yaw, pitch, fov}. " + _ANGLES + "."}
+_EDIT_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,64}$",
+            "description": "An id you choose for this edit; use it again to poll, keep or discard."}
+_AGENT_EDIT_TOOLS = [
+    _tool_def(
+        "look_at_render",
+        "Use to see a render before or after an edit: the whole panorama, an around sheet, or close views at "
+        "a direction. Pass render_id and 1-6 views; node_id picks a version (default current). Returns one "
+        "picture per view, then the version looked at and recent versions. Saves nothing. "
+        "Next: try_edit to fix what is weak.",
+        {"render_id": _REFRAME_RENDER_ID,
+         "node_id": {"type": "string", "description": "A version id; a draft works too."},
+         "views": {"type": "array", "minItems": 1, "maxItems": 6, "items": _LOOK_VIEW},
+         "size": {"type": "integer", "minimum": 512, "maximum": 1536, "default": 1024,
+                  "description": "Longest edge in pixels."}},
+        required=["render_id", "views"],
+    ),
+    _tool_def(
+        "try_edit",
+        "Use to try a Spot or Tile fix on a render's current version without changing it. Pass render_id, "
+        "edit_id, target, prompt and optional variations (1-4); with only render_id and edit_id it checks "
+        "progress. Returns the place before and each variation after, or progress. Uses the GPU; a busy GPU "
+        "answers busy. Next: finish_edit keep or discard.",
+        {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
+         "target": {"oneOf": [
+             {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch", "fov"],
+              "properties": {"kind": {"const": "spot"},
+                             "yaw": {"type": "number", "minimum": -360, "maximum": 360},
+                             "pitch": {"type": "number", "minimum": -90, "maximum": 90},
+                             "fov": {"type": "number", "minimum": 5, "maximum": 170}}},
+             {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch"],
+              "properties": {"kind": {"const": "tile"},
+                             "yaw": {"type": "number", "minimum": -360, "maximum": 360},
+                             "pitch": {"type": "number", "minimum": -90, "maximum": 90}}},
+         ], "description": "A spot {kind, yaw, pitch, fov}, or a tile {kind, yaw, pitch} (the app picks "
+                           "the template face there). " + _ANGLES + ". Send with prompt."},
+         "prompt": {"type": "string", "minLength": 1, "maxLength": 4000,
+                    "description": "What belongs in this place. Send with target."},
+         "variations": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1},
+         "strength": {"type": "number", "minimum": 0, "maximum": 1},
+         "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
+        required=["render_id", "edit_id"],
+    ),
+    _tool_def(
+        "finish_edit",
+        "Use to keep one try_edit variation as the current version, discard the edit, or cancel a running "
+        "one. Pass render_id, edit_id and action; variation (1-4) when keeping from several. Refused with "
+        "head_moved if the render changed: discard and look again. Undo a keep with set_render_version.",
+        {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
+         "action": {"type": "string", "enum": ["keep", "discard", "cancel"]},
+         "variation": {"type": "integer", "minimum": 1, "maximum": 4}},
+        required=["render_id", "edit_id", "action"],
+    ),
+    _tool_def(
+        "set_render_version",
+        "Use to make an earlier finished version current again, for example to undo a kept edit. Pass "
+        "render_id, node_id and expected_current (the version that is current now). Refused if the render "
+        "changed; look again.",
+        {"render_id": _REFRAME_RENDER_ID, "node_id": {"type": "string", "minLength": 1},
+         "expected_current": {"type": "string", "minLength": 1}},
+        required=["render_id", "node_id", "expected_current"],
+    ),
+]
 TOOLS.extend(_PALETTE_TOOLS)
+TOOLS.extend(_AGENT_EDIT_TOOLS)
 assert {t["name"] for t in TOOLS} == set(TOOL_NAMES)
 assert _READ_ONLY | _MUTATING == set(TOOL_NAMES)
 assert _BATCH_TOOLS <= set(TOOL_NAMES)
@@ -4792,7 +4875,8 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
         kind, value = "shader", shader.get("shaderId") if isinstance(shader, Mapping) else args.get("shader_id")
     elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _QUEUED_PASS_TOOLS
           or name in _REFRAME_PROPERTIES or name in _RENDER_TRANSFORM_PROPERTIES
-          or name in {"export_render_file", "export_to_unreal_project"}):
+          or name in {"export_render_file", "export_to_unreal_project", "look_at_render", "try_edit",
+                      "finish_edit", "set_render_version"}):
         kind, value = "render", args.get("render_id")
     if type(value) is str and _ACTIVITY_ID.fullmatch(value):
         return {"kind": kind, "id": value}
@@ -4910,10 +4994,47 @@ class _McpImage:
         self.label = label
 
 
+def _view_label(view: Any) -> str:
+    if isinstance(view, dict):
+        return " ".join(f"{key} {view.get(key):g}" if isinstance(view.get(key), (int, float))
+                        else f"{key} {view.get(key)}" for key in ("yaw", "pitch", "fov"))
+    return str(view)
+
+
+def _look_pictures(reply: Any, labels: list[str]) -> list[_McpImage]:
+    images = reply.get("images") if isinstance(reply, dict) else None
+    if not isinstance(images, list) or len(images) != len(labels):
+        raise HextileClientError("Invalid look response from APP", kind="other")
+    try:
+        return [_McpImage(base64.b64decode(raw, validate=True), "image/jpeg", label)
+                for raw, label in zip(images, labels)]
+    except (ValueError, TypeError) as exc:
+        raise HextileClientError("Invalid look image from APP", kind="other") from exc
+
+
+def _look_text(reply: dict[str, Any]) -> str:
+    lines = [f"Version looked at: {reply.get('node_id')}",
+             f"Panorama: {reply.get('width')} x {reply.get('height')} px", "Versions:"]
+    for item in reply.get("versions") or []:
+        marks = (" (current)" if item.get("current") else "") + (" (draft)" if item.get("status") == "draft" else "")
+        lines.append(f"- {item.get('id')} from {item.get('parent')}, {item.get('op')}{marks}")
+    return "\n".join(lines)
+
+
 def _ok_result(data: Any) -> dict[str, Any]:
     if isinstance(data, _McpImage):
         return {"content": [{"type": "image", "data": base64.b64encode(data.png).decode("ascii"),
                               "mimeType": data.mime}, {"type": "text", "text": data.label or SHADER_PREVIEW_ATTACHMENT_LABEL}], "isError": False}
+    if isinstance(data, list) and any(isinstance(item, _McpImage) for item in data):
+        content: list[dict[str, Any]] = []
+        for item in data:
+            if isinstance(item, _McpImage):
+                content.append({"type": "image", "data": base64.b64encode(item.png).decode("ascii"),
+                                "mimeType": item.mime})
+                content.append({"type": "text", "text": item.label or ""})
+            else:
+                content.append({"type": "text", "text": str(item)})
+        return {"content": content, "isError": False}
     text = data if isinstance(data, str) else json.dumps(data, indent=2, default=str)
     return {"content": [{"type": "text", "text": text}], "isError": False}
 
@@ -4933,6 +5054,10 @@ _CLOSED_ARGUMENT_KEYS = {
     **_DISCOVERY_ARGUMENT_KEYS,
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
+    "look_at_render": frozenset({"render_id", "node_id", "views", "size"}),
+    "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "seed"}),
+    "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
+    "set_render_version": frozenset({"render_id", "node_id", "expected_current"}),
     "inspect_sequence_upscale": frozenset({"source_id"}),
     "upscale_sequence": frozenset({"source_id", "request_id", "project", "scope_witness", "scale_factor", "name"}),
     "get_sequence_upscale_request": frozenset({"request_id"}),
@@ -5063,6 +5188,10 @@ class HextileMcpServer:
             "list_runs": self._list_runs,
             "search_library_prompts": self._search_library_prompts,
             "cancel_run": self._cancel_run,
+            "look_at_render": self._look_at_render,
+            "try_edit": self._try_edit,
+            "finish_edit": self._finish_edit,
+            "set_render_version": self._set_render_version,
             "retry_run": self._retry_run,
             "queue_render_pass": self._queue_render_pass,
             "list_queued_passes": self._list_queued_passes,
@@ -6888,6 +7017,81 @@ class HextileMcpServer:
 
     def _search_library_prompts(self, args: dict[str, Any]) -> Any:
         return self.client.search_library_prompts(args)
+
+    def _look_at_render(self, args: dict[str, Any]) -> Any:
+        views = args.get("views")
+        if not isinstance(views, list) or not 1 <= len(views) <= 6:
+            raise HextileClientError("views must list 1 to 6 views", status_code=422, kind="other")
+        body: dict[str, Any] = {"views": views}
+        for key in ("node_id", "size"):
+            if args.get(key) is not None:
+                body[key] = args[key]
+        reply = self.client.look_at_render(args["render_id"], body)
+        pictures = _look_pictures(reply, [_view_label(view) for view in views])
+        return [*pictures, _look_text(reply)]
+
+    def _look_one(self, render_id: str, node_id: str, view: dict[str, float], label: str) -> _McpImage:
+        reply = self.client.look_at_render(render_id, {"node_id": node_id, "views": [view], "size": 768})
+        return _look_pictures(reply, [label])[0]
+
+    def _try_edit(self, args: dict[str, Any]) -> Any:
+        body = {key: args[key] for key in
+                ("render_id", "edit_id", "target", "prompt", "variations", "strength", "seed")
+                if args.get(key) is not None}
+        body["wait_s"] = 25
+        state = self.client.try_edit(body)
+        status = state.get("status")
+        edit_id = state.get("edit_id") or args["edit_id"]
+        if status == "rendering":
+            return (f"Edit {edit_id} is rendering: {state.get('done', 0)} of {state.get('total', 0)} "
+                    "variations done. Call try_edit again with only render_id and edit_id.")
+        if status == "busy":
+            return (f"Edit {edit_id} did not start: the GPU is busy with {state.get('busy_with') or 'another job'}. "
+                    "Wait and call try_edit again.")
+        if status != "ready":
+            error = f" {state['error']}" if state.get("error") else ""
+            return f"Edit {edit_id} status: {status}.{error}"
+        target = state.get("target") or {}
+        if target.get("kind") == "tile":
+            view = {"yaw": target.get("face_yaw", target.get("yaw", 0)),
+                    "pitch": target.get("face_pitch", target.get("pitch", 0)), "fov": 100}
+        else:
+            view = {"yaw": target.get("yaw", 0), "pitch": target.get("pitch", 0),
+                    "fov": min(150, float(target.get("fov", 100)) * 1.5)}
+        render_id = args["render_id"]
+        out: list[Any] = [self._look_one(render_id, state["parent_node_id"], view, "before")]
+        lines = []
+        for item in state.get("variations") or []:
+            out.append(self._look_one(render_id, item["node_id"], view, f"variation {item['n']}"))
+            lines.append(f"variation {item['n']}: seed {item.get('seed')}, node_id {item['node_id']}")
+        out.append(f"Edit {edit_id} status: ready.\n" + "\n".join(lines)
+                   + "\nNext: finish_edit with action keep and variation N, or discard.")
+        return out
+
+    def _finish_edit(self, args: dict[str, Any]) -> Any:
+        body = {key: args[key] for key in ("render_id", "action", "variation") if args.get(key) is not None}
+        state = self.client.finish_edit(args["edit_id"], body)
+        text = f"Edit {state.get('edit_id') or args['edit_id']} status: {state.get('status')}."
+        if state.get("kept_node_id"):
+            text += f" Kept: version {state['kept_node_id']} is now current."
+        error = state.get("error")
+        if error == "head_moved":
+            text += " head_moved: the render changed; discard, look again."
+        elif error:
+            text += f" {error}"
+        if state.get("status") == "taken_by_user":
+            text += " A person changed these drafts; look again."
+        return text
+
+    def _set_render_version(self, args: dict[str, Any]) -> Any:
+        try:
+            self.client.set_render_version(args["render_id"], args["node_id"], args["expected_current"])
+        except HextileClientError as exc:
+            if exc.status_code == 409:
+                return ("Not changed: the render changed since you looked (or that version cannot be current). "
+                        "Look again and use the current version as expected_current.")
+            raise
+        return f"Version {args['node_id']} is now current."
 
     def _cancel_run(self, args: dict[str, Any]) -> Any:
         run_id = args.get("run_id")

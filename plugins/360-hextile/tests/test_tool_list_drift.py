@@ -219,6 +219,10 @@ EXPECTED_TOOLS = (
     "import_palettes",
     "export_palettes",
     "delete_palettes",
+    "look_at_render",
+    "try_edit",
+    "finish_edit",
+    "set_render_version",
 )
 
 FRACTAL_CANONICAL_AHEAD = frozenset({
@@ -450,7 +454,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 160 and len(SHADER_EXTENSION_TOOLS) == 55
+    assert len(TOOLS) == 164 and len(SHADER_EXTENSION_TOOLS) == 55
 
 
 def test_trusted_local_file_contract() -> None:

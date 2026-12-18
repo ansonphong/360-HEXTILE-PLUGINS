@@ -8769,6 +8769,28 @@ class Client:
         rid = urllib.parse.quote(run_id, safe="")
         return self.post_json(f"/api/renders/{rid}/stop")
 
+    def look_at_render(self, render_id: str, body: Mapping[str, Any]) -> Any:
+        """POST /api/renders/{render_id}/look → JPEG views as base64 plus the version list."""
+        rid = urllib.parse.quote(render_id, safe="")
+        return self.request_json("POST", f"/api/renders/{rid}/look", body,
+                                 timeout=LONG_OPERATION_TIMEOUT_S, max_bytes=48 * 1024 * 1024,
+                                 too_large_code="look_too_large")
+
+    def try_edit(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/agent-edits → edit state; waits up to body.wait_s on the app side."""
+        return self.post_json("/api/agent-edits", body, timeout=LONG_OPERATION_TIMEOUT_S)
+
+    def finish_edit(self, edit_id: str, body: Mapping[str, Any]) -> Any:
+        """POST /api/agent-edits/{edit_id}/finish → keep, discard or cancel."""
+        eid = urllib.parse.quote(edit_id, safe="")
+        return self.post_json(f"/api/agent-edits/{eid}/finish", body)
+
+    def set_render_version(self, render_id: str, node_id: str, expected_current: str) -> Any:
+        """PATCH /api/renders/{render_id}/head with the expected-head check."""
+        rid = urllib.parse.quote(render_id, safe="")
+        return self.request_json("PATCH", f"/api/renders/{rid}/head",
+                                 {"node_id": node_id, "expected_head_id": expected_current})
+
     def retry_run(self, run_id: str, *, vram_recovery: bool = False) -> Any:
         """POST retry; request render-scoped idle-holder recovery only when true."""
         rid = urllib.parse.quote(run_id, safe="")

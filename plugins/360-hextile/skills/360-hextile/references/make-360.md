@@ -1,0 +1,96 @@
+# Make a 360 and make it good
+
+You look and decide. The app does the exact work. Four tools do the fixing:
+`look_at_render`, `try_edit`, `finish_edit`, `set_render_version`. Renders and upscales
+use the tools in `get_guide(name="recipes")` (Studio workflows).
+
+## The loop
+
+1. **Understand.** Name the subject, the one light source, the palette and the mood
+   before writing a prompt.
+2. **Write one look, many places.**
+   - Style Prompt (`prompt.styles`): medium and palette. "oil painting, teal and amber".
+   - Global prompt: era, mood, scale, horizon, weather.
+   - Directional or local prompts: only what is *there*. "mossy temple steps", never
+     "mossy temple steps, oil painting, golden light". Style words in local prompts
+     make the directions drift apart.
+   - One sun. Views towards it are backlit, views away are front-lit. "Sun behind the
+     subject" in every direction paints several suns.
+   - Neighbouring directions share something where they meet (the same stones, the
+     same water).
+3. **Scout small.** Run 2–4 small, cheap renders with different seeds or wording.
+   Look at each `panorama`. Pick the strongest composition. Do not polish a weak one.
+4. **Look properly.** `look_at_render` with `["panorama","around"]`, then close views
+   of the seam (yaw 180), straight up (pitch -90), straight down (pitch 90) and the focal point. Write the
+   weaknesses down, worst first.
+5. **Fix the worst thing with the smallest tool.**
+
+   | Problem | Tool |
+   |---|---|
+   | Wrong content or mood everywhere | Change prompts, render again |
+   | Wrong content in one direction | Directional prompt, render again |
+   | One weak region | `try_edit` with `kind: "tile"` |
+   | A face, object, seam, pole or artefact | `try_edit` with `kind: "spot"` |
+   | Subject in the wrong place around the sphere | `apply_render_offset` |
+   | Pinched pole | `apply_render_depinch`, or a Spot on the pole |
+   | Repeat a good detail elsewhere | `clone_spot` |
+   | Soft but correct | Upscale (`upres-still`) |
+
+   Starting from the user's reference image: `describe_image` gives you words for it;
+   keep its content words, move its style words to the Style Prompt. Everything else
+   the app can do (mirror, kaleidoscope, layers, colours) is in `recipes`; use it when
+   the user asks for it, then look again.
+
+6. **Judge.** `try_edit` returns the place before and each variation after, at the same
+   view. Keep one only if it fixes the problem, still matches the style, light and
+   edges around it, and breaks nothing new. If the original was better, discard and
+   try a different prompt, not the same one again.
+7. **Finish.** Upscale to 8K, look around once more, fix focal details with narrow
+   Spots, then stop when nothing left is worth another edit. Report what you did.
+
+## A Spot fix in three calls
+
+```
+look_at_render {"render_id":R,"views":[{"yaw":40,"pitch":-5,"fov":70}]}
+try_edit       {"render_id":R,"edit_id":"fix-face-1","target":{"kind":"spot","yaw":40,"pitch":-5,"fov":45},
+                "prompt":"a weathered stone face, eyes closed","variations":3}
+finish_edit    {"render_id":R,"edit_id":"fix-face-1","action":"keep","variation":2}
+```
+
+- If `try_edit` answers `rendering`, call it again with only `render_id` and `edit_id`.
+  It never starts twice. A cold model or several variations take a few calls.
+- `busy` means the graphics card is in use. Wait and call again; do not start
+  something else.
+- `head_moved` or `taken_by_user` means the person changed the render. Discard your
+  edit, look again, then decide.
+- The person directs. When they say what they want changed, do that first, show the
+  result, and say in one line what you kept and why.
+- Nothing changes until you `keep`. A kept edit is undone with
+  `set_render_version {"render_id":R,"node_id":<earlier version>,"expected_current":<current>}`.
+  Version ids come back with every look.
+- One open edit per render. Finish it (keep or discard) before starting the next.
+
+## Angles
+
+`yaw` 0 is the front, positive to the right, 180 is the seam. `pitch` is the app's Spot
+convention: positive looks down, negative looks up (-90 is straight up). These are the
+same numbers the app's Spot tool, Describe and directional prompts use.
+
+## Field of view sets detail
+
+A Spot is painted at about 1024 px across. A wide Spot on a large panorama is softer
+than its surroundings; a narrow one loses the scene around it.
+
+| Panorama | Spot `fov` that matches its detail |
+|---|---|
+| 2K | about 115° |
+| 4K | about 76° |
+| 8K | about 43° |
+
+Fix composition before upscaling and focal details after.
+
+## Asking for variations
+
+Ask for 2–4 when the fix is uncertain (faces, hands, text-like detail, a seam). Ask
+for 1 when the change is simple. Variations run one after another, so four take four
+times as long.
