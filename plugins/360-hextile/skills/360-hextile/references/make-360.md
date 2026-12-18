@@ -89,13 +89,15 @@ try_edit       {"render_id":R,"edit_id":"fix-face-1","target":{"kind":"spot","ya
 finish_edit    {"render_id":R,"edit_id":"fix-face-1","action":"keep","variation":2}
 ```
 
-- `expected_current` is the version the look showed (`V`); if the render moved on since,
+- `expected_current` is required to start: the version the look showed (`V`); if the render moved on since,
   `try_edit` starts nothing and answers `head_moved`.
 - If `try_edit` answers `rendering`, call it again with only `render_id` and `edit_id`.
   It never starts twice. A cold model or several variations take a few calls.
 - `busy` means the graphics card is in use and nothing started. Wait, then send the
   full `try_edit` again (the short form answers `not_found`); do not start something
   else. If the app stops answering, wait for it and call again with the same `edit_id`.
+- `cancelled` when you did not cancel means the person pressed Stop. Ask before trying
+  that edit again.
 - `head_moved` or `taken_by_user` means the person changed the render. Discard your
   edit, look again, then decide.
 - The person directs. When they say what they want changed, do that first, show the

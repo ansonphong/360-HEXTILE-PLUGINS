@@ -58,6 +58,10 @@ def test_try_edit_ready_gives_before_and_variations():
     target = {"kind": "spot", "yaw": 40, "pitch": -5, "fov": 40}
     result = server.call_tool("try_edit", {"render_id": R, "edit_id": "e1", "target": target,
                                             "prompt": "a face", "variations": 2})
+    assert "expected_current" in result["content"][0]["text"]  # no start without the version
+    assert not any(c["path"] == "/api/agent-edits" for c in calls)
+    result = server.call_tool("try_edit", {"render_id": R, "edit_id": "e1", "target": target,
+                                            "prompt": "a face", "variations": 2, "expected_current": "n2"})
     texts = [c["text"] for c in result["content"] if c["type"] == "text"]
     assert texts[:3] == ["before", "variation 1", "variation 2"]
     assert "variation 2: seed 8, node_id d2" in texts[3] and "finish_edit" in texts[3]

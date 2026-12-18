@@ -4570,7 +4570,8 @@ _AGENT_EDIT_TOOLS = [
     _tool_def(
         "try_edit",
         "Use to try a Spot or Tile fix on a render's current version without changing it. Pass render_id, "
-        "edit_id, target, prompt and optional variations (1-4); with only render_id and edit_id it checks "
+        "edit_id, target, prompt, expected_current (the version id from your last look) and optional "
+        "variations (1-4); with only render_id and edit_id it checks "
         "progress. Returns the place before and each variation after, or progress. Uses the GPU; a busy GPU "
         "answers busy. Next: finish_edit keep or discard.",
         {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
@@ -7099,6 +7100,9 @@ class HextileMcpServer:
                 ("render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed",
                  "expected_current")
                 if args.get(key) is not None}
+        if "target" in body and "expected_current" not in body:
+            return ("try_edit did not start: pass expected_current, the current version id from "
+                    "look_at_render, so the edit lands on the picture you looked at.")
         body["wait_s"] = 25
         state = self.client.try_edit(body)
         status = state.get("status")
@@ -7113,6 +7117,8 @@ class HextileMcpServer:
             error = f" {state['error']}" if state.get("error") else ""
             if "needs a diffusion pipeline" in error:
                 error += ' Call again with a new edit_id and "pipeline": "sdxl" (or the family the scene was made with).'
+            if status == "cancelled":
+                error += " Stopped by the person in the app, or by you. Ask before trying this edit again."
             return f"Edit {edit_id} status: {status}.{error}"
         target = state.get("target") or {}
         if target.get("kind") == "tile":
