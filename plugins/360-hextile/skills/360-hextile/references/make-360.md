@@ -54,6 +54,24 @@ use the tools in `get_guide(name="recipes")` (Studio workflows).
 7. **Finish.** Upscale to 8K, look around once more, fix focal details with narrow
    Spots, then stop when nothing left is worth another edit. Report what you did.
 
+## The route that works
+
+Proven on a real scene (misty temple courtyard, SDXL):
+
+1. `generate_seed` four small scouts. Open the files, pick one.
+2. `run_workflow` `upres-still` with the scout as `input.path` and
+   `overrides.output` `{"width":8192,"height":4096}`. About half a minute. This keeps
+   the scout exactly and gives a clean, coherent base.
+3. `look_at_render` `["panorama","around"]`, then close views. List what is soft or missing.
+4. One `try_edit` Spot per weakness, `strength` about 0.8 to add something, 2–3
+   variations, `"pipeline":"sdxl"` (an upscaled render remembers no model family, so
+   say which one paints). Keep the variation that belongs to its surroundings.
+
+The multi-pass builds (`progressive-build`, `painters-pass`) repaint every tile. With a
+foggy or painterly prompt they came out smeared or patchy in this trial. Use them when
+the scout's structure is wrong, look at every version they make, and go back with
+`set_render_version` if a pass lost what the scout had.
+
 ## A Spot fix in three calls
 
 ```

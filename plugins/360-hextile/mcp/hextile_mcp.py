@@ -4556,6 +4556,9 @@ _AGENT_EDIT_TOOLS = [
          "strength": {"type": "number", "minimum": 0, "maximum": 1,
                       "description": "How much may change. Left out: the render's own, usually gentle. "
                                      "0.5-0.6 reshapes, 0.75-0.85 paints something new."},
+         "pipeline": {"type": "string", "pattern": "^[a-z0-9_]{2,32}$",
+                      "description": "Model family to paint with, for example sdxl. Needed only when the "
+                                     "render's last step was an upscale; otherwise leave out."},
          "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295}},
         required=["render_id", "edit_id"],
     ),
@@ -5057,7 +5060,7 @@ _CLOSED_ARGUMENT_KEYS = {
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size"}),
-    "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "seed"}),
+    "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
     "set_render_version": frozenset({"render_id", "node_id", "expected_current"}),
     "inspect_sequence_upscale": frozenset({"source_id"}),
@@ -7038,7 +7041,7 @@ class HextileMcpServer:
 
     def _try_edit(self, args: dict[str, Any]) -> Any:
         body = {key: args[key] for key in
-                ("render_id", "edit_id", "target", "prompt", "variations", "strength", "seed")
+                ("render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed")
                 if args.get(key) is not None}
         body["wait_s"] = 25
         state = self.client.try_edit(body)
@@ -7052,6 +7055,8 @@ class HextileMcpServer:
                     "Wait and call try_edit again.")
         if status != "ready":
             error = f" {state['error']}" if state.get("error") else ""
+            if "needs a diffusion pipeline" in error:
+                error += ' Call again with a new edit_id and "pipeline": "sdxl" (or the family the scene was made with).'
             return f"Edit {edit_id} status: {status}.{error}"
         target = state.get("target") or {}
         if target.get("kind") == "tile":
