@@ -67,7 +67,7 @@ def test_try_edit_ready_gives_before_and_variations():
     assert "variation 2: seed 8, node_id d2" in texts[3] and "finish_edit" in texts[3]
     native = _native(calls)
     assert native[0]["body"] == {"render_id": R, "edit_id": "e1", "target": target, "prompt": "a face",
-                                 "variations": 2, "wait_s": 25}
+                                 "variations": 2, "expected_current": "n2", "wait_s": 25}
     looks = [c["body"] for c in native[1:]]
     assert [b["node_id"] for b in looks] == ["n2", "d1", "d2"]
     assert looks[0] == {"node_id": "n2", "views": [{"yaw": 40, "pitch": -5, "fov": 50.0}], "size": 768}
