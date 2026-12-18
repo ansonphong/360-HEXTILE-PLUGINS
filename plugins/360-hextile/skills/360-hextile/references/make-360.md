@@ -85,6 +85,12 @@ Proven on a real scene (misty temple courtyard, SDXL):
    scene one or two mid-size focal things, not one small object. Small creatures and
    busy detail come out cartoonish at 0.8: ask for something plain at about 0.6.
 
+6. Poles and subject, every scene. The bottom pole usually comes out streaked: one wide
+   Spot `{"kind":"spot","yaw":0,"pitch":90,"fov":150}`, strength 0.75, prompt "<the
+   ground> seen from directly above". Then give the scene one subject the eye lands on
+   (a lighthouse, an animal, a hut): Spot `fov` 45–55 near the horizon, strength 0.85,
+   three variations, keep the one whose scale and light fit.
+
 Interiors and hard architecture (columns, shelves, vaults) bend on this route. Tell the
 user so before starting one. `progressive-build` repaints harder than the detail pass;
 use it only when the scout's structure is wrong, and go back with `set_render_version`
