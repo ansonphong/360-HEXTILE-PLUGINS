@@ -64,8 +64,8 @@ Proven on a real scene (misty temple courtyard, SDXL):
 1. `generate_seed` four scouts at 2048×1024 (`{"request_id":<fresh UUID>,"prompt":…,
    "lora_path":…,"base_model":"sdxl","n":4,"width":2048,"height":1024}`, model names
    from `list_360_loras`, then poll `get_seed_job`; the upscale is 4×, so this size is what reaches 8K). Open the files,
-   pick one.
-2. `run_workflow` `upres-still` with the scout as `input.path` and
+   pick one. Four scouts take about four minutes.
+2. `run_workflow` `{"workflow_id":"upres-still","origin":"builtin","overrides":{…}}` with the scout as `input.path` and
    `overrides.output` `{"width":8192,"height":4096}`. About half a minute. This keeps
    the scout exactly and gives a clean, coherent base. The `output` size is required:
    without it the render stays at the scout's size. Check the `Panorama:` line of the
@@ -82,7 +82,8 @@ Proven on a real scene (misty temple courtyard, SDXL):
 5. One `try_edit` Spot per weakness, `strength` about 0.8 to add something, 2–3
    variations, `"pipeline":"sdxl"` (an upscaled render remembers no model family, so
    say which one paints). Keep the variation that belongs to its surroundings. Give the
-   scene one or two mid-size focal things, not one small object.
+   scene one or two mid-size focal things, not one small object. Small creatures and
+   busy detail come out cartoonish at 0.8: ask for something plain at about 0.6.
 
 Interiors and hard architecture (columns, shelves, vaults) bend on this route. Tell the
 user so before starting one. `progressive-build` repaints harder than the detail pass;
@@ -101,7 +102,9 @@ finish_edit    {"render_id":R,"edit_id":"fix-face-1","action":"keep","variation"
 - `expected_current` is required to start: the version the look showed (`V`); if the render moved on since,
   `try_edit` starts nothing and answers `head_moved`.
 - If `try_edit` answers `rendering`, call it again with only `render_id` and `edit_id`.
-  It never starts twice. A cold model or several variations take a few calls.
+  It never starts twice. A cold model or several variations take a few calls:
+  two variations usually need one more call, three need two. The pictures come back in
+  order: before, then variation 1, 2, 3.
 - `busy` means the graphics card is in use and nothing started. Wait, then send the
   full `try_edit` again (the short form answers `not_found`); do not start something
   else. If the app stops answering, wait for it and call again with the same `edit_id`.
