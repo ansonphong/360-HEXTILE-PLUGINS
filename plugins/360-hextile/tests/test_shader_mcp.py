@@ -2234,8 +2234,9 @@ def test_shape_mismatch_names_the_side_to_update(monkeypatch) -> None:
     server = HextileMcpServer(client=client)
     newer_app = json.loads(server.call_tool("get_live_context", {"view": "shader"})["content"][0]["text"])
     assert newer_app["kind"] == "version_mismatch"
-    assert newer_app["error"] == (f"The 360 Hextile plugin (version {SERVER_VERSION}) does not match this APP. "
-                                  "Update the plugin and start a new agent session.")
+    assert newer_app["error"] == (f"The 360 Hextile plugin (version {SERVER_VERSION}) is older than this APP. "
+                                  "In Claude Code run /plugin, update 360-hextile and start a new session; or connect "
+                                  "without the plugin using the command in the app's plug menu.")
     caps.pop("agent_plugin_version")
     older_app = json.loads(server.call_tool("get_live_context", {"view": "shader"})["content"][0]["text"])
     assert older_app["error"].endswith("Update 360 Hextile.")

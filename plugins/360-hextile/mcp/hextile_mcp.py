@@ -52,7 +52,7 @@ from hextile_client import (  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "hextile"
-SERVER_VERSION = "0.6.32"
+SERVER_VERSION = "0.6.33"
 ACTIVITY_SCHEMA = "hextile.agent.activity.v1"
 CHILD_TOKEN_ENV = "HEXTILE_MCP_CHILD_TOKEN"
 MCP_STATUS_TTL_S = 5.0
@@ -6558,8 +6558,9 @@ class HextileMcpServer:
         if theirs is not None and theirs == ours:
             return exc
         if theirs is not None and theirs > ours:
-            message = (f"The 360 Hextile plugin (version {SERVER_VERSION}) does not match this APP. "
-                       "Update the plugin and start a new agent session.")
+            message = (f"The 360 Hextile plugin (version {SERVER_VERSION}) is older than this APP. "
+                       "In Claude Code run /plugin, update 360-hextile and start a new session; or connect "
+                       "without the plugin using the command in the app's plug menu.")
         else:
             message = (f"This 360 Hextile APP is older than the plugin (version {SERVER_VERSION}). "
                        "Update 360 Hextile.")

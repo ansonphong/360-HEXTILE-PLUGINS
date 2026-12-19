@@ -1,6 +1,6 @@
 # 360-hextile plugin
 
-**v0.6.32**
+**v0.6.33**
 
 One Claude Code / Codex / Grok / Antigravity plugin that drives **360 Hextile** over localhost HTTP and carries the Hextile Pipe studio matte tools.
 
