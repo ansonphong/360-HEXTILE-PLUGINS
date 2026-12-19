@@ -35,13 +35,13 @@ The former repositories `ansonphong/360-hextile-agent` and `ansonphong/hextile-p
 Claude Code:
 
 ```bash
-claude mcp add --scope user hextile -- "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+claude mcp add --scope user hextile "--" "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
 ```
 
 Codex:
 
 ```bash
-codex mcp add hextile -- "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+codex mcp add hextile "--" "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
 ```
 
 From WSL the same executable is `/mnt/c/Program Files/360 Hextile/360Hextile-backend.exe`.
