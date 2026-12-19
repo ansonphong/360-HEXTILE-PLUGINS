@@ -65,6 +65,18 @@ Codex:
 codex mcp add hextile "--" "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
 ```
 
+Grok:
+
+```bash
+grok mcp add hextile "--" "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+```
+
+Antigravity:
+
+```bash
+agy mcp add hextile "--" "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+```
+
 From WSL the same executable is `/mnt/c/Program Files/360 Hextile/360Hextile-backend.exe`.
 
 Find the command with your real install path in the app's plug menu, top right.
