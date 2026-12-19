@@ -924,7 +924,8 @@ _SHADER_GESTURE_EDITS = [
     _gesture_item("timeline_select", _GESTURE_ANIMATION_SELECTED, _shader_closed({
         "selected": {"oneOf": [_GESTURE_TIMELINE_ID, {"type": "null"}]}})),
     _gesture_item("timeline_on", _GESTURE_ANIMATION_ON, _shader_closed({"on": {"type": "boolean"}})),
-    _gesture_item("timeline_length", _GESTURE_TIMELINE_ADDRESS, _shader_closed({"length": _GESTURE_TIME})),
+    _gesture_item("timeline_length", _GESTURE_TIMELINE_ADDRESS, _shader_closed(
+        {"length": _GESTURE_TIME, "start": _GESTURE_TIME, "stretch": {"type": "boolean"}}, ("start", "stretch"))),
     _gesture_item("timeline_return_length", _GESTURE_TIMELINE_ADDRESS, _GESTURE_EMPTY),
     _gesture_item("scene_range_set", _GESTURE_SCENE_RANGE,
                   _shader_closed({"start": _GESTURE_TIME, "end": _GESTURE_TIME})),

@@ -142,7 +142,8 @@ writes nothing twice.
 
 Timeline ops: `timeline_new`, `timeline_duplicate`, `timeline_rename`,
 `timeline_delete`, `timeline_select` (`["animation","selected"]`),
-`timeline_on` (`["animation","on"]`), `timeline_length`,
+`timeline_on` (`["animation","on"]`), `timeline_length` (`length`, optional
+`start` and `stretch`; keys keep their times unless `stretch` is true),
 `timeline_return_length`, `timeline_import` (with optional `parts`), and
 `item_duplicate`. Key ops, addressed to `["timelines/<id>.json"]` (`key_first`
 also accepts `["timelines"]` for the playing view): `key_first`, `key_add`,
