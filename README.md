@@ -28,6 +28,32 @@ The former repositories `ansonphong/360-hextile-agent` and `ansonphong/hextile-p
 
 ## Install
 
+### Connect without the plugin (360 Hextile 1.4.0 and later)
+
+360 Hextile 1.4.0 and later is its own MCP server. No plugin, Git or Python is needed.
+
+Claude Code:
+
+```bash
+claude mcp add --scope user hextile -- "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+```
+
+Codex:
+
+```bash
+codex mcp add hextile -- "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+```
+
+From WSL the same executable is `/mnt/c/Program Files/360 Hextile/360Hextile-backend.exe`.
+
+Find the command with your real install path in the app's plug menu, top right.
+
+Keep one `hextile` registration. Remove this one before installing the plugin, or the other way round: `claude mcp remove hextile`.
+
+### Install the optional plugin
+
+The plugin adds the Workflow, Shader, Fractal and upres skills and the Hextile Pipe studio matte tools. Its MCP entry starts `mcp/launch.py`, which hands over to the app's own server when the app has written `%APPDATA%\360-hextile\agent-launch.json`; for apps older than 1.4.0 it runs a frozen 0.6.31 copy.
+
 Add **one** marketplace source, then install the plugin. Adding the marketplace does not install it.
 
 Use the **GitHub** source. Do not also add the local disk path: two sources with the same name make `360-hextile` ambiguous.

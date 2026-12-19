@@ -45,9 +45,33 @@ installed host package and reconnect when you are ready to try the running APP.
 | Requirement | Notes |
 |-------------|--------|
 | **360 Hextile running** | The client reads `local-endpoint.json` and does not assume port 8000. |
-| **python3 ≥ 3.9** | On PATH — powers the MCP proxy (zero pip installs). On Windows, Claude `.mcp.json` `command` should be `python` or `py -3`, not `python3`. Optional launcher: `mcp/hextile-mcp.cmd` (picks `python` / `python3` / `py -3`). Committed `.mcp.json` stays `python3`. Codex installer already writes `sys.executable`. |
+| **python3 ≥ 3.9** (plugin route only) | On PATH — powers the plugin's MCP launcher and proxy (zero pip installs); not needed for the direct connection below. On Windows, Claude `.mcp.json` `command` should be `python` or `py -3`, not `python3`. Optional launcher: `mcp/hextile-mcp.cmd` (picks `python` / `python3` / `py -3`). Committed `.mcp.json` stays `python3`. Codex installer already writes `sys.executable`. |
 | App with `POST /api/workflows/run` | Workflow automation P0+ |
-| Claude Code **or** Codex ≥ 0.34.0 | Install path below |
+| Claude Code **or** Codex ≥ 0.34.0 | Plugin install path below |
+
+## Connect without the plugin (360 Hextile 1.4.0 and later)
+
+360 Hextile 1.4.0 and later is its own MCP server. No plugin, Git or Python is needed.
+
+Claude Code:
+
+```bash
+claude mcp add --scope user hextile -- "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+```
+
+Codex:
+
+```bash
+codex mcp add hextile -- "C:\Program Files\360 Hextile\360Hextile-backend.exe" --mcp-stdio
+```
+
+From WSL the same executable is `/mnt/c/Program Files/360 Hextile/360Hextile-backend.exe`.
+
+Find the command with your real install path in the app's plug menu, top right.
+
+Keep one `hextile` registration. Remove this one before installing the plugin, or the other way round: `claude mcp remove hextile`.
+
+The plugin is optional. It adds the skills (Workflow, Shader, Fractal, upres, Hextile Pipe) and the Hextile Pipe tools. Its MCP entry starts `mcp/launch.py`, which hands over to the app's own server when the app has written `%APPDATA%\360-hextile\agent-launch.json`; for apps older than 1.4.0 it runs a frozen 0.6.31 copy.
 
 ## Install — Claude Code
 
@@ -63,7 +87,7 @@ Upgrading from the retired routes: `/plugin uninstall hextile-pipe@360-hextile` 
 ```bash
 # plugin root (plugins/360-hextile):
 #   .claude-plugin/plugin.json
-#   .mcp.json          → python3 ${CLAUDE_PLUGIN_ROOT}/mcp/hextile_mcp.py
+#   .mcp.json          → python3 ${CLAUDE_PLUGIN_ROOT}/mcp/launch.py
 #   skills/360-hextile/SKILL.md, skills/hextile-pipe/SKILL.md, …
 #   pipe/scripts/fp-run.sh
 ```
@@ -74,7 +98,7 @@ Update the canonical package in each host and start a new host session to load r
 
 Confirm tools appear (`list_workflows`, `get_guide`, `get_local_access_status`, …). With the app down, tools return a clean error — the MCP process stays up.
 
-Enabling MCP fully trusts the connected agent. APP automatically binds its actual current document writer; source, Apply, capture and task paths need no separate consent or session selection. Include-source/formula/image options select bounded content. Native validation, ownership, CAS, resource limits and exact receipts remain authoritative. Disconnect blocks fresh or unadmitted work; an admitted export finishes to its frozen destination and remains recoverable by its original request/job ID. Stop separately requests cancellation. The MCP host’s own filesystem and execution rules still apply. `get_local_access_status` reports `enabled` even with MCP OFF and no Studio. Canonical source is this plugin’s `mcp/hextile_mcp.py`; host configuration and the Codex installer point at it.
+Enabling MCP fully trusts the connected agent. APP automatically binds its actual current document writer; source, Apply, capture and task paths need no separate consent or session selection. Include-source/formula/image options select bounded content. Native validation, ownership, CAS, resource limits and exact receipts remain authoritative. Disconnect blocks fresh or unadmitted work; an admitted export finishes to its frozen destination and remains recoverable by its original request/job ID. Stop separately requests cancellation. The MCP host’s own filesystem and execution rules still apply. `get_local_access_status` reports `enabled` even with MCP OFF and no Studio. Canonical source is this plugin’s `mcp/hextile_mcp.py`; host configuration and the Codex installer point at `mcp/launch.py`.
 
 ## Install — Grok
 
@@ -104,7 +128,7 @@ codex plugin marketplace add ansonphong/360-HEXTILE-PLUGINS
 codex plugin add 360-hextile@360-hextile
 ```
 
-This installs all bundled skills (including the Pipe `hextile-*` skills) and the `hextile` stdio MCP proxy. Git and Python 3.9 or newer are prerequisites, and `python3` must be available to the agent. Start a new Codex session and check `/mcp` for `hextile`, with 360 Hextile open on the same computer at `127.0.0.1:8000`. No separate clone or Python installer is needed for this route.
+For Codex this is the optional plugin route; the direct `codex mcp add` command above needs no plugin, Git or Python. The plugin installs all bundled skills (including the Pipe `hextile-*` skills) and the `hextile` stdio MCP entry (`mcp/launch.py`). Git and Python 3.9 or newer are prerequisites of the plugin route, and `python3` must be available to the agent. Start a new Codex session and check `/mcp` for `hextile`, with 360 Hextile open on the same computer at `127.0.0.1:8000`. No separate clone or Python installer is needed for this route.
 
 Upgrading: remove `hextile-pipe@360-hextile` and `360-hextile@hextile-agent` plus the `hextile-agent` marketplace if present, upgrade the `360-hextile` marketplace, then add `360-hextile@360-hextile`.
 
@@ -123,7 +147,7 @@ This writes:
 - `~/.agents/skills/fractal/SKILL.md`
 - `~/.agents/skills/upres/SKILL.md`
 - `[mcp_servers.hextile]` **stdio** entry in `~/.codex/config.toml`  
-  (`command` is the absolute `sys.executable`, `args = ["…/mcp/hextile_mcp.py"]`)
+  (`command` is the absolute `sys.executable`, `args = ["…/mcp/launch.py"]`)
 
 The manual installer does not install the Pipe skills; use the plugin route for those.
 
@@ -323,6 +347,7 @@ curl -s -X POST http://127.0.0.1:8000/api/workflows/run \
   skills/fractal/SKILL.md
   skills/upres/SKILL.md
   skills/hextile-*/SKILL.md      Pipe matte skills
+  mcp/launch.py
   mcp/hextile_mcp.py
   mcp/hextile_client.py
   codex/install.py
