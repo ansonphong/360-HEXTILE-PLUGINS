@@ -1,7 +1,7 @@
 #!/bin/sh
 # Optional launcher. Committed .mcp.json stays command python3.
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-SCRIPT="$SCRIPT_DIR/hextile_mcp.py"
+SCRIPT="$SCRIPT_DIR/launch.py"
 if command -v python >/dev/null 2>&1; then
   exec python "$SCRIPT" "$@"
 fi

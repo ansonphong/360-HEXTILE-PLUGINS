@@ -43,7 +43,7 @@ def skill_source() -> Path:
 
 
 def mcp_script() -> Path:
-    return package_root() / "mcp" / "hextile_mcp.py"
+    return package_root() / "mcp" / "launch.py"
 
 
 def strip_frontmatter(text: str) -> str:

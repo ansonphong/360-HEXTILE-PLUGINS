@@ -2,7 +2,7 @@
   "mcpServers": {
     "hextile": {
       "command": "python3",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/hextile_mcp.py"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/launch.py"]
     }
   }
 }

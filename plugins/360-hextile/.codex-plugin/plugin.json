@@ -13,7 +13,7 @@
   "mcpServers": {
     "hextile": {
       "command": "python3",
-      "args": ["mcp/hextile_mcp.py"],
+      "args": ["mcp/launch.py"],
       "cwd": "."
     }
   }
