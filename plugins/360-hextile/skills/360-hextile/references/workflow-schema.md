@@ -151,13 +151,15 @@ also accepts `["timelines"]` for the playing view): `key_first`, `key_add`,
 `curve_read_insert`. Source and driver ops: `value_set`, `own_value`,
 `return_value`, `source_choose` (`keyframe`, `fixed`, `expression` or
 `{"mapping": id}`), `hold_steady`, `return_driver`, `driver_edit`,
-`curves_paste`, `curves_import`, `detached_attach`, `transfer_send`. Preset and
+`curves_paste`, `curves_import`, `detached_attach`, `transfer_send`,
+`timeline_audio`. Preset and
 Look ops: `preset_apply`, `preset_save`, `look_make`, `look_save`. Selection
 ops on `["scene.json"]` or a timeline: `selected_range_set`, `selected_range_i`
 (`fps`, `playhead`), `selected_range_o`, `selected_range_clear` and
 `scene_range_set`; selection and transfer gestures accept optional `owner` and
 (selection only) `range` `{start, end}` pins, and a stale pin refuses
-`value_out_of_domain`. Stored times are exact fraction strings.
+`value_out_of_domain`. Stored times are exact fraction strings. Worked batch,
+easing ids and key rules: `get_guide(name="recipes-detail")`, Timelines and keys.
 
 Reads: `shader_get_asset_state` returns `on`, `selected`, `timelines` rows
 (`id`, `name`, `readable`, `key_count`; unreadable rows carry `reason`),

@@ -3276,7 +3276,7 @@ TOOLS: list[dict[str, Any]] = [
         "Use expected_working_digest for Reframe changes. Write complete GLSL at the code root and pass the current lease. "
         "Keep the original request_id for get_shader_update and inspect kept and skipped operations. "
         "Timeline and key gestures are edits {op, address, value} sent alone in a batch (for example timeline_new, "
-        "key_first, key_add, selected_range_set); get_guide workflow-schema, Timelines and keyframes, names every op and "
+        "key_first, key_add, selected_range_set); get_guide workflow-schema with detail:true, Timelines and keyframes, names every op and "
         "refusal code. On the Standard tier key writes answer 402 feature_not_licensed and write nothing; reads work. "
         "Credits go through shader_propose_credits.",
         {"schema": _SHADER_FORMAT, "shader_id": _SHADER_PACKAGE_ID, "request_id": _PACKAGE_REQUEST,

@@ -34,7 +34,7 @@ description: "Connect to the open Shader and inspect it, or edit a My Library Sh
 15. Render a sequence → `preflight_shader_sequence` then `render_shader_sequence` (below). Status `get_shader_sequence`; stop `control_shader_sequence` with the observed `run_id`; reconcile the original sequence ID and request hash.
 16. Edit a Built-in → `shader_edit` by its id when `writable` is true (dev mode); a `read_only` reply means duplicate it and edit the copy.
 17. New Shader from pasted GLSL → `shader_create_asset {"request_id":U,"project_context_witness":W,"action":"paste","title":"..","source":"<glsl>"}`. To create a named blank, use `"action":"new","template_id":"hx_starter","title":".."`. Omit `title` for `Untitled Shader`. Recover a lost reply with the original request ID and `scope:"creation"` in `shader_get_operation`.
-18. Clock, range or playback → `["clock","bpm"|"speed"]`, `["clock","anchor","time"]` exact fraction string; `["scene.json","range"]` `{"start":"0","end":"4"}`; `["playback","fps"]` `[num,den]` and `["playback","loop"]` (absent playback = loop on at 60 fps); optional `["scene.json","selected_range"]`. Key and timeline edits use the timeline gesture ops of `shader_edit`; see `get_guide(name="workflow-schema")`, Timelines and keyframes.
+18. Clock, range or playback → `["clock","bpm"|"speed"]`, `["clock","anchor","time"]` exact fraction string; `["scene.json","range"]` `{"start":"0","end":"4"}`; `["playback","fps"]` `[num,den]` and `["playback","loop"]` (absent playback = loop on at 60 fps); optional `["scene.json","selected_range"]`. Key and timeline edits use the timeline gesture ops of `shader_edit`; see `get_guide(name="workflow-schema", detail=true)`, Timelines and keyframes.
 19. Generate a 360 from a prompt → `validate_config` then `run_workflow` and `get_status` (hub skill).
 20. Change a Fractal value or play its timeline → `fractal` skill; `get_fractal_context` fails until a Fractal scene is open.
 
@@ -165,7 +165,7 @@ and save nothing. Current driver blocks use typed `expression.refs`
 (`{modulator}`, `{control}`, `{value}`, `{curve}`, `{broken}`); reorder an item
 with `move` carrying its `born`, `placement`, `before` (null or sibling id) and
 the anchor's `before_born`/`before_placement`. Timelines, keys, `selected_range`
-and scoped renders: see `get_guide(name="workflow-schema")`, Timelines and
+and scoped renders: see `get_guide(name="workflow-schema", detail=true)`, Timelines and
 keyframes, for the gesture ops, refusal codes and the Standard 402 answer.
 `shader_list_assets` pages include
 flagged rows (`migration_status: "needs_update"` and `reason`) that block open,
