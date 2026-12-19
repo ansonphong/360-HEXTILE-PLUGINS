@@ -4943,7 +4943,7 @@ def load_guide(name: str = "", *, field: Optional[str] = None, detail: bool = Fa
         if card is not None:
             return card
         raise HextileClientError(
-            f"Unknown guide {requested!r}. Available: {', '.join(GUIDE_NAMES)} "
+            f"Unknown guide {requested!r}. Available: {', '.join(GUIDE_NAMES)}. "
             "Card ids are listed by get_guide() with no name.",
             status_code=None,
             kind="other",
