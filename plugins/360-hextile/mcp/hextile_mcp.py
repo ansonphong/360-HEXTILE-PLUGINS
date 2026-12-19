@@ -576,6 +576,137 @@ _FIELD_GUIDE_TOOLS = (
     "render_shader_sequence",
 )
 _GUIDE_ROOT = Path(__file__).resolve().parent.parent / "skills" / "360-hextile" / "references"
+_CARD_ROOT = _GUIDE_ROOT / "cards"
+_CARD_MANIFEST = Path(__file__).resolve().parent.parent / "manifest.json"
+_CARD_MAX_BYTES = 12 * 1024
+_CARD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
+_CARD_KINDS = ("tool", "example", "technique")
+_CARD_HEADINGS = (
+    ("tool", "## Tools"),
+    ("example", "## Worked examples"),
+    ("technique", "## Techniques"),
+)
+_CARD_MANIFEST_KEY = "skills/360-hextile/references/cards/{card_id}.md"
+
+
+def _card_manifest_files() -> Optional[dict[str, Any]]:
+    """The manifest's files map, or None when there is no usable manifest."""
+    try:
+        data = json.loads(_CARD_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    files = data.get("files")
+    if not isinstance(files, dict):
+        return None
+    return files
+
+
+def _card_head(path: Path, card_id: str) -> Optional[dict[str, str]]:
+    """Parse the three head lines of a card file; None when not in card format."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(lines) < 3:
+        return None
+    if lines[0] != f"# {card_id}":
+        return None
+    kind_line, synopsis_line = lines[1], lines[2]
+    if not kind_line.startswith("kind: ") or not synopsis_line.startswith("synopsis: "):
+        return None
+    kind = kind_line[len("kind: "):].strip()
+    synopsis = synopsis_line[len("synopsis: "):].strip()
+    if kind not in _CARD_KINDS or not synopsis or len(synopsis) > 240:
+        return None
+    return {"kind": kind, "synopsis": synopsis}
+
+
+def _card_bytes(path: Path) -> Optional[bytes]:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+def _card_allowed_by_manifest(card_id: str, raw: bytes, manifest: Optional[dict[str, Any]]) -> bool:
+    if manifest is None:
+        return True
+    expected = manifest.get(_CARD_MANIFEST_KEY.format(card_id=card_id))
+    return isinstance(expected, str) and expected == hashlib.sha256(raw).hexdigest()
+
+
+def _read_cards() -> dict[str, dict[str, str]]:
+    """Valid cards in _CARD_ROOT: id -> {"kind", "synopsis", "path"}."""
+    if not _CARD_ROOT.is_dir():
+        return {}
+    manifest = _card_manifest_files()
+    cards: dict[str, dict[str, str]] = {}
+    for path in sorted(_CARD_ROOT.glob("*.md")):
+        card_id = path.stem
+        if not _CARD_ID_RE.match(card_id):
+            continue
+        if card_id in GUIDE_NAMES or card_id in ("index", "list"):
+            continue
+        if not path.is_file():
+            continue
+        raw = _card_bytes(path)
+        if raw is None or len(raw) > _CARD_MAX_BYTES:
+            continue
+        if not _card_allowed_by_manifest(card_id, raw, manifest):
+            continue
+        head = _card_head(path, card_id)
+        if head is None:
+            continue
+        cards[card_id] = {**head, "path": str(path)}
+    return cards
+
+
+def _card_index_markdown() -> str:
+    cards = _read_cards()
+    sections: list[str] = []
+    for kind, heading in _CARD_HEADINGS:
+        lines = [
+            f"- {cards[card_id]['synopsis']} → get_guide(name=\"{card_id}\")"
+            for card_id in sorted(cards)
+            if cards[card_id]["kind"] == kind
+        ]
+        if lines:
+            sections.append(heading + "\n" + "\n".join(lines))
+    return "\n\n".join(sections)
+
+
+def _load_card(card_id: str) -> Optional[dict[str, Any]]:
+    if not _CARD_ID_RE.match(card_id) or card_id in GUIDE_NAMES or card_id in ("index", "list"):
+        return None
+    path = _CARD_ROOT / f"{card_id}.md"
+    if not path.is_file():
+        return None
+    raw = _card_bytes(path)
+    if raw is None:
+        return None
+    if len(raw) > _CARD_MAX_BYTES:
+        raise HextileClientError(
+            f"Card {card_id!r} exceeds {_CARD_MAX_BYTES // 1024} KB",
+            status_code=None,
+            kind="other",
+        )
+    if not _card_allowed_by_manifest(card_id, raw, _card_manifest_files()):
+        return None
+    head = _card_head(path, card_id)
+    if head is None:
+        return None
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return {
+        "name": card_id,
+        "kind": head["kind"],
+        "path": str(path),
+        "markdown": text,
+    }
 
 
 def _annotations(name: str) -> dict[str, bool]:
@@ -2461,13 +2592,13 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "get_guide",
-        "Use to read bundled agent guides (config schema, best practices, website index, recipes, recipes-detail, shader cookbook, index). Pass name to read one, or omit it to list them. Read this before unfamiliar work.",
+        "Use to read bundled agent guides (config schema, best practices, website index, recipes, recipes-detail, shader cookbook, index) and tool cards. Pass name to read one guide or one card by its id, or omit it for the index of guides and cards. Read this before unfamiliar work.",
         {
             "name": {
                 "type": "string",
                 "description": (
                     "workflow-schema | best-practices | website-index | "
-                    "recipes | recipes-detail | shader-cookbook | index"
+                    "recipes | recipes-detail | shader-cookbook | index | or a card id from the index"
                 ),
             },
             "field": {
@@ -4797,14 +4928,23 @@ def load_guide(name: str = "", *, field: Optional[str] = None, detail: bool = Fa
         return _lookup_guide_field(field.strip())
     requested = (name or "index").strip().lower()
     if requested in ("", "index", "list"):
+        card_ids = sorted(_read_cards())
+        markdown = _GUIDE_INDEX
+        if card_ids:
+            markdown = _GUIDE_INDEX + "\n\n" + _card_index_markdown()
         return {
             "guides": list(GUIDE_NAMES),
+            "cards": card_ids,
             "hint": "Call get_guide with name= one of these titles.",
-            "markdown": _GUIDE_INDEX,
+            "markdown": markdown,
         }
     if requested not in GUIDE_NAMES:
+        card = _load_card(requested)
+        if card is not None:
+            return card
         raise HextileClientError(
-            f"Unknown guide {requested!r}. Available: {', '.join(GUIDE_NAMES)}",
+            f"Unknown guide {requested!r}. Available: {', '.join(GUIDE_NAMES)} "
+            "Card ids are listed by get_guide() with no name.",
             status_code=None,
             kind="other",
         )
@@ -5450,7 +5590,7 @@ class HextileMcpServer:
                         "Save a preference at once when the user says always, never or from now on, and confirm in one line. "
                         "When a choice repeats, ask one light optional question at the end of a normal reply; save only on yes, "
                         "and add it to dont_ask on no (rules: save_agent_preferences). "
-                        "Start with get_guide(name=\"recipes\") for one-line recipes. For a Shader, orient with "
+                        "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader, orient with "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and one call can batch several edits; "
                         "register_shader_update is only for the file-workspace flow. A Shader not on screen takes lease "
