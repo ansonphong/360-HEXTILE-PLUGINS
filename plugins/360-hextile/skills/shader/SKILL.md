@@ -7,6 +7,7 @@ description: "Connect to the open Shader and inspect it, or edit a My Library Sh
 
 ## How to work fast
 
+- Older app: when the `shader_edit` tool description does not mention `schema:2`, the app is older than 1.4.0. Ignore the Shader edit addresses on this card and use the ones in `get_guide(name="recipes")`, which always matches the connected app.
 - Orient with one read: `get_live_context(view="shader")` (on-screen work only; off-screen Shaders need none before `shader_edit`).
 - Read mounted controls with `get_shader_parameters` (default 32, maximum 64 per page, 1,024 per document). Follow `next_cursor` until null. Combine repeated enum option slices by parameter id. Restart the read after `page_changed`.
 - Act by `shader_id` with `shader_edit` (one call can batch several edits), no open step, no Save; it saves itself.
