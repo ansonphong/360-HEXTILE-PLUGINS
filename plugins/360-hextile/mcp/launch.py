@@ -69,14 +69,14 @@ def resolve_app_server(
 
 
 def _child_env(environ: Mapping[str, str]) -> dict[str, str]:
-    """Under WSL, HEXTILE_* variables reach the Windows child only when WSLENV names them."""
+    """Under WSL, HEXTILE_* variables reach the Windows child only when WSLENV names them (folders as paths)."""
     env = dict(environ)
     if os.name == "nt":
         return env
     names = [name for name in env if name.startswith("HEXTILE_")]
     listed = [part for part in env.get("WSLENV", "").split(":") if part]
     known = {part.split("/")[0] for part in listed}
-    listed += [name for name in names if name not in known]
+    listed += [name + ("/p" if name.endswith("_DIR") else "") for name in names if name not in known]
     if listed:
         env["WSLENV"] = ":".join(listed)
     return env

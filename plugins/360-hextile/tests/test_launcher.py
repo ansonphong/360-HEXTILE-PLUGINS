@@ -93,8 +93,8 @@ def test_main_falls_back_when_the_exe_cannot_start(monkeypatch: pytest.MonkeyPat
 
 def test_wsl_child_env_names_hextile_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(launch.os, "name", "posix")
-    env = launch._child_env({"HEXTILE_PLUGIN_ID": "a", "WSLENV": "FOO/p", "PATH": "x"})
-    assert env["WSLENV"].split(":") == ["FOO/p", "HEXTILE_PLUGIN_ID"]
+    env = launch._child_env({"HEXTILE_PLUGIN_ID": "a", "HEXTILE_BOOTSTRAP_DIR": "/mnt/c/x", "WSLENV": "FOO/p", "PATH": "x"})
+    assert env["WSLENV"].split(":") == ["FOO/p", "HEXTILE_PLUGIN_ID", "HEXTILE_BOOTSTRAP_DIR/p"]
 
 
 def test_no_record_starts_the_frozen_server(tmp_path: Path) -> None:
