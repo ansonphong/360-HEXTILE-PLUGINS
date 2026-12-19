@@ -19,7 +19,7 @@ description: "Connect to the open Shader and inspect it, or edit a My Library Sh
 
 1. What Shader is open → `get_live_context(view="shader")`.
 2. Rename dropdown option names → `{"op":"reshape","address":["parameters","<id>"],"value":{"type":"enum","default":0,"options":[{"value":0,"name":"A"},{"value":1,"name":"B"}]}}` — ids and option values from `get_shader_parameters`; send the complete ordered options list.
-3. Change a name, range, default, step, help, widget or group → `["parameters","<id>","name"|"min"|"max"|"default"|"step"|"help"|"widget"|"group"|"clamp"]` — send min and max together; `label`, `control` and `order` are retired.
+3. Change a name, range, default, step, help, widget or group → `["parameters","<id>","name"|"min"|"max"|"default"|"step"|"help"|"widget"|"group"|"clamp"|"dice"]` — send min and max together; `label`, `control` and `order` are retired.
 4. Set a value → `{"op":"set","address":["scene.json","channels","param/<id>","value"],"value":0.7}`.
 5. Edit the code (helper include: `#include "modules/lib/noise.glsl"`, full declared path) → read every file with `shader_get_asset_state {..,"include":["source"]}`, then `shader_edit {"schema":2,..}` `["code"]` with every file and top-level `"lease":L` — a compile error returns `file:line:col` and saves nothing.
 6. Add a slider → with `"lease":L`: `create ["parameters","glow"]` value `{"type":"float","default":0.4,"min":0,"max":1,"step":0.01,"name":"Glow","widget":"slider"}` plus a `["code"]` entry using `hxParam_glow`. Use `"widget":"number"` for a numeric field.

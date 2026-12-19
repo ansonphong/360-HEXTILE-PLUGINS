@@ -146,7 +146,7 @@ Append one truthful adaptation for a meaningful accepted change. Reuse that entr
 
 `while` and `do` are refused. A `for` is accepted only when its trip count is a proven constant: one fresh scalar `int` in the initializer, compared with `<`, `<=`, `>` or `>=` to an integer constant, stepped by `++`, `--`, `+=` or `-=` of a nonzero integer constant, with no later write to that name. `for (int i = 0; i < 3; ++i)` is that shape. A uniform, parameter or other non-constant bound is not proven. Repair the loop and edit again.
 
-The code lease owns the shape. Name, default, min, max, step, clamp, widget, options, group, help, values, images and sampling are per unit, and the human wins those unless `seen` covers the human number.
+The code lease owns the shape. Name, default, min, max, step, clamp, widget, dice, options, group, help, values, images and sampling are per unit, and the human wins those unless `seen` covers the human number.
 
 ## Discover and open
 
