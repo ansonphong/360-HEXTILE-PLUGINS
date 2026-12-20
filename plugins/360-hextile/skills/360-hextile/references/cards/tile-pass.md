@@ -83,8 +83,12 @@ overrides of the proven run (sky trial P1, `xtvay543`, SDXL, 8192x4096, clean sk
 P1 left `post_process` as the workflow ships it (see Post Process). The why is in
 `technique.prompts-for-tile-passes`.
 
-**Model.** Set `pipeline` and `diffusion.model` together. Sent in the trials: SDXL
-`sdxl-inpaint-0.1` (24 steps, guidance 7.5); `flux2_klein` with `flux2-klein-4b`
+**Model.** Set `pipeline` and `diffusion.model` together. For SDXL use
+`sdxl-base-1.0`, which the builtin workflows ship. The earlier SDXL trials here ran
+`sdxl-inpaint-0.1` (24 steps, guidance 7.5). On one scene at 12 tiles and 0.50, same
+seed and prompts, Base (`1q35a19a`) kept far more detail than Inpaint (`g3y38kq1`),
+which came out muddy. Differential diffusion already blends the tile edges, so the
+inpaint model is not needed for that. Also sent in the trials: `flux2_klein` with `flux2-klein-4b`
 (8 steps, guidance 1, `flow_euler`); `z_image` with `z-image-turbo-gguf` (9 steps,
 guidance 0). Z-Image is marked Alpha in the app.
 
@@ -112,11 +116,15 @@ One coastal scene, 6400x3200, fx off, unless noted:
 | `m4wernar` | Klein | 72 | 0.25 | clean; 0.1 % changed | softer than input |
 | `rdt0j2mf` | Klein | 72 | 0.35 | clean; 7.0 % changed | softer than input |
 | `0rbwghxt` | Klein | 72 | 0.45 | nearly clean; 7.5 % changed | about equal to input |
+| `wvt4z8qr` | Klein | 72 | 0.6 | tile-shaped arcs, a broken patch straight up; 19.8 % changed | gained |
+| `rd85pj1c` | Klein | 12 | 0.7 | smooth; one small floating village; 13.6 % changed | strongest of the Klein runs |
 | `p3ey2vdj` | Z-Image | 72 | 0.45 | clean | coherent; pink cast |
 | `7f3ax3j1` | Z-Image | 72 | 0.45 (city) | clean | softer; pink haze |
 
-The three Klein runs at 0.25 to 0.45 are the new curve, same seed and prompt as
-`qq6aapdr`. They cured the sky but did not raise ground detail. Four more SDXL scenes
+The SDXL rows are the Inpaint model. The Klein runs at 0.25 to 0.7 are the new curve,
+same seed and prompt as `qq6aapdr`. At 72 tiles, 0.45 and below kept the sky clean but
+added little; 0.6 added ground detail and broke the sky. At 12 tiles, 0.7 added the
+most and the sky held together. Four more SDXL scenes
 at 72 tiles and 0.45, 8192x4096 (forest, city, canyon, hall) kept their layout,
 gained detail on rock and windows and showed no tile patches or wrap seam. They also
 came out brighter with lifted blacks (about +11 to +14 levels in all four), a milky
@@ -124,10 +132,9 @@ look an artist may not want.
 
 ## Not yet measured
 
-- Klein on the new curve at 0.6 and 72 tiles (the run was stopped at 52 of 72 tiles)
-  and at 0.7 and 12 tiles. These are the settings most likely to add real detail or
-  structure, and nobody has looked at one yet, so a first run there is a trial whose
-  effect on sky and ground is unknown until seen.
+- Klein on the new curve with subjects moved into directional prompts; every Klein
+  run above put the whole scene in the global prompt.
+- SDXL Base at 72 tiles, finished and judged.
 - Z-Image at 12 tiles, and whether its pink cast comes from the model or from the
   two scenes tried.
 - Tile seams at full size for 12-tile runs; the eye checks were at reduced size.

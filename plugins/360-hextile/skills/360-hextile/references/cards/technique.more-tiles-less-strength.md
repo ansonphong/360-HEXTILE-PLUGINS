@@ -19,7 +19,7 @@ structure. Many tiles at lower strength adjust detail.
 
 ## What the trials showed
 
-One coastal scene, SDXL, 6400x3200, the whole scene in the global prompt, no
+One coastal scene, SDXL (the Inpaint model), 6400x3200, the whole scene in the global prompt, no
 directional prompts (record `trials/1.4`, eye check `eye-b`):
 
 | run | tiles | strength | layout | detail gained | objects in the sky |
@@ -101,12 +101,15 @@ New-curve runs, same scene, seed and prompt, 72 tiles:
 - 0.35 (`rdt0j2mf`): sky clean, 7.0% changed; ground softer than the input.
 - 0.45 (`0rbwghxt`): sky nearly clean, 7.5% changed; ground about equal to the input.
 
-So low strengths cure the sky but have not yet shown a detail gain. Still unmeasured
-on the new curve: 0.6 at 72 tiles, the old 0.42 look, where the sky problem may well
-return (a guess, not a result), and 0.7 at 12 tiles. On this one scene, the noise
-level that adds detail and the noise level that keeps open sky clean have not yet
-been shown to overlap at 72 tiles. In the person's kept renders Klein ran at old
-0.42 and 0.5 on 12-tile faces, which is where it is proven. For a many-tile
+- 0.6 (`wvt4z8qr`): ground clearly gained detail, but the sky trouble came back:
+  tile-shaped arcs and a broken patch straight up, 19.8% changed.
+
+And at 12 tiles, 0.7 (`rd85pj1c`): the richest ground of all these runs and one
+coherent evening sky, with one small village left floating in a cloud.
+
+On this one scene, the noise level that adds detail and the noise level that keeps
+open sky clean did not overlap at 72 tiles. At 12 tiles they did. In the person's kept
+renders too, Klein ran at old 0.42 and 0.5 on 12-tile faces. For a many-tile
 finishing pass on a scene with open sky or plain surfaces, SDXL is the tested choice
 (four scenes at 72 tiles and 0.45, above). Whichever model runs many tiles, the
 views straight up and straight down are where tile trouble shows first.
