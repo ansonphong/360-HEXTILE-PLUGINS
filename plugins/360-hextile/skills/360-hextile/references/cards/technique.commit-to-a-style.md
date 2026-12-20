@@ -79,7 +79,9 @@ a strong 12-tile pass, and only then refine with many tiles.
 
 "Make it in this style" is then: turn their words into Style Prompts, put them into the
 picture (a new seed, or 12 tiles on the picture they have), look, and finish with the same
-words. To strengthen a style, make the words more definite before raising the strength.
+words. The two can come from different places: a photographic seed usually has the better
+space, a 12-tile pass at 0.5 to 0.6 can then turn it into paint or print (`61t3kdf3`,
+`g5rzpzw5`). To strengthen a style, make the words more definite before raising the strength.
 
 ## When the person names no style
 

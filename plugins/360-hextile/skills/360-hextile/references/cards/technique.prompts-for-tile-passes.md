@@ -122,6 +122,10 @@ stayed on its cliff.
   ground entry would then paint in. Entries written from looking at the pictures
   avoided that.
 
+A pass over a wide mountain view with "distant hazy ridges" only in the global prompt and no
+directional prompts painted two ghost ridges and a spare moon into the sky (`cxst0vmt`,
+72 tiles at 0.38). Every tile hears the global prompt, also the ones that see only sky.
+
 ## Signs to look for after a pass
 
 Small repeated copies of a named subject in smooth areas: sky, open water, road,

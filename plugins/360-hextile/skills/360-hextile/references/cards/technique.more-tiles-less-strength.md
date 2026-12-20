@@ -53,6 +53,12 @@ guidance 5 (`yspf4q83`) brought the car back. Between 0.45 and 0.40 the ghosts m
 around rather than went away. Their cause was the prompt, so a small strength change
 was not the lever that mattered.
 
+The same kind of scene, two ways, from 1600x800 scouts: 12 tiles at 0.50 (`h51etafz`) gave
+crisp ferns and one firm style, but leaves and stones grew too large and the place turned
+sparse; 72 tiles at 0.38 (`hv3jprjg`) kept the scale and the crowding, and stayed softer and
+hazier. Few tiles redraw shapes, many tiles fill them. For a crowded scene, one after the other
+is worth trying: 12 for the style, then many at low strength for the density.
+
 ## What the person's kept renders show
 
 From nine finished renders (`history/formulas.md`):

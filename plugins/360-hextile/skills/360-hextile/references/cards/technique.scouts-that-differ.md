@@ -36,8 +36,24 @@ Change the things a viewer would name first when telling two pictures apart:
 Swapping one adjective or one species of tree gives you another version, not another
 idea. A simple check: if one short sentence describes all the scouts, they are versions.
 
-The batches show that seeds alone do not bring variety. That changing these three things
-does is our reasoning, not yet a recorded result, so look at what you get.
+Two later runs did this, eight scouts each, with different words and a different style per
+scout. An overgrown glasshouse gave a moonlit aisle, a lily pond, a flooded ruin and a view
+from outside; a mountain pass gave a bare saddle, a sea of cloud, a long dark valley. Runs of
+the same two scenes with one prompt and four seeds gave one picture four times.
+
+## What goes wrong in scouts
+
+- **The drawn ones can stop being a place.** "Botanical lithograph", "woodblock print" brought
+  the sheet of paper along: margins, a caption, a flat row of arches (`1497f394`, `a7e785ac`).
+  Put frame, border, margins, text in the negative prompt. If the space still falls flat, take
+  the space from a photographic scout and bring the medium in with a 12-tile pass
+  (`technique.commit-to-a-style`). Do not give the medium up just because its scout was flat.
+- **Night turns into day** when the prompt is full of green plants and only "moonlight" says
+  night: four of eight did. Black in the palette and a dark storm sky held it (`92979c7c`).
+- **A moon comes back twice**, also when you write "one small moon" (`ee9d9117`). Pick the
+  scout with one, or repair it later with a Spot.
+- **"Inside" is sometimes ignored**: two of eight showed the house from outside. Describe what
+  is overhead and underfoot, which can only be true inside.
 
 ## Showing them
 
