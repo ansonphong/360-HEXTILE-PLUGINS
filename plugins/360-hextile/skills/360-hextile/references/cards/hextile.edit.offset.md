@@ -24,8 +24,8 @@ front at the back.
 
 - Use it to bring the subject to the front, or to move the seam off something
   important. An agent may reach for it on its own judgment because it only
-  reorients; the tool description still says "after user approval", so get a
-  yes before applying.
+  reorients, on a picture the person asked it to make or finish, and then
+  says what it did. On any other picture, ask first.
 - Use it before a tool that works around a fixed direction (front, a pole) so
   the area to fix sits where that tool looks.
 - Not to fix a tilted horizon unless you know the tilt angle: only yaw was

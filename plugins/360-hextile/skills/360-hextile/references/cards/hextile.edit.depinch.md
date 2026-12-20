@@ -18,8 +18,8 @@ There is no job, no progress and no cancel.
 
 - Use it when the user sees a pinched, swirled or smeared point straight up or
   straight down. An agent may reach for it on its own judgment because it
-  repairs rather than restyles; the tool description still says "after user
-  approval", so get a yes before applying.
+  repairs rather than restyles, on a picture the person asked it to make or
+  finish, and then says what it did. On any other picture, ask first.
 - Not on a pole that already looks fine. In the trial the sky straight up had
   no visible pinch, and De-Pinch north did harm (see When it goes wrong).
 - Not on a loose image file: the desktop De-Pinch tool promotes a file into a
