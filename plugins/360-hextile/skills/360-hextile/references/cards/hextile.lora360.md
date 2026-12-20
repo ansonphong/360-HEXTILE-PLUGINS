@@ -65,6 +65,8 @@ that made it. Indexes can have gaps when a variation fails.
 - `width`/`height`: always 2:1. The app default is 1600x800; a LoRA lists its own
   presets, and the memory check refuses anything above 2048x1024 or not listed. The
   seed size sets the size an upscale can reach (that upscale multiplies the input).
+  At 2048x1024 each SDXL picture filled a 24 GB card for about 10 s while it was decoded
+  (27 s a picture); 1600x800 stayed well inside. On a smaller card start at 1600x800.
 - `trigger_word`: some LoRAs are trained to respond to a word. It can be passed in
   the field or written at the start of the prompt.
 - `num_inference_steps` (default 25), `guidance_scale` (default 7.5): the usual

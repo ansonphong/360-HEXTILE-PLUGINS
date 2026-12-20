@@ -76,6 +76,11 @@ the person's approval for local GPU use; where its crop yaw starts was not check
 - **variations** 1-4. They run one after another, so four take about four times one.
 - **prompt** is local: name what is in this place, plus the scene's light and haze
   so the new thing does not look pasted in.
+- **Say what is there, never what is not.** "Perfectly clear sky, no clouds, no moon, no
+  stars" painted moons; "plain smooth gradient of muted slate blue, soft even haze" gave the
+  empty sky (`4387a271`). In a glasshouse roof full of stray glows, asking for dark sky added
+  more moons, while one named light worked (`b1eefe3d`, a full moon in cloud) and so did
+  covering the place (`9ff71c00`, hanging ferns).
 
 ## Cost
 
