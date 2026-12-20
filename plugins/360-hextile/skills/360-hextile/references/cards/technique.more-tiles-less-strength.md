@@ -101,17 +101,23 @@ New-curve runs, same scene, seed and prompt, 72 tiles:
 - 0.35 (`rdt0j2mf`): sky clean, 7.0% changed; ground softer than the input.
 - 0.45 (`0rbwghxt`): sky nearly clean, 7.5% changed; ground about equal to the input.
 
+- 0.5 (`eq7zanft`): faint arcs and a smudge straight up, 9.1% changed; ground only
+  slightly richer. So the limit on this scene sat near 0.45.
 - 0.6 (`wvt4z8qr`): ground clearly gained detail, but the sky trouble came back:
   tile-shaped arcs and a broken patch straight up, 19.8% changed.
 
 And at 12 tiles, 0.7 (`rd85pj1c`): the richest ground of all these runs and one
-coherent evening sky, with one small village left floating in a cloud.
+coherent evening sky, with one small village left floating in a cloud. With subjects
+moved into directional prompts, on a sister input (`vy42zb73`), the same 12 tiles and
+0.7 left nothing floating and gave the strongest ground gain measured here. The same
+move at 72 tiles and 0.4 (`k79ma05f`) kept the sky clean and added almost nothing.
 
 On this one scene, the noise level that adds detail and the noise level that keeps
 open sky clean did not overlap at 72 tiles. At 12 tiles they did. In the person's kept
 renders too, Klein ran at old 0.42 and 0.5 on 12-tile faces. For a many-tile
 finishing pass on a scene with open sky or plain surfaces, SDXL is the tested choice
-(four scenes at 72 tiles and 0.45, above). Whichever model runs many tiles, the
+(four scenes at 72 tiles and 0.45, above). Too low is also a fault: SDXL Base at 72
+tiles and 0.30 (`5d3s3bj2`) came out softer than its input. Whichever model runs many tiles, the
 views straight up and straight down are where tile trouble shows first.
 
 ## Reading a result
