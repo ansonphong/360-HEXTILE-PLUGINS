@@ -53,8 +53,8 @@ once the look is settled, and a narrow one before.
   night: three of eight did. Black in the palette and a dark storm sky held it (`92979c7c`).
 - **A moon comes back twice**, also when you write "one small moon" (`ee9d9117`). Pick the
   scout with one, or repair it later with a Spot.
-- **"Inside" is sometimes ignored**: two of eight showed the house from outside. Not yet
-  tried: describing what is overhead and underfoot, which can only be true inside.
+- **"Inside" is sometimes ignored**: two of eight showed the house from outside. Saying
+  what is overhead and underfoot is worth trying; one set did, with no comparison to tell if it helped.
 
 ## Showing them
 
