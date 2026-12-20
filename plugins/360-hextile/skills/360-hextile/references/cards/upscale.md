@@ -19,8 +19,9 @@ a soft or smeared area stays soft at the larger size.
 
 ## Needs
 
-The installed Real-ESRGAN model and an operational licence (a licence gate refuses
-with 402). No diffusion model is loaded. The run log of the case below reported
+An operational licence (a licence gate refuses with 402). Real-ESRGAN ships inside the
+app, so there is nothing to install and `list_installed_models` returns an empty list
+for `realesrgan`; that is normal, not a missing model. No diffusion model is loaded. The run log of the case below reported
 about 2 GB for the upscaler, which runs outside torch's own memory accounting.
 
 ## Takes and gives
