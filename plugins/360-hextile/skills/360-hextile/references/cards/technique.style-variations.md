@@ -37,7 +37,8 @@ and look like four different artists. The words did that, not the seed.
 - They name **what it is made of**, **how the marks behave** and **a few colours by name**.
   Any order, any number from two to four; a style that needs no palette can skip it.
 - The negative prompt shuts the nearest wrong door: "photograph" for a painting,
-  "painting, illustration" for a photograph, "colour" for ink.
+  "painting, illustration" for a photograph, "colour" for ink. Klein, Flux Schnell and Z-Image Turbo
+  do not use one.
 - The style words say nothing about the place, and the place words say nothing about style,
   with one exception, next.
 

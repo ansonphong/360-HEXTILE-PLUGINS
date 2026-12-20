@@ -14,8 +14,8 @@ to stay put and only deepen.
 ## Settings
 
 `"pipeline": "flux2_klein"`, `"diffusion": {"model": "flux2-klein-4b", "num_inference_steps": 8,
-"guidance_scale": 1, "scheduler": "flow_euler", "strength": ...}`. It runs at guidance 1, so a
-negative prompt has nothing to push against: say what you want, not what you do not want.
+"guidance_scale": 1, "scheduler": "flow_euler", "strength": ...}`. Klein never reads a
+negative prompt, at any guidance: say what you want, not what you do not want.
 Klein hears Style Prompts through the semantic blend and has no Style lock.
 
 | Job | Tiles | Strength | What it did |

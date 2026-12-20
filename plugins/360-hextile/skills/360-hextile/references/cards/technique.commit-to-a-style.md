@@ -58,9 +58,12 @@ own directional prompt toward one shared meaning. It is not a style volume knob:
   `painters-pass` ships 0.25, so send 0 yourself.
 - Raising it has not helped yet. On pictures already in their style, 0.5 looked the same as
   0. Pushing oil paint onto a photo-like coast with SD 2.1, 0.6 took the paint away, with the Style
-  Prompts in the target or a plain one (`ha9ec99r`, `xps0vazc`). At 1 every tile says the same thing.
-- `anchor.suppress_subjects` (on by default) then also pushes people and faces away.
-  Turn it off for a scene with people. Klein has no Style lock.
+  Prompts in the target or a plain one (`ha9ec99r`, `xps0vazc`). At 1
+  SDXL, SD 1.5 and SD 2.1 say the same thing in every tile; Flux Schnell and SD 3.5 are pulled
+  only in part.
+- With the lock above 0 and a style as its target, `anchor.suppress_subjects` (on by default)
+  also pushes people and faces away on models with a negative prompt. Turn it off for a scene
+  with people. Klein has no Style lock.
 
 The controls work best as a set: Style Prompts say how everything looks, the global prompt
 says what is true everywhere, six or so directional prompts say what is where, and the blend

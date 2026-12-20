@@ -2206,7 +2206,7 @@ TOOLS: list[dict[str, Any]] = [
         "plus overrides with only the fields to change (the server merges and validates). Arrays replace "
         "wholesale, so adding a LoRA means sending the whole list. dry_run:true only validates (same as "
         "validate_config). An AI image pass commits to one style: two to four overrides.prompt.styles entries (medium, handling, "
-        "palette); the app puts them first in every tile's prompt. Card: get_guide(name=\"technique.commit-to-a-style\"). "
+        "palette); the app puts them first in the prompt (a pass with its own list keeps that list). Card: get_guide(name=\"technique.commit-to-a-style\"). "
         "Returns run_id for get_status. No confirm argument. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {
@@ -5590,14 +5590,14 @@ class HextileMcpServer:
                         "(delete, overwrite, long render), name the target in one line, then proceed as the user asked. The "
                         "focus reply also carries the user's saved agent preferences: follow them unless the user now says otherwise. "
                         "Save a preference at once when the user says always, never or from now on, and confirm in one line. "
-                        "When a choice repeats, ask one light question at the end of a reply; save only on yes, "
-                        "and add it to dont_ask on no (rules: save_agent_preferences). "
-                        "Pictures: commit to one style, in several prompt.styles; same words each pass. "
+                        "When a choice repeats you may ask once, not during a repair; save only on a clear yes, "
+                        "dont_ask on a clear no (rules: save_agent_preferences). "
+                        "Pictures: one definite style, in several prompt.styles, same words each pass. "
                         "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader, orient with "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and can batch edits; "
                         "register_shader_update is only for the file-workspace flow. A Shader not on screen takes lease "
-                        "{\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace (read the lease "
+                        "{\"holder\":\"agent\",\"generation\":0}; shader_edit needs no open_shader_workspace (read the lease "
                         "there only after a 409 stale_lease). Old-format Shaders and retired addresses return "
                         "unsupported_version; whole-library Start, Retry and Restore are human actions (per-Shader "
                         "shader_retry_migration is the shared native retry). For shader_library_needs_update, flagged "

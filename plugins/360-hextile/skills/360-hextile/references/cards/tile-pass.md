@@ -54,7 +54,7 @@ count and strength trade against each other.
   Its default is 0.7; the app's preset row for Klein runs from 0.35 ("finish") to 1.
   Older Klein notes and runs (0.42 meaning about 85 % noise) predate this curve: an
   old 0.42 reads roughly as a new 0.6, an old 0.5 roughly as a new 0.7.
-- Z-Image Turbo: a fixed 9-step schedule. 0.2 -> 0.30 noise, 0.3 -> 0.50, 0.35 and
+- Z-Image Turbo, at its usual 9 steps: 0.2 -> 0.30 noise, 0.3 -> 0.50, 0.35 and
   0.4 -> 0.64, 0.45 and 0.5 -> 0.75, 0.6 -> 0.83, 0.7 -> 0.90. Nearby strengths can
   land on the same step, so moving between them may change nothing.
 
@@ -89,8 +89,8 @@ P1 left `post_process` as the workflow ships it (see Post Process). The why is i
 seed and prompts, Base (`1q35a19a`) kept far more detail than Inpaint (`g3y38kq1`),
 which came out muddy. Differential diffusion already blends the tile edges, so the
 inpaint model is not needed for that. Also sent in the trials: `flux2_klein` with `flux2-klein-4b`
-(8 steps, guidance 1, `flow_euler`); `z_image` with `z-image-turbo-gguf` (9 steps,
-guidance 0).
+(8 steps, guidance 1) and `z_image` with `z-image-turbo-gguf` (9 steps, guidance 0). Both need
+`diffusion.scheduler` `flow_euler`; the SDXL workflows carry `euler`, which Z-Image refuses.
 
 **Seed.** Fixing `diffusion.seed` makes a strength or prompt comparison fair. On one
 seed, a small ghost came and went with small strength and guidance changes, so one

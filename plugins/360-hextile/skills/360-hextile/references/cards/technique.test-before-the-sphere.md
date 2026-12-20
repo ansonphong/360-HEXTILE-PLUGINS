@@ -5,7 +5,9 @@ synopsis: Try an idea on one tile or Spot before spending a whole pass on it. Wh
 ## The idea
 
 A whole pass takes minutes and repaints everything. One tile or one Spot takes seconds,
-and nothing changes until a variation is kept. When you are unsure whether a prompt,
+and the picture does not change until a variation is kept. One test is open at a time on a
+render: starting another drops the drafts of the one before, so settle it first when the
+person may want to compare. When you are unsure whether a prompt,
 model or strength will do what you want, a small test answers it. When you are already
 sure, go straight to the pass.
 
@@ -32,6 +34,9 @@ places work.
 
 Match the test to the pass. A tile of the template you mean to use sees as much of the
 scene as the pass will. A wide Spot sees more, and can succeed where a small tile fails.
+`try_edit` lets you choose the place, prompt, pipeline, strength and seed; the tile template
+and the rest come from the render itself. A 12-tile render cannot rehearse a 72-tile pass: a
+Spot of about that size comes closer.
 
 ## What a test cannot tell you
 
