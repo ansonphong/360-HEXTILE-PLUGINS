@@ -61,35 +61,55 @@ From nine finished renders (`history/formulas.md`):
   them for every diffusion step.
 - `p948x4cn` (SDXL) is the clearest case of the rule: 12-tile faces at 0.75 first,
   then 12-tile faces at 0.33 to 0.5, then 42-tile faces mostly at 0.15 to 0.33 (six of eight; two at 0.5).
-- FLUX.2 Klein passes sat at 0.42 (26 of 55) or 0.5 (28 of 55). SDXL ranged from
-  0.15 to 0.75, mostly 0.5. Strength numbers do not carry across models.
-- Not every render follows the rule. `zrb8qk7c` (Klein) ran 12 tiles at 0.5, then
+- FLUX.2 Klein passes sat at 0.42 (26 of 55) or 0.5 (28 of 55). Those are
+  old-curve numbers, from before the app changed how Klein reads strength (below);
+  on today's curve they are roughly 0.6 and 0.7. SDXL ranged from 0.15 to 0.75,
+  mostly 0.5. Strength numbers do not carry across models.
+- Not every render follows the rule. `zrb8qk7c` (Klein, old curve) ran 12 tiles at 0.5, then
   42 tiles also at 0.5. Treat the rule as a direction, not a law.
 
 ## FLUX.2 Klein: strength means something else
 
-Klein turns strength into a position on its own 8-step schedule, and that schedule
-stays noisy until its last step. Measured on the current engine: 0.42 starts from
-about 85% noise, 0.5 from about 91%, and no strength starts lower than about 58%.
-SDXL at 0.45 starts far lower. So a Klein strength is a much bigger change than the
-same number on SDXL, and the numbers do not carry across.
+Klein's strength sets how much noise each tile starts from, and its mapping is not
+SDXL's. Today the app starts a Klein tile from 1 − (1 − s)² noise: 0.25 starts at
+about 44%, 0.35 at 58%, 0.45 at 70%, 0.6 at 84%, 0.7 at 91%, and 1.0 from pure
+noise. So a Klein number is still a bigger change than the same number on SDXL, and
+the numbers do not carry across, but low strengths now exist. The default is 0.7;
+the app's Klein preset row runs 0.35 (finish), 0.5, 0.6, 0.7, 0.75, 0.8 and 1. The
+per-model strength table and the measured-runs table live in the tool card
+`tile-pass`.
 
-What that did in recorded runs on the coastal scene:
+Older Klein numbers mean something else. Before this change Klein read strength as
+a step on a fixed 8-step ladder: 0.42 started from about 85% noise, 0.5 from about
+91%, and nothing started below about 58%. An old 0.42 is roughly a new 0.6, an old
+0.5 roughly a new 0.7, so kept renders and notes from that time need translating.
+
+Why the noise level matters, from old-curve runs on the coastal scene:
 
 - 12 tiles at 0.50 (`168rgn3c`, 35 s): smooth sky, strong structure. Each big tile
   still holds horizon, so it has something to hold on to.
 - 72 tiles at 0.42, Post Process effects off (`qq6aapdr`, 170 s): tile-shaped flat
-  patches in the sky, strongest looking straight up. The same patches appeared with a
-  light-and-style-only prompt (`gpnsb2fw`), so the prompt is not the cause. A sky
-  tile has nothing to hold on to at that noise level.
-- 72 tiles at 0.2 (`tbrkfvrf`): sky nearly smooth, but no detail gained on the ground.
+  patches in the sky, strongest looking straight up, plus ghost houses; 17.2% of sky
+  pixels changed. The same patches appeared with a light-and-style-only prompt
+  (`gpnsb2fw`), so the prompt added only the houses. A small sky tile has nothing to
+  hold on to from that much noise.
 
-The author's own example of a finishing pass is 72 tiles with Klein at about 0.42. On
-the current engine that setting is not clean on open sky. In his kept renders Klein
-at 0.42 and 0.5 was used on 12-tile faces, which is where it is proven. For a
-many-tile finishing pass on a scene with open sky or plain surfaces, SDXL is the
-tested choice (four scenes at 72 tiles and 0.45, above). If you use Klein at many
-tiles, look straight up and straight down before keeping the result.
+New-curve runs, same scene, seed and prompt, 72 tiles:
+
+- 0.25 (`m4wernar`): sky clean, 0.1% of sky pixels changed; ground softer than the
+  input.
+- 0.35 (`rdt0j2mf`): sky clean, 7.0% changed; ground softer than the input.
+- 0.45 (`0rbwghxt`): sky nearly clean, 7.5% changed; ground about equal to the input.
+
+So low strengths cure the sky but have not yet shown a detail gain. Still unmeasured
+on the new curve: 0.6 at 72 tiles, the old 0.42 look, where the sky problem may well
+return (a guess, not a result), and 0.7 at 12 tiles. On this one scene, the noise
+level that adds detail and the noise level that keeps open sky clean have not yet
+been shown to overlap at 72 tiles. In the person's kept renders Klein ran at old
+0.42 and 0.5 on 12-tile faces, which is where it is proven. For a many-tile
+finishing pass on a scene with open sky or plain surfaces, SDXL is the tested choice
+(four scenes at 72 tiles and 0.45, above). Whichever model runs many tiles, the
+views straight up and straight down are where tile trouble shows first.
 
 ## Reading a result
 
