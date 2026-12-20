@@ -34,7 +34,8 @@ places work.
 
 Match the test to the pass. A tile of the template you mean to use sees as much of the
 scene as the pass will. A wide Spot sees more, and can succeed where a small tile fails.
-`try_edit` lets you choose the place, prompt, pipeline, strength and seed; the tile template
+`try_edit` lets you choose the place, prompt, pipeline, strength and seed (a
+tile with its own saved strength keeps it); the tile template
 and the rest come from the render itself. A 12-tile render cannot rehearse a 72-tile pass: a
 Spot of about that size comes closer.
 

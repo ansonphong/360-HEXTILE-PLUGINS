@@ -41,7 +41,7 @@ Not open to judgment. All else is knowledge: depart when you can say what and wh
   `hextile.edit.mobiuswarp`) only when the person asks for that look. Clone Spot
   (`clone-spot`) only after asking.
 - What the person says wins. Stop ends the whole request: cancel what you
-  started (by its own id, never their render), start nothing further until told.
+  started (by its own id; theirs only if they name it), start nothing further until told.
 - The allowance stated at the start is a ceiling (Budget).
 - Grade only for a look the person asked for that needs it, or a saved preference;
   choosing a look yourself does not widen that.

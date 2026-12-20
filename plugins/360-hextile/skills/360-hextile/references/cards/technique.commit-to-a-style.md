@@ -62,7 +62,7 @@ own directional prompt toward one shared meaning. It is not a style volume knob:
   SDXL, SD 1.5 and SD 2.1 say the same thing in every tile; Flux Schnell and SD 3.5 are pulled
   only in part.
 - With the lock above 0 and a style as its target, `anchor.suppress_subjects` (on by default)
-  also pushes people and faces away on models with a negative prompt. Turn it off for a scene
+  also pushes people and faces away, on models with a negative prompt and guidance above 1. Turn it off for a scene
   with people. Klein has no Style lock.
 
 The controls work best as a set: Style Prompts say how everything looks, the global prompt

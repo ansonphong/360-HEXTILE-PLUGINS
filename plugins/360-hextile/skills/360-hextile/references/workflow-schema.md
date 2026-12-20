@@ -33,7 +33,7 @@ The text of every enabled `prompt.styles` entry goes at the start of the prompt,
 {"prompt": {"global": "a lantern-lit harbor", "styles": [{"text": "concept art"}, {"text": "pointillism", "enabled": false}]}}
 ```
 
-This renders `concept art, a lantern-lit harbor`. A pass can carry its own `prompt.styles`, which replaces the root list for that pass: to restyle a saved workflow, check each enabled pass for one. A tile with `include_style: false` stays out on purpose. A LoRA entry adds its `style_prompt` unless `inject_style` is `false`. Semantic blend (`prompt.blend.semantic`, on by default) hears the Style Prompt too. `prompt.blend.anchor.lock_strength` (Style lock, default 0) pulls tiles toward one shared meaning at the cost of their directional prompts; leave it at 0 unless directions drift apart.
+This renders `concept art, a lantern-lit harbor`. A pass can carry its own `prompt.styles`, which replaces the root list for that pass: to restyle a saved workflow, check each enabled pass for one. A tile with `include_style: false` stays out on purpose. An enabled LoRA entry adds its `style_prompt` unless its `inject_style` is `false`, even when `lora.enabled` is off. Semantic blend (`prompt.blend.semantic`, on by default) hears the Style Prompt too. `prompt.blend.anchor.lock_strength` (Style lock, default 0) pulls tiles toward one shared meaning at the cost of their directional prompts; leave it at 0 unless directions drift apart.
 
 ## Warnings
 
@@ -45,7 +45,7 @@ This renders `concept art, a lantern-lit harbor`. A pass can carry its own `prom
 ## Live run vs dry_run
 
 - `validate_config` / `dry_run: true` — empty `input.path` is OK.
-- `run_workflow` live — after merge, `input.path` must be a real file, or one saved version of a render as `/api/renders/<render_id>/nodes/<node_id>/image?full_only=true`. A bare render id is refused, also with `source=render`.
+- `run_workflow` live — after merge, `input.path` must be a real file, or one saved version of a render as `/api/renders/<render_id>/nodes/<node_id>/image?full_only=true`. A bare render id is refused, also with `source=render`. With that address, do not use the `same_as_input` output folder: there is no folder beside it.
 
 ## Estimate and progress
 
