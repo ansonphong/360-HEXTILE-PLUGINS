@@ -90,13 +90,14 @@ failed; report the doubt to the user rather than repeating the write.
 
 ## Undo
 
-Before applying, note the current version (from `look_at_render`). To undo,
-call `set_render_version` with that version as `node_id` and the new version as
+Before applying, note the current version (from `look_at_render`). To undo, call
+`set_render_version` with that version as `node_id` and the new version as
 `expected_current`. In the trial (`node_id` `c3961a01110e`, `expected_current`
-`00d8b2eec335`) it answered "Version c3961a01110e is now current." in 0.1 s,
-and the original file's hash was unchanged after all undos. A kaleidoscope
-cannot be reversed by another transform; only going back to the earlier
-version restores the scene. The undone version stays in the list as history.
-If the render changed since you looked, the undo is refused with "Not
-changed"; look again, and if other work now sits on top of yours, ask the
-person before undoing it rather than retrying with the new current version.
+`00d8b2eec335`) it answered "Version c3961a01110e is now current." in 0.1 s, and
+the original file's hash was unchanged after all undos. A kaleidoscope cannot be
+reversed by another transform; only going back to the earlier version restores
+the scene. The undone version stays in the list as history. If the render
+changed since you looked, the undo is refused with "Not changed": the person may
+have added work on top, or switched to a sibling or an earlier version. Look at
+which version is current now, and get the person's agreement before replacing
+their selection, since your undo would set aside whatever they chose.

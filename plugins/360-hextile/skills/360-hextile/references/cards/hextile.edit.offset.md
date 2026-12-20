@@ -95,13 +95,15 @@ the user rather than repeating the write.
 
 ## Undo
 
-Before applying, note the current version (from `look_at_render`). To undo,
-call `set_render_version` with that version as `node_id` and the version that
-is current now as `expected_current`. In the trial, after two offsets, one call
+Before applying, note the current version (from `look_at_render`). To undo, call
+`set_render_version` with that version as `node_id` and the version that is
+current now as `expected_current`. In the trial, after two offsets, one call
 (`node_id` `c3961a01110e`, `expected_current` `6c6d26e3da9c`) answered "Version
 c3961a01110e is now current." and the original file's hash was unchanged after
 all undos. You can also undo by turning back with the opposite yaw, but that
 resamples again; `set_render_version` returns the untouched original. If the
-render changed since you looked, the undo is refused with "Not changed"; look
-again, and if other work now sits on top of yours, ask the person before undoing
-it rather than retrying with the new current version.
+render changed since you looked, the undo is refused with "Not changed": the
+person may have added work on top, or switched to a sibling or an earlier
+version. Look at which version is current now, and get the person's agreement
+before replacing their selection, since your undo would set aside whatever they
+chose.

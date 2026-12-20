@@ -30,8 +30,13 @@ Takes: an image file, or a render and one of its versions (`input.source` is
 render, the exact file of its current version is the `output_path` that
 `get_status` (or a `list_runs` row) gives; a kept Spot is current, so its file is
 that `output_path` after the keep. The trials fed that path with `source` `file`.
-For an older version, the trial files sat at `...\renders\<render_id>\graph\<node_id>.png`. `source` `render` takes a render id as `input.path`; which
-version it reads was not recorded.
+For an older version, no tool returns its file path: `look_at_render` lists
+versions by id, parent and op only, and the transforms return just a `node_id`.
+In the trials the version files sat in `...\renders\<render_id>\graph\`, named by
+node id; do not assume `.png` (a transform with `output_format` `jpg` saves a
+JPEG), so resolve the chosen version's actual file there and pass that absolute
+path with `source` `file`. `source` `render` takes a render id as `input.path`;
+which version it reads was not recorded.
 Gives: a new render after a run, with its own `run_id`. The input is copied in as
 that render's source version and the upscale is a pass on top of it. The render
 remembers where it came from (`parent` in `get_status`). The input file or render is

@@ -161,7 +161,7 @@ and at the end report per picture what was used and why it stopped.
   `list_runs`; read seeds by the same UUID, drafts by the same `edit_id`, transforms
   with their `list_render_*` call. After a lost keep, find what was saved first.
 - Angles: `yaw` 0 is the front, positive right, 180 the seam; `pitch` positive looks
-  down (-90 straight up). Directional prompt tiles count yaw from the seam: `yaw + 180`.
+  down (-90 straight up). Directional prompt tiles count yaw from the seam: `yaw + 180`, wrapped.
 
 Older facts not yet on a card: four SDXL seed scouts took about four minutes;
 `painters-pass` at 0.38 added texture and cleaned poles on sharp scenes but smeared fog,

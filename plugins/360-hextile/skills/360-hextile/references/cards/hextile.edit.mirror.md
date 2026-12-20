@@ -1,6 +1,6 @@
 # hextile.edit.mirror
 kind: tool
-synopsis: Makes a saved 360 render symmetric: keeps the half facing an axis and replaces the other half with its reflection; a strong look, use only when asked; saves at once as a new current version; undo with set_render_version.
+synopsis: Makes a saved 360 render symmetric; in fold mode keeps the half facing an axis and replaces the other half with its reflection; a strong look, use only when asked; saves at once as a new current version; undo with set_render_version.
 
 ## What it does
 
@@ -92,13 +92,15 @@ failed; report the doubt to the user before another bake.
 
 ## Undo
 
-Before applying, note the current version (from `look_at_render`). To undo,
-call `set_render_version` with that version as `node_id` and the new version as
+Before applying, note the current version (from `look_at_render`). To undo, call
+`set_render_version` with that version as `node_id` and the new version as
 `expected_current`. In the trial (`node_id` `c3961a01110e`, `expected_current`
-`f28491cc26aa`) it answered "Version c3961a01110e is now current." in 0.1 s,
-and the original file's hash was unchanged after all undos. After a `fold`,
-mirroring again cannot bring back the thrown-away half; only going back to the earlier version
-can. The undone version stays in the list as history. If the render changed
-since you looked, the undo is refused with "Not changed"; look again, and if
-other work now sits on top of yours, ask the person before undoing it rather
-than retrying with the new current version.
+`f28491cc26aa`) it answered "Version c3961a01110e is now current." in 0.1 s, and
+the original file's hash was unchanged after all undos. After a `fold`,
+mirroring again cannot bring back the thrown-away half; only going back to the
+earlier version can. The undone version stays in the list as history. If the
+render changed since you looked, the undo is refused with "Not changed": the
+person may have added work on top, or switched to a sibling or an earlier
+version. Look at which version is current now, and get the person's agreement
+before replacing their selection, since your undo would set aside whatever they
+chose.

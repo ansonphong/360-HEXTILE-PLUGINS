@@ -22,9 +22,9 @@ may look quite different; read theirs.
 - `call_hextile_api` with `GET /api/renders/<id>/graph` returns the render graph
   (used in the study; no named tool documents this route).
   Each node is one step (seed or import, upscale, transform, tile or spot pass,
-  post-process, resize) and carries the config it actually ran with. Follow the
-  chain from the head back to the first node: that spine is how the picture was
-  made. Nodes off the spine are experiments that were not kept; they show what
+  post-process, resize); in the study, the config fields seen on each node were
+  the ones it actually ran with. Follow the chain from the head back to the
+  first node: that spine is how the picture was made. Nodes off the spine are experiments that were not kept; they show what
   was tried and rejected, which is also taste.
 - `look_at_render` shows the result and lists its versions, so you can see what
   each step changed.

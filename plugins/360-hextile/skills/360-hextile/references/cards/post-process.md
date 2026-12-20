@@ -23,7 +23,8 @@ tile processing."
   grade) or has saved a preference for one.
 - It is not a default finishing move. Do not grade a picture just because it
   is done; a grade the person did not ask for changes their image.
-- Not to fix content, composition or seams; grading only moves colour and tone.
+- Not to fix content, composition or seams; grading moves colour and tone, and
+  some effects (such as film grain) add texture, but nothing is repainted.
 
 ## Needs
 

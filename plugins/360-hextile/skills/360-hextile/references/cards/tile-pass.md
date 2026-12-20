@@ -63,7 +63,7 @@ painted where it does not belong: a village prompt at 72 tiles painted ghost hou
 into clouds. On four other scenes the current defaults kept skies clean but left
 small ghosts on the ground. The tested layout keeps light and style in the global
 prompt and puts subjects in directional prompts (`overrides.tiles`, an array that
-replaces the workflow's list; `yaw` here counts from the seam, look yaw + 180). The
+replaces the workflow's list; `yaw` here counts from the seam, look yaw + 180 wrapped, e.g. 40 → -140). The
 overrides of the proven run (sky trial P1, `xtvay543`, SDXL, 8192x4096, clean sky):
 
 ```

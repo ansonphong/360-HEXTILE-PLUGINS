@@ -55,8 +55,8 @@ variation its seed and draft `node_id`.
 
 `yaw` 0 is the front (centre of the panorama), positive to the right, 180 is the
 seam. `pitch` positive looks down, negative up; 90 is straight down. Directional
-prompt tiles count yaw from the seam instead (yaw + 180). `describe_image()` does not
-state where its crop yaw starts (an older guide said the seam; not checked).
+prompt tiles count yaw from the seam instead (yaw + 180). `describe_image()` needs
+the person's approval for local GPU use; where its crop yaw starts was not checked.
 
 ## Controls
 

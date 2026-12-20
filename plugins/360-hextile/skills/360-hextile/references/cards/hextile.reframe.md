@@ -54,7 +54,8 @@ exact version to look into), `projection`, `width`, `height`, `fov`, `pan`,
   `source_revision`, `output_fingerprint`, exact paths and blockers), then
   `export_render_file` with the same arguments plus that `source_revision` and
   `output_fingerprint`, and only with fresh approval from the person, as its tool
-  description requires. It never overwrites. Use `rectilinear` there for a
+  description requires. Carry the shot's framing through both calls: `width`,
+  `height`, `fov` (horizontal, degrees), `pan`, `tilt` and `roll`. It never overwrites. Use `rectilinear` there for a
   gnomonic shot, and `stereographic` as is. This export path was not tested.
 
 ## Controls
