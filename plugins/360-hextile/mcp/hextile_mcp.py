@@ -2205,7 +2205,9 @@ TOOLS: list[dict[str, Any]] = [
         "Use to start a render from a workflow template. Pass exactly one of workflow_id or document, "
         "plus overrides with only the fields to change (the server merges and validates). Arrays replace "
         "wholesale, so adding a LoRA means sending the whole list. dry_run:true only validates (same as "
-        "validate_config). Returns run_id for get_status. No confirm argument. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
+        "validate_config). An AI image pass commits to one style: two to four overrides.prompt.styles entries (medium, handling, "
+        "palette); the app puts them first in every tile's prompt. Card: get_guide(name=\"technique.commit-to-a-style\"). "
+        "Returns run_id for get_status. No confirm argument. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {
                 "type": "string",
@@ -2398,7 +2400,7 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "generate_seed",
         "Use to make 360-LoRA seed images. Required: request_id (a fresh UUID), prompt, lora_path and "
-        "base_model (both from list_360_loras). Optional n, size, steps, seed and so on. Returns job_id; "
+        "base_model (both from list_360_loras). Start the prompt with the style words (medium, handling, palette). Optional n, size, steps, seed and so on. Returns job_id; "
         "poll get_seed_job for image paths and seeds. Card: get_guide(name=\"hextile.lora360\").",
         {
             "request_id": {

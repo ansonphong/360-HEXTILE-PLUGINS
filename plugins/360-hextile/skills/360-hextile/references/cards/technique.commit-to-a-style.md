@@ -61,6 +61,10 @@ own directional prompt toward one shared meaning. It is not a style volume knob:
 - `anchor.suppress_subjects` (on by default) then also pushes people and faces away.
   Turn it off for a scene with people. Klein has no Style lock.
 
+The controls work best as a set: Style Prompts say how everything looks, the global prompt
+says what is true everywhere, six or so directional prompts say what is where, and the blend
+joins them so neighbouring tiles agree. `technique.prompts-for-tile-passes` covers the aiming.
+
 To strengthen a style, make the words more definite or raise the pass strength. Strength
 decides how far the repaint may go, so a low-strength finishing pass cannot change the
 medium; settle the style in the seed or an early 12-tile pass.
