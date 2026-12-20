@@ -155,7 +155,7 @@ look an artist may not want.
 Trial machine, 6400x3200: SDXL 12 tiles about 70 to 77 s, 72 tiles about 233 to 340 s
 (the app's per-tile average read 3.1 to 3.6 s; the longest run's wall time is nearer
 4.7 s a tile, and the gap was not broken down); at 8192x4096 about 5 s a tile. Klein 12 tiles 35 s. Klein 72
-tiles on an RTX 5090: 2.1 to 2.7 s a tile, about 140 to 190 s a run, longer with a
+tiles on an RTX 4090: 2.1 to 2.7 s a tile, about 140 to 190 s a run, longer with a
 model switch. Z-Image 72 tiles about 6.2 s a tile and about 11.3 GB of card memory.
 
 Never set a low-memory override the person did not ask for. If the person's own work

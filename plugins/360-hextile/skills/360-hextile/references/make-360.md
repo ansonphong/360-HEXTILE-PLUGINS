@@ -73,7 +73,7 @@ for wins; if the card cannot hold it, say so and offer the nearest. A first gues
 
 | Card memory | Seed | Finishing | Usual size | Evidence |
 |---|---|---|---|---|
-| 24 GB and up | 360 Redmond (SDXL) | SDXL passes; FLUX.2 Klein on 12-tile faces | 8K | partly recorded (RTX 4090/5090); FLUX.2 at 8K unproven |
+| 24 GB and up | 360 Redmond (SDXL) | SDXL passes; FLUX.2 Klein on 12-tile faces | 8K | partly recorded (RTX 4090); FLUX.2 at 8K unproven |
 | 12 to under 24 GB | 360 Redmond (SDXL) | SDXL passes | 6K to 8K | unproven |
 | 8 to under 12 GB | LatentLabs360 (SD 1.5) | SD 1.5 passes | 5K to 6K | unproven |
 | Under 8 GB | Import an image | Upscale and Spot only | what the upscale allows | unproven |
