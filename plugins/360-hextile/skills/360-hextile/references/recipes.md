@@ -1,6 +1,7 @@
 # Recipes
 
 One line per task. Long examples (Recipes A–J, sequence JSON, library, Fractal): `get_guide(name="recipes-detail")`.
+Making or finishing a 360 picture: process in `get_guide(name="make-360")`; each tool has a card with its arguments, limits and measured results, and `get_guide()` lists them.
 
 ## How to work fast
 
