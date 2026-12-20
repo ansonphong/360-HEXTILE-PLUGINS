@@ -23,9 +23,12 @@ were, no mini scenes, no fog bands.
 - Not when the user wants a faithful copy of a reference style. On the installed
   base model the style picture has little pull (see Controls). Promise "a soft
   painterly version", not "in the style of this picture".
-- Not for a chosen named look with strong control. The tested alternative was a
-  normal tile pass with a style prompt (run `gp3pqt83`, SDXL, impressionist,
-  worked); how to word that is in `technique.prompts-for-tile-passes`.
+- Compared on the same scene and the same request (impressionist oil painting),
+  a picture judge ranked this run first. An SDXL tile pass at 0.60 (`gp3pqt83`,
+  78 s) stayed a soft digital render and invented lighthouses and villages. A
+  FLUX.2 Klein tile pass at 0.50 (`tvszdcwq`, 79 s) gave crisp illustration and
+  painted islands in the sky. Both of those ran with a style prompt only, without
+  the per-direction prompts in `technique.prompts-for-tile-passes`.
 
 ## Needs
 
@@ -92,7 +95,9 @@ SDXL straight after worked: `ae02tnk6`, an SDXL painters pass, finished 12/12 in
 
 ## When it goes wrong
 
-- Mild tone drift between tiles in open sky.
+- Tiles disagree on colour. In `bk30mqa1` the foreground was ochre on one side
+  and cool grey on the other, the sea bright blue at the edges and grey between,
+  and an orange cloud stopped at a hard edge. Look for this before calling it done.
 - A soft, smudgy view straight down (nadir).
 - The look does not resemble the style picture: expected on this base model, not
   a fault of the call. Changing the picture changes little.
