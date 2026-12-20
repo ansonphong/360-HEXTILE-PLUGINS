@@ -2205,7 +2205,7 @@ TOOLS: list[dict[str, Any]] = [
         "Use to start a render from a workflow template. Pass exactly one of workflow_id or document, "
         "plus overrides with only the fields to change (the server merges and validates). Arrays replace "
         "wholesale, so adding a LoRA means sending the whole list. dry_run:true only validates (same as "
-        "validate_config). Returns run_id for get_status. No confirm argument.",
+        "validate_config). Returns run_id for get_status. No confirm argument. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {
                 "type": "string",
@@ -2240,7 +2240,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "validate_config",
-        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed).",
+        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed). Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {"type": "string"},
             "origin": {"type": "string", "default": "builtin"},
@@ -2251,7 +2251,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "get_status",
-        "Use to check a render started by run_workflow. Pass its run_id. Not for sequences (get_sequence) or Batch jobs (get_batch). Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. Also returns estimated_time_remaining (null means not known yet), avg_time_per_tile, render_stage, pass_plan, done_faces and op {id, outcome}; op.outcome is the last run's outcome because an added pass leaves the render 'completed' whether that pass worked, stopped or failed, op can be null (use status), and cancel_run stops it.",
+        "Use to check a render started by run_workflow. Pass its run_id. Not for sequences (get_sequence) or Batch jobs (get_batch). Pass wait_s 25 instead of calling again. wait_s bounds the re-reads after the first, normal read. Also returns estimated_time_remaining (null means not known yet), avg_time_per_tile, render_stage, pass_plan, done_faces and op {id, outcome}; op.outcome is the last run's outcome because an added pass leaves the render 'completed' whether that pass worked, stopped or failed, op can be null (use status), and cancel_run stops it. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "run_id": {
                 "type": "string",
@@ -2271,7 +2271,7 @@ TOOLS: list[dict[str, Any]] = [
         "get_seed_memory_advice",
         "Use to check whether a 360-LoRA seed at a given size is likely to fit in memory. Pass lora_path, "
         "width, height and optional cpu_offload; returns GPU status and app memory-pressure advice "
-        "separately. Not a guarantee.",
+        "separately. Not a guarantee. Card: get_guide(name=\"hextile.lora360\").",
         {
             "lora_path": {"type": "string", "description": "Relative path from list_360_loras"},
             "width": {"type": "integer", "description": "Listed preset width"},
@@ -2306,7 +2306,7 @@ TOOLS: list[dict[str, Any]] = [
         "list_runs",
         "Use to find renders in the library when you have no run_id. Returns 20 rows by default; "
         "pass next_cursor as cursor for more. Optional lifecycle_status filter. "
-        "Each row in data.renders[] has status, progress and output_path.",
+        "Each row in data.renders[] has status, progress and output_path. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "lifecycle_status": {
                 "type": "string",
@@ -2342,7 +2342,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "cancel_run",
-        "Use to stop a running render. Pass run_id; status becomes cancelled. For sequences use stop_sequence; for Batch use cancel_batch; for seeds use cancel_seed.",
+        "Use to stop a running render. Pass run_id; status becomes cancelled. For sequences use stop_sequence; for Batch use cancel_batch; for seeds use cancel_seed. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "run_id": {"type": "string", "description": "Render id to stop"},
         },
@@ -2399,7 +2399,7 @@ TOOLS: list[dict[str, Any]] = [
         "generate_seed",
         "Use to make 360-LoRA seed images. Required: request_id (a fresh UUID), prompt, lora_path and "
         "base_model (both from list_360_loras). Optional n, size, steps, seed and so on. Returns job_id; "
-        "poll get_seed_job for image paths and seeds.",
+        "poll get_seed_job for image paths and seeds. Card: get_guide(name=\"hextile.lora360\").",
         {
             "request_id": {
                 "type": "string",
@@ -2472,7 +2472,7 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "get_seed_job",
         "Use to check a 360-LoRA seed job from generate_seed. Pass job_id; returns status, progress, "
-        "finished variations with paths and seeds, and errors.",
+        "finished variations with paths and seeds, and errors. Card: get_guide(name=\"hextile.lora360\").",
         {
             "job_id": {"type": "string", "description": "Job id from generate_seed"},
         },
@@ -2513,7 +2513,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "cancel_seed",
-        "Use to cancel one 360-LoRA seed job. Pass job_id. For renders use cancel_run.",
+        "Use to cancel one 360-LoRA seed job. Pass job_id. For renders use cancel_run. Card: get_guide(name=\"hextile.lora360\").",
         {
             "job_id": {"type": "string", "description": "Exact seed job id to cancel"},
         },
@@ -2521,7 +2521,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "list_360_loras",
-        "Use to find installed 360-LoRAs. Pass each one's path and base_model to generate_seed.",
+        "Use to find installed 360-LoRAs. Pass each one's path and base_model to generate_seed. Card: get_guide(name=\"hextile.lora360\").",
         {},
     ),
     _tool_def(
@@ -3155,37 +3155,37 @@ TOOLS: list[dict[str, Any]] = [
         "capture_reframe_shot",
         "Save a Quick Shot for one render and explicit source node and pose. Returns the saved shot "
         "record. It leaves the render graph unchanged and needs no open viewer. After a lost reply, "
-        "list and read saved shots before trying again.",
+        "list and read saved shots before trying again. Card: get_guide(name=\"hextile.reframe\").",
         _REFRAME_PROPERTIES["capture_reframe_shot"],
         required=[key for key in _REFRAME_CAPTURE_PROPERTIES if key != "jpeg_quality"],
     ),
     _tool_def(
         "list_reframe_shots",
         "List saved Quick Shots newest first for one render. Limit defaults to 50 (range 1–100). "
-        "Continue with next_after_shot_id. A stale cursor requires a fresh first page.",
+        "Continue with next_after_shot_id. A stale cursor requires a fresh first page. Card: get_guide(name=\"hextile.reframe\").",
         _REFRAME_PROPERTIES["list_reframe_shots"],
         required=["render_id"],
     ),
     _tool_def(
         "read_reframe_shot",
         "Read saved Quick Shot metadata by render and shot id. Set variant to preview for the native "
-        "JPEG display image, at most 512 pixels on the long edge.",
+        "JPEG display image, at most 512 pixels on the long edge. Card: get_guide(name=\"hextile.reframe\").",
         _REFRAME_PROPERTIES["read_reframe_shot"],
         required=list(_REFRAME_OWNER_PROPERTIES),
     ),
     _tool_def(
         "delete_reframe_shot",
         "Delete one saved Quick Shot by render and shot id. Confirm the exact shot with the user "
-        "before deleting it. After a lost reply, read the same shot before trying again.",
+        "before deleting it. After a lost reply, read the same shot before trying again. Card: get_guide(name=\"hextile.reframe\").",
         _REFRAME_PROPERTIES["delete_reframe_shot"],
         required=list(_REFRAME_OWNER_PROPERTIES),
     ),
     _tool_def(
         "apply_render_offset",
-        "Apply a spherical Offset to a saved render after user approval. Pass the exact render_id and "
+        "Apply a spherical Offset to a saved render. The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. Pass the exact render_id and "
         "source parent_id plus finite yaw and pitch in degrees. Roll defaults to 0, output_format to png. "
         "Returns the committed node_id. If the outcome is unknown, use list_render_offsets for that "
-        "render and parent. Report ambiguity and do not replay the write.",
+        "render and parent. Report ambiguity and do not replay the write. Card: get_guide(name=\"hextile.edit.offset\").",
         _RENDER_TRANSFORM_PROPERTIES["apply_render_offset"],
         required=["render_id", "parent_id", "yaw", "pitch"],
     ),
@@ -3193,16 +3193,16 @@ TOOLS: list[dict[str, Any]] = [
         "list_render_offsets",
         "List committed Offset nodes for a saved render, newest graph entries first. Optionally "
         "filter by source parent_id or exact offset node_id. Follow next_after_node_id with the same "
-        "filters. An empty page after a lost reply does not prove the write failed.",
+        "filters. An empty page after a lost reply does not prove the write failed. Card: get_guide(name=\"hextile.edit.offset\").",
         _RENDER_TRANSFORM_PROPERTIES["list_render_offsets"],
         required=["render_id"],
     ),
     _tool_def(
         "apply_render_mirror",
-        "Bake Spherical Mirror on a saved render after user approval. Pass the exact render_id and source parent_id, "
+        "Bake Spherical Mirror on a saved render. Only when the user asks for this look. Pass the exact render_id and source parent_id, "
         "mode (fold or reflect), and the retained axis yaw and pitch in degrees. The APP wraps yaw to (-180, 180], "
         "requires pitch within [-90, 90], and defaults to PNG. Returns the committed node_id. If the outcome is "
-        "unknown, use list_render_mirrors for the same render and parent and report any ambiguity before another bake.",
+        "unknown, use list_render_mirrors for the same render and parent and report any ambiguity before another bake. Card: get_guide(name=\"hextile.edit.mirror\").",
         _RENDER_TRANSFORM_PROPERTIES["apply_render_mirror"],
         required=["render_id", "parent_id", "mode", "axis_yaw", "axis_pitch"],
     ),
@@ -3210,56 +3210,56 @@ TOOLS: list[dict[str, Any]] = [
         "list_render_mirrors",
         "List committed Spherical Mirror nodes for a saved render in reverse graph order, even when Mirror is disabled. "
         "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page. "
-        "Saved axes use the APP's normalized degrees.",
+        "Saved axes use the APP's normalized degrees. Card: get_guide(name=\"hextile.edit.mirror\").",
         _RENDER_TRANSFORM_PROPERTIES["list_render_mirrors"],
         required=["render_id"],
     ),
     _tool_def(
         "apply_render_depinch",
-        "Bake De-Pinch on a saved render after user approval. Pass the exact render_id and source parent_id, "
+        "Bake De-Pinch on a saved render. The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. Pass the exact render_id and source parent_id, "
         "strength within [0, 1], and finite curve >= 1. Pole defaults to north, radius to 1, and output format to PNG. "
         "Returns the committed node_id. If the outcome is unknown, use list_render_depinches with the original "
-        "render and parent. Report ambiguity without replaying the write.",
+        "render and parent. Report ambiguity without replaying the write. Card: get_guide(name=\"hextile.edit.depinch\").",
         _RENDER_TRANSFORM_PROPERTIES["apply_render_depinch"],
         required=["render_id", "parent_id", "strength", "curve"],
     ),
     _tool_def(
         "list_render_depinches",
         "List committed De-Pinch nodes for a saved render in reverse graph order, even when De-Pinch is disabled. "
-        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page. Card: get_guide(name=\"hextile.edit.depinch\").",
         _RENDER_TRANSFORM_PROPERTIES["list_render_depinches"],
         required=["render_id"],
     ),
     _tool_def(
         "apply_render_mobius_warp",
-        "Bake Möbius Warp on a saved render after user approval. Pass the exact render_id and source parent_id, "
+        "Bake Möbius Warp on a saved render. Only when the user asks for this look. Pass the exact render_id and source parent_id, "
         "aim yaw and pitch in degrees, and positive zoom. Optional roll and twist use degrees. "
         "The APP clamps twist reach to [0, 1] and twist core to [0, reach]. Returns the committed node_id. "
         "If the outcome is unknown, use list_render_mobius_warps with the original render and parent. "
-        "Report ambiguity without replaying the write.",
+        "Report ambiguity without replaying the write. Card: get_guide(name=\"hextile.edit.mobiuswarp\").",
         _RENDER_TRANSFORM_PROPERTIES["apply_render_mobius_warp"],
         required=["render_id", "parent_id", "yaw", "pitch", "zoom"],
     ),
     _tool_def(
         "list_render_mobius_warps",
         "List committed Möbius Warp nodes for a saved render in reverse graph order, even when the tool is disabled. "
-        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page. Card: get_guide(name=\"hextile.edit.mobiuswarp\").",
         _RENDER_TRANSFORM_PROPERTIES["list_render_mobius_warps"],
         required=["render_id"],
     ),
     _tool_def(
         "apply_render_kaleidoscope",
-        "Bake Kaleidoscope on a saved render after user approval. Pass the exact render_id and source parent_id. "
+        "Bake Kaleidoscope on a saved render. Only when the user asks for this look. Pass the exact render_id and source parent_id. "
         "Choose radial or spherical, with angles in degrees. Returns the committed node_id. "
         "If the outcome is unknown, use list_render_kaleidoscopes with the original render and parent. "
-        "Report ambiguity without replaying the write.",
+        "Report ambiguity without replaying the write. Card: get_guide(name=\"hextile.edit.kaleidoscope\").",
         _RENDER_TRANSFORM_PROPERTIES["apply_render_kaleidoscope"],
         required=["render_id", "parent_id"],
     ),
     _tool_def(
         "list_render_kaleidoscopes",
         "List committed Kaleidoscope nodes for a saved render in reverse graph order, even when the tool is disabled. "
-        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page.",
+        "Filter by parent_id, address a known node_id, or resume with next_after_node_id from the prior page. Card: get_guide(name=\"hextile.edit.kaleidoscope\").",
         _RENDER_TRANSFORM_PROPERTIES["list_render_kaleidoscopes"],
         required=["render_id"],
     ),
@@ -3351,7 +3351,7 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "preflight_spot_clone",
         "Use to check Spot Clone readiness for a saved render. Pass render_id and parent_id; returns "
-        "HEAD, mask selectors and source fingerprints. Read-only; no viewer needed.",
+        "HEAD, mask selectors and source fingerprints. Read-only; no viewer needed. Card: get_guide(name=\"clone-spot\").",
         {"render_id": {"type": "string"}, "parent_id": _CLONE_PARENT_ID},
         required=["render_id", "parent_id"],
     ),
@@ -3361,7 +3361,7 @@ TOOLS: list[dict[str, Any]] = [
                        "\"saved\" with render_id, expected_head, parent_id, destination_id, source_pose, destination_pose "
                        "and a stable 12-hex node_id (values from preflight_spot_clone). After a lost reply call "
                        "get_spot_clone with the same node_id; never use a new one. A live target is internal Copilot "
-                       "only.",
+                       "only. Card: get_guide(name=\"clone-spot\").",
         "inputSchema": {
             "type": "object",
             "oneOf": [
@@ -3386,7 +3386,7 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "get_spot_clone",
         "Use to recover a clone_spot result after a lost reply. Pass render_id and node_id. A missing "
-        "node stays unknown.",
+        "node stays unknown. Card: get_guide(name=\"clone-spot\").",
         {"render_id": {"type": "string"}, "node_id": _CLONE_NODE_ID},
         required=["render_id", "node_id"],
     ),
@@ -4691,7 +4691,7 @@ _AGENT_EDIT_TOOLS = [
         "Use to see a render before or after an edit: the whole panorama, an around sheet, or close views at "
         "a direction. Pass render_id and 1-6 views; node_id picks a version (default current). Returns one "
         "picture per view, then the version looked at and recent versions. Saves nothing. "
-        "Next: try_edit to fix what is weak.",
+        "Next: try_edit to fix what is weak. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID,
          "node_id": {"type": "string", "description": "A version id; a draft works too."},
          "views": {"type": "array", "minItems": 1, "maxItems": 6, "items": _LOOK_VIEW},
@@ -4705,7 +4705,7 @@ _AGENT_EDIT_TOOLS = [
         "edit_id, target, prompt, expected_current (the version id from your last look) and optional "
         "variations (1-4); with only render_id and edit_id it checks "
         "progress. Returns the place before and each variation after, or progress. Uses the GPU; a busy GPU "
-        "answers busy. Next: finish_edit keep or discard.",
+        "answers busy. Next: finish_edit keep or discard. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
          "target": {"oneOf": [
              {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch", "fov"],
@@ -4737,7 +4737,7 @@ _AGENT_EDIT_TOOLS = [
         "finish_edit",
         "Use to keep one try_edit variation as the current version, discard the edit, or cancel a running "
         "one. Pass render_id, edit_id and action; variation (1-4) when keeping from several. Refused with "
-        "head_moved if the render changed: discard and look again. Undo a keep with set_render_version.",
+        "head_moved if the render changed: discard and look again. Undo a keep with set_render_version. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
          "action": {"type": "string", "enum": ["keep", "discard", "cancel"]},
          "variation": {"type": "integer", "minimum": 1, "maximum": 4}},
@@ -4747,7 +4747,7 @@ _AGENT_EDIT_TOOLS = [
         "set_render_version",
         "Use to make an earlier finished version current again, for example to undo a kept edit. Pass "
         "render_id, node_id and expected_current (the version that is current now). Refused if the render "
-        "changed; look again.",
+        "changed; look again. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID, "node_id": {"type": "string", "minLength": 1},
          "expected_current": {"type": "string", "minLength": 1}},
         required=["render_id", "node_id", "expected_current"],

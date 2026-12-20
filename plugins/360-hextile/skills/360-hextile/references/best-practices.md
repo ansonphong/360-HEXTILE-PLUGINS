@@ -37,7 +37,7 @@ Send **`workflow_id` + `overrides`**, or a full `document` you cloned from `get_
 3. `list_workflows` → pick `origin` + `id` (start from a builtin).
 4. `get_workflow` → clone mentally; do not rewrite the whole file unless asked.
 5. `validate_config` with the same overrides you will run.
-6. Need a seed image? `list_360_loras` → choose a listed resolution → `get_seed_memory_advice` → approve exact generation options, allocate a UUID, and `generate_seed(request_id=UUID, …)` → poll `get_seed_job(job_id)` until terminal. Pick the requested original `completed_variations[].index`, then set its path as `input.path` with `source=file`. Gaps do not shift indices.
+6. Need a seed image? `list_360_loras` → choose a listed resolution → `get_seed_memory_advice` → approve exact generation options (a request to make a picture is that approval), allocate a UUID, and `generate_seed(request_id=UUID, …)` → poll `get_seed_job(job_id)` until terminal. Pick the requested original `completed_variations[].index`, then set its path as `input.path` with `source=file`. Gaps do not shift indices.
 7. `run_workflow` → keep `run_id`.
 8. `get_status` until `completed` / `failed` / `cancelled` / `crashed`. Or `list_runs` if you lost the id.
 9. Optional: `save_workflow` to `user`/`project` with a **new** id.

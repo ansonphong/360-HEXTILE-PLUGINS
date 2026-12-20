@@ -152,31 +152,31 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 ## Offset
 
 - Check availability with `get_plugin_catalog {}` for `hextile.edit.offset#tool`, operation `bake`. Read `edit_offset_enabled` with `get_app_preferences {}` and change it through `update_app_preferences` when requested.
-- After approval, apply a spherical rotation to a saved render with `apply_render_offset {"render_id":..,"parent_id":..,"yaw":30,"pitch":0,"roll":0,"output_format":"png"}`. Use the exact source graph node and specify angles in degrees.
+- The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. Apply a spherical rotation to a saved render with `apply_render_offset {"render_id":..,"parent_id":..,"yaw":30,"pitch":0,"roll":0,"output_format":"png"}`. Use the exact source graph node and specify angles in degrees.
 - Inspect committed nodes with `list_render_offsets {"render_id":..,"parent_id":..}`. If the apply result is unknown, use the original render and parent. Add the returned `node_id` when available. Report an ambiguous or unconfirmed result and do not replay the write.
 
 ## Spherical Mirror
 
 - Check `hextile.edit.mirror#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_mirror_enabled` through `get_app_preferences {}`.
-- After approval, call `apply_render_mirror {"render_id":..,"parent_id":..,"mode":"fold","axis_yaw":30,"axis_pitch":-5}` with the exact saved source and retained axis. Use `"mode":"reflect"` for reflection. The APP defaults to PNG.
+- Only when the user asks for this look. Call `apply_render_mirror {"render_id":..,"parent_id":..,"mode":"fold","axis_yaw":30,"axis_pitch":-5}` with the exact saved source and retained axis. Use `"mode":"reflect"` for reflection. The APP defaults to PNG.
 - Inspect saved edits with `list_render_mirrors {"render_id":..,"parent_id":..}`. After an uncertain bake, compare the saved mode, normalized axis, and time with the original request before taking any further action.
 
 ## De-Pinch
 
 - Check `hextile.edit.depinch#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_depinch_enabled` with `get_app_preferences {}`.
-- After approval, call `apply_render_depinch {"render_id":..,"parent_id":..,"pole":"south","strength":0.45,"curve":4.5,"radius":0.6}` on the exact source node. North pole, radius 1 and PNG are the defaults.
+- The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. Call `apply_render_depinch {"render_id":..,"parent_id":..,"pole":"south","strength":0.45,"curve":4.5,"radius":0.6}` on the exact source node. North pole, radius 1 and PNG are the defaults.
 - Inspect saves with `list_render_depinches {"render_id":..,"parent_id":..}`. After a lost reply, compare the parent, pole, strength, curve, radius and time with the original request. Report any ambiguity without replaying the bake.
 
 ## Möbius Warp
 
 - Check `hextile.edit.mobiuswarp#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_mobius_warp_enabled` with `get_app_preferences {}`.
-- After approval, call `apply_render_mobius_warp {"render_id":..,"parent_id":..,"yaw":30,"pitch":-5,"zoom":1.25,"twist":45,"twist_reach":0.6,"twist_curve":"smooth"}` on the exact source node. Angles are in degrees and output defaults to PNG.
+- Only when the user asks for this look. Call `apply_render_mobius_warp {"render_id":..,"parent_id":..,"yaw":30,"pitch":-5,"zoom":1.25,"twist":45,"twist_reach":0.6,"twist_curve":"smooth"}` on the exact source node. Angles are in degrees and output defaults to PNG.
 - Inspect commits with `list_render_mobius_warps {"render_id":..,"parent_id":..}`. After a lost reply, compare the saved parameters and creation time against the original request. Report ambiguity without replaying the bake.
 
 ## Kaleidoscope
 
 - Check `hextile.edit.kaleidoscope#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_kaleidoscope_enabled` with `get_app_preferences {}`.
-- After approval, use `apply_render_kaleidoscope {"render_id":..,"parent_id":..,"mode":"radial","segments":12}` for radial slices, or use `"mode":"spherical"` with a spherical preset such as `"2_3_5"`.
+- Only when the user asks for this look. Use `apply_render_kaleidoscope {"render_id":..,"parent_id":..,"mode":"radial","segments":12}` for radial slices, or use `"mode":"spherical"` with a spherical preset such as `"2_3_5"`.
 - After a lost reply, call `list_render_kaleidoscopes {"render_id":..,"parent_id":..}` with the original source. Compare mode, parameters and creation time before reporting the outcome. Never replay an uncertain bake.
 
 ## Agent preferences

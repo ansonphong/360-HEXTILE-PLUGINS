@@ -69,7 +69,7 @@ Do not invent endpoints, do not hang, do not shell-sleep-poll forever without `g
 - **List / array merge: REPLACE wholesale.** Overriding `passes[]`, `lora.models[]`, or any array **replaces** the template list; it does **not** append. To “add a LoRA”, include the full desired array (template entries you want to keep + your addition).
 - Live runs need a non-empty **`input.path`** after merge (empty path is only OK on dry_run).
 - `input.source` is `file` or `render` only.
-- Get the user's approval for the exact options before `generate_seed`.
+- Get the user's approval for the exact options before `generate_seed`; a request to make a picture is that approval.
 - A lost local file write is recovered with `local_file_write_status` and the original `request_id`. Never mint a new ID or auto-retry `outcome_unknown`.
 - Use only the tools you have. Do not invent `start_wizard`, `compile_config`, `upscale_image` or other unlisted tools.
 
@@ -129,7 +129,7 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `get_license_status` | Read current activation, tier, access state and source, features, and non-secret access flags. No tier argument and no machine id or license key hint | no |
 | `get_live_context` | Studio snapshot (current owner, doc_generation and live export); `view="focus"` gives a compact what's open (workspace, target, document, agent preferences) | no |
 | `apply_config_delta` | Live delta on the current open file. Never queues | **yes** |
-| `get_guide` | Schema, practices, recipes, website index | no |
+| `get_guide` | Schema, practices, recipes, website index, tool cards; no name lists guides and cards | no |
 | `search_docs` | Search the public docs bundled with this APP version. Hits include URLs; then `read_doc` | no |
 | `read_doc` | Read one docs page or section. Long pages return an outline. APP closed: `get_guide(name="website-index")` and https://360hextile.com/llms.txt | no |
 | `list_workflows` | Discover templates | no |
@@ -208,15 +208,15 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `finish_edit` | Keep one draft as the current version, discard, or cancel a running edit | no |
 | `set_render_version` | Make an earlier version current again (undo a kept edit) | no |
 | `delete_reframe_shot` | Delete one explicitly confirmed Quick Shot by render and shot id | **yes** |
-| `apply_render_offset` | Apply a spherical rotation to an exact saved source node after approval | **yes** |
+| `apply_render_offset` | Apply a spherical rotation to an exact saved source node. The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. | **yes** |
 | `list_render_offsets` | Inspect a bounded page of committed Offset nodes and reconcile an uncertain write | no |
-| `apply_render_mirror` | Bake Spherical Mirror on an exact saved source node after approval | **yes** |
+| `apply_render_mirror` | Bake Spherical Mirror on an exact saved source node. Only when the user asks for this look. | **yes** |
 | `list_render_mirrors` | Inspect committed Spherical Mirror nodes and reconcile an uncertain bake | no |
-| `apply_render_depinch` | Bake De-Pinch on an exact saved source node after approval | **yes** |
+| `apply_render_depinch` | Bake De-Pinch on an exact saved source node. The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. | **yes** |
 | `list_render_depinches` | Inspect committed De-Pinch nodes and reconcile an uncertain bake | no |
-| `apply_render_mobius_warp` | Bake Möbius Warp on an exact saved source node after approval | **yes** |
+| `apply_render_mobius_warp` | Bake Möbius Warp on an exact saved source node. Only when the user asks for this look. | **yes** |
 | `list_render_mobius_warps` | Inspect committed Möbius Warp nodes and reconcile an uncertain bake | no |
-| `apply_render_kaleidoscope` | Bake radial or spherical Kaleidoscope on an exact saved source node after approval | **yes** |
+| `apply_render_kaleidoscope` | Bake radial or spherical Kaleidoscope on an exact saved source node. Only when the user asks for this look. | **yes** |
 | `list_render_kaleidoscopes` | Inspect committed Kaleidoscope nodes and reconcile an uncertain bake | no |
 | `get_layer_draft` | Inspect exact saved HEAD, draft, revision, active layer source pairs and take fingerprints | no |
 | `generate_layer` | Start one Generate Layer job on a saved render with stable request_id; no automatic land/commit | **yes** |
