@@ -1,0 +1,100 @@
+# technique.commit-to-a-style
+kind: technique
+synopsis: Every picture commits to one definite style, photoreal included, written as several short Style Prompts that lead the prompt and stay word for word the same in every pass. What to choose when nobody says, and what Style lock really does.
+
+## Why commit
+
+A sphere is painted in many separate tiles. Each tile fills whatever the words leave
+open with its own guess, and the guesses average out to a grey middle: half photo, half
+painting. A definite style closes that gap. It is what makes the sky, the cliff and the
+ground look as if one hand made them.
+
+Photoreal is a style too, and needs the same commitment: which camera, which light,
+which film. "Realistic, beautiful, highly detailed" commits to nothing.
+
+## Several Style Prompts, one look
+
+Put the style in `prompt.styles`, two to four short entries that agree, each settling a
+different question:
+
+- **Medium**: what it is made of. "1950s gouache travel poster", "large-format photograph".
+- **Handling**: how the marks or lens behave. "flat shapes with crisp edges", "deep focus, fine grain".
+- **Palette**: named colours. "limited palette of teal, coral and cream".
+- **Finish or mood**, if it adds something: "matte paper texture", "quiet and still".
+
+```json
+{"prompt": {"global": "golden hour, long shadows",
+  "styles": [{"text": "1950s gouache travel poster"}, {"text": "flat shapes with crisp edges"},
+             {"text": "limited palette of teal, coral and cream"}]}}
+```
+
+Entries that fight ("photograph" with "thick impasto") put you back at the average. So
+does a global prompt that names another medium.
+
+## Where the words go
+
+The engine puts the style words of enabled LoRAs and then the Style Prompts at the very
+start of the prompt, before the global and directional text. Early words count most, and
+SDXL and SD 1.5 / 2.1 cut everything past about 77 tokens (some 50 to 60 words), so a
+short style and short prompts keep both the style and the subject inside.
+
+- The global prompt holds what else is true everywhere: light, weather, time of day.
+- Directional prompts name only what is there. They already hear the style.
+- Carry the same entries, word for word, through every pass. Reworded, the look drifts.
+- A 360 LoRA seed (`generate_seed`) has no Style Prompt: start its one prompt with the
+  same words, so the passes that follow agree with it.
+
+## Semantic blend and Style lock
+
+`prompt.blend.semantic` (on by default) mixes directional prompts as weighted meanings,
+and the Style Prompts are part of every one of them. It works on SDXL, SD 1.5, SD 2.1,
+SD 3.5, Flux Schnell and FLUX.2 Klein. Z-Image, Qwen and Chroma hear the style as
+plain leading text.
+
+`prompt.blend.anchor.lock_strength` (Style lock, 0 to 1) pulls every tile away from its
+own directional prompt toward one shared meaning. It is not a style volume knob:
+
+- **0**, the default, is the place to start. The Style Prompts are heard in full.
+- **About 0.25** is for directions that drift apart in look. It costs some of what the
+  directional prompts asked for. At 1 every tile says the same thing.
+- With it above 0, `anchor.use_style_prompt: true` makes your Style Prompts the target.
+- `anchor.suppress_subjects` (on by default) then also pushes people and faces away.
+  Turn it off for a scene with people. Klein has no Style lock.
+
+To strengthen a style, make the words more definite or raise the pass strength. Strength
+decides how far the repaint may go, so a low-strength finishing pass cannot change the
+medium; settle the style in the seed or an early 12-tile pass.
+
+## When the person names no style
+
+Choose one that suits the scene, say it in a line, and go. Make it a choice someone
+could love or dislike; that is how you learn their taste. Vary it between pictures, and
+let scouts differ in style when the style is the open question. Range widely, for example:
+
+- large-format landscape photograph, deep focus, cool dawn light
+- 35 mm night photograph, wet streets, sodium and cyan
+- Hudson River School oil painting, luminous haze
+- gouache travel poster, flat shapes, three colours
+- Japanese woodblock print, bold outlines, indigo and vermilion
+- ink and watercolour sketch, bare paper in the lights
+- papercraft diorama, layered card, soft studio light
+- 1970s science fiction paperback cover, airbrushed gradients
+
+These are starting points, not a menu: invent better ones for the scene. Notice which
+they keep, lean that way next time, and still offer a surprise. Offer to save a liked
+style as a preference; save it only on a yes. Within one picture or series, never vary.
+
+## What the trial showed
+
+One coastal scene, SDXL Base, 12 tiles, strength 0.60, seed 7, the three Style Prompts
+above, six directional prompts, 8192x4096:
+
+- `v8pgf787`, an older engine that dropped the styles: a soft photo-painting mix, none
+  of the poster's shapes or palette.
+- `2zzt2jax`, styles heard, Style lock 0: flat painted shapes, teal water, coral roofs
+  and clouds in every direction including straight up and down. The person loved it.
+- `43rye6dv`, the same with Style lock 0.25: no more style than at 0. A house on the
+  cliff disappeared and a spare moon appeared.
+
+The honest limits: one scene, one style, one model. The bold pass also rewrote details
+(a palm on top of a tower, a bird in the sky), which is strength at work, not style.

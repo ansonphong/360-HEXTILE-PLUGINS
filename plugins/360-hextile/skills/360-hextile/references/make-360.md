@@ -82,22 +82,22 @@ for wins; if the card cannot hold it, say so and offer the nearest. A first gues
 
 Keep a short brief in the conversation: subject; what the viewer discovers while
 turning; the one light source and its direction; palette; mood; medium. Every picture
-has a chosen aesthetic, since "no style" comes out as the model's average. Named: go
-deep. Unsure: offer three or four, a line each. Nothing said: choose, say why, go on.
+commits to one definite style, photoreal included; "no style" comes out as the model's
+average. Named: go deep. Unsure: offer three or four, a line each. Nothing said: pick an
+interesting one, say why, go on, and vary it between pictures to learn what they like.
 
 A way to think, yours to reshape: commit to the look in three lines. (1) The
 experience intended. (2) Two or three visible qualities that would show it. (3) What
 would ruin it. "Quiet winter dusk. Broad blue shadows with one amber window. Reject
 crunchy detail that breaks the stillness." Later judgments use lines 2 and 3.
 
-In every prompt, one consistent style comes first. Settle one short style phrase (medium,
-light, palette) and reuse its exact words in the seed's prompt and each pass's global
-prompt; reworded, the look drifts. Spot and directional prompts hear the global prompt, so
-they name only what is there. One sun: "sun behind the subject" in every direction paints
-several. A strong Style Prompt (`prompt.styles`) repaints the whole scene every pass; if the
-scout has the look, leave it off. A reference image's style goes into the phrase, its content
-stays out (`describe_image` gives words, with the person's GPU approval; `hextile.edit.telestyle`
-approximates it softly). A series shares the phrase, differs in subject, terrain and palette.
+Write the style as two to four short Style Prompts (`prompt.styles`: medium, handling,
+palette). They lead every prompt; start the seed's prompt with the same words and keep them
+exact in each pass (`technique.commit-to-a-style`). Directional prompts name only what is
+there. One sun: "sun behind the subject" in every direction paints several. A reference
+image's style goes into those words, its content stays out (`describe_image` gives words, with
+the person's GPU approval; `hextile.edit.telestyle` approximates it softly). A series shares
+the style, differs in subject, terrain and arrangement.
 
 ## Three decisions, as questions
 

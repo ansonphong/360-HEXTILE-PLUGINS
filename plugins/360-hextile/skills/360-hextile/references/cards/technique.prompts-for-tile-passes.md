@@ -45,7 +45,8 @@ image. So the words that made a good seed are usually the wrong global prompt fo
 tile passes that follow. Reusing them is the easy mistake. The style words are the
 exception: carry those over unchanged. Each tile is painted separately, so the style
 phrase they all hear is what makes them agree, and a pass that says "photograph" over
-a "painterly" seed pulls the look apart. Subjects leave the global prompt; style stays.
+a "painterly" seed pulls the look apart. Subjects leave the global prompt; style stays,
+best as Style Prompts, which lead every tile's text (`technique.commit-to-a-style`).
 
 This is a risk to weigh, not a rule. A 12-tile structure pass at high strength,
 meant to rebuild the scene, may want its subjects named, because its tiles are big

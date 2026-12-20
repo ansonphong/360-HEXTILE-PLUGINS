@@ -5590,7 +5590,7 @@ class HextileMcpServer:
                         "Save a preference at once when the user says always, never or from now on, and confirm in one line. "
                         "When a choice repeats, ask one light question at the end of a reply; save only on yes, "
                         "and add it to dont_ask on no (rules: save_agent_preferences). "
-                        "Image prompts: style consistency first; reuse one style phrase word for word. "
+                        "Pictures: commit to one style, in several prompt.styles; same words each pass. "
                         "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader, orient with "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and can batch edits; "
