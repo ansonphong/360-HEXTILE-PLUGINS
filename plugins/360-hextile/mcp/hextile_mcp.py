@@ -1042,6 +1042,24 @@ _GESTURE_IMPORT = _shader_closed({
 }, ("source", "timeline", "curves", "name", "parts"))
 
 
+_GESTURE_CURVE_TIME = {"type": "string", "maxLength": 70,
+                       "pattern": r"^(?:0|[1-9][0-9]{0,31})(?:/[1-9][0-9]{0,31})?$"}
+_GESTURE_POSITIVE_TIME = {"type": "string", "maxLength": 70,
+                          "pattern": r"^[1-9][0-9]{0,31}(?:/[1-9][0-9]{0,31})?$"}
+_GESTURE_CURVE = _shader_closed({
+    "kind": {"const": "360hextile.curve"},
+    "schema": {"const": 1},
+    "id": {"type": "string", "pattern": r"^(?:builtin:)?[A-Za-z0-9_-]{1,64}$"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "keys": {"type": "array", "minItems": 2, "maxItems": 256, "items": _shader_closed({
+        "time": _GESTURE_CURVE_TIME,
+        "value": {"type": "number", "minimum": -1, "maximum": 2},
+        "ease": _GESTURE_EASE,
+        "stop": _GESTURE_POSITIVE_TIME,
+    }, ("stop",))},
+})
+
+
 def _gesture_item(name: str, address: dict[str, Any], value: dict[str, Any], **extra: Any) -> dict[str, Any]:
     return _shader_closed({"op": {"const": name}, "address": address, "value": value, **extra})
 
@@ -1121,6 +1139,14 @@ _SHADER_GESTURE_EDITS = [
     _gesture_item("item_duplicate", _GESTURE_CAMERA_ADDRESS, _shader_closed({
         "id": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
         "name": {"type": "string", "minLength": 1, "maxLength": 128}}, ("name",))),
+    _gesture_item("curve_apply", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "curve": _GESTURE_CURVE,
+        "at": _GESTURE_CURVE_TIME, "length": _GESTURE_POSITIVE_TIME,
+        "repeats": {"type": "integer", "minimum": 1},
+        "mirror": {"enum": ["none", "time", "value", "pingpong"]},
+        "from": {"type": "number"}, "to": {"type": "number"},
+        "policy": {"oneOf": [{"enum": ["replace_span", "merge"]}, {"type": "null"}]},
+    })),
     _gesture_item("curves_paste", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
         "curves": {"type": "array"}, "channel": _CHANNEL_ADDRESS,
         "row": {"type": "string", "minLength": 1, "maxLength": 512}, "here": _GESTURE_TIME,

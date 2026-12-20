@@ -2623,6 +2623,28 @@ def _edit_body() -> dict[str, Any]:
             "commit": 5, "revision": 6}
 
 
+def _sample_curve(**extra: Any) -> dict[str, Any]:
+    curve = {
+        "kind": "360hextile.curve", "schema": 1, "id": "pulse", "name": "Pulse",
+        "keys": [
+            {"time": "0", "value": 0, "ease": "ease-out"},
+            {"time": "1/2", "value": 1, "ease": "ease-in"},
+            {"time": "1", "value": 0, "ease": "linear"},
+        ],
+    }
+    curve.update(extra)
+    return curve
+
+
+def _curve_apply_edit(**value_extra: Any) -> dict[str, Any]:
+    value = {
+        "channel": "param/gain", "curve": _sample_curve(), "at": "0", "length": "1/2",
+        "repeats": 4, "mirror": "none", "from": 0, "to": 1, "policy": "replace_span",
+    }
+    value.update(value_extra)
+    return {"op": "curve_apply", "address": ["timelines/tl_rise.json"], "value": value}
+
+
 def test_package_tool_schemas_are_closed() -> None:
     opened = _schema("open_shader_workspace")["inputSchema"]
     registered = _schema("register_shader_update")["inputSchema"]
@@ -2818,6 +2840,60 @@ def test_get_shader_update_recovery_accepts_gesture_report_and_timeline_rows(mon
     result = client.get_shader_update(_package_args())
     assert len(result["merge"]) == 3000
     assert sent == [("GET", "/api/shaders/aurora/updates/req-1", None)]
+
+
+def test_curve_apply_gesture_schema_reply_and_recovery(monkeypatch) -> None:
+    edit = _curve_apply_edit()
+    args = _package_args(edits=[edit])
+    schema = _schema("shader_edit")["inputSchema"]
+    jsonschema.validate(args, schema)
+    for bad_value in ({**edit["value"], "easing": "linear"},
+                      {**edit["value"], "mirror": "bounce"},
+                      {key: value for key, value in edit["value"].items() if key != "policy"},
+                      {**edit["value"], "length": "0"},
+                      {**edit["value"], "curve": {**_sample_curve(), "kind": "curve"}},
+                      {**edit["value"], "curve": {**_sample_curve(), "keys": [
+                          {**key, "ease": "bounce"} for key in _sample_curve()["keys"]]}}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(_package_args(edits=[{**edit, "value": bad_value}]), schema)
+
+    report = [{"op": "curve_apply", "address": ["timelines/tl_rise.json"], "action": "applied",
+               "timeline": "tl_rise", "changed": True,
+               "lines": ["Applied Pulse to param/gain: 9 keys."],
+               "channel": "param/gain", "policy": "replace_span", "count": 9,
+               "key_ids": ["k_1"], "removed": 0}]
+    reply = {"schema": 2, "save": "saved", "commit": 3, "revision": 2,
+             "results": [{"op": "create",
+                          "address": ["timelines/tl_rise.json", "channels", "param/gain", "keys", "k_1"],
+                          "outcome": "kept"}],
+             "report": report, "edit_counts": {"kept": 1, "skipped": 0}}
+    client, sent = _capture(monkeypatch, reply)
+    result = client.shader_edit(args)
+    assert sent == [("POST", "/api/shaders/aurora/agent/edits",
+                     {key: value for key, value in args.items() if key != "shader_id"})]
+    assert sent[0][2]["edits"] == [edit]
+    assert result["report"][0]["op"] == "curve_apply" and result["report"][0]["count"] == 9
+
+    # A recorded save without a commit keeps its report through get_shader_update.
+    unchanged = {"schema": 2, "save": "unchanged", "results": [], "commit": 3, "revision": 2,
+                 "changed": False, "warning": "Nothing changed: this timeline gesture changes nothing. No revision was made.",
+                 "edit_counts": {"kept": 1, "skipped": 0},
+                 "report": [{**report[0], "action": "applied", "changed": False}]}
+    client, sent = _capture(monkeypatch, unchanged)
+    recovered = client.get_shader_update(_package_args())
+    assert sent == [("GET", "/api/shaders/aurora/updates/req-1", None)]
+    assert recovered["report"][0]["op"] == "curve_apply" and recovered["report"][0]["changed"] is False
+    # A recorded save carries its timeline merge rows and bounds.
+    saved = {"schema": 2, "save": "saved", "merge": reply["results"], "lease": _lease(),
+             "commit": 3, "revision": 2, "edit_counts": {"kept": 1, "skipped": 0}}
+    client, _sent = _capture(monkeypatch, saved)
+    assert client.get_shader_update(_package_args())["merge"] == reply["results"]
+    # An op outside the gesture set is still refused in a report.
+    bad_report = {**unchanged, "report": [{**report[0], "op": "curve_apply_v2"}]}
+    client, _sent = _capture(monkeypatch, bad_report)
+    with pytest.raises(HextileClientError) as caught:
+        client.get_shader_update(_package_args())
+    assert "Malformed Shader edit result" in str(caught.value)
 
 
 def test_package_results_refuse_malformed_bodies(monkeypatch) -> None:
