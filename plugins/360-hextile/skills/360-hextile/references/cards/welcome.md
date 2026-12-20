@@ -1,6 +1,6 @@
 # welcome
 kind: technique
-synopsis: For a greeting, a first vague message or "what can you do": turn this into a short personal welcome from what is open now, with three or four example requests. Not needed when the person already brings a task.
+synopsis: For a bare greeting or "what can you do": turn this into a short personal welcome from what is open now, with three or four example requests. Not needed when the person already brings a task.
 
 ## The idea
 
@@ -16,8 +16,9 @@ rendered or changed until they choose.
 
 ## What fits what is open
 
-- **A Shader, or the Shader Workshop**: lead with that Shader by name. One small change, one
-  bolder one, one new Shader, perhaps one way to get a still or a video out.
+- **A Shader**: lead with it by name. One small change, one bolder one, one new Shader, perhaps
+  one way to get a still or a video out.
+- **The Shader Workshop with no Shader in it**: ideas for a new one.
 - **A render**: lead with that picture. Look it over for weak places, finish it, take its
   style to a new place, or turn it into another medium.
 - **Nothing open**: making something from nothing is the best first experience. Offer a
@@ -77,11 +78,13 @@ There is also the Fractal Workshop, and work on image sequences, for those who a
 
 Bring these up when they matter, one at a time, not all in the welcome.
 
-- **Time.** On a strong graphics card, four rough pictures took about four minutes, one
-  repair under a minute, and one sentence to a finished 8K picture about thirteen minutes. Smaller
-  cards take longer. Many Shader changes need no long render at all.
-- **Changing their mind.** They can say "stop" or change direction at any time. The picture
-  from before is kept, and a repair is shown first and only kept if they like it.
+- **Time.** On one 24 GB card, one sentence became a finished 8K picture in about thirteen
+  minutes, four of them spent waiting for memory, and a Spot repair took about half a minute.
+  Their computer may differ a lot: say it as an example, not a promise. Many Shader changes
+  need no long render at all.
+- **Changing their mind.** They can say "stop" or change direction at any time. Earlier
+  versions of a render stay. A repair with Spot or a tile comes as a draft to look at before
+  it is kept; some other edits save at once as a new version, and their cards say so.
 - **How much effort.** "Just a quick one", "take your time and make it really good", or a
   number: "give me three". Plain words are enough.
 - **Handing it over.** "Go do it" means you choose and carry on, saying briefly what you chose.
@@ -92,10 +95,13 @@ Bring these up when they matter, one at a time, not all in the welcome.
 
 Say the one step that fixes it, then offer to carry on. The starters can still be shown.
 
-- Not running (the error says it isn't running, cannot be reached, or speaks of a missing
-  endpoint): "Open 360 Hextile, then tell me when it's up."
-- Running but switched off (the error says MCP is disabled): "In 360 Hextile, click the plug button at the top right and
-  turn on Enable MCP."
+- Nothing answers (the endpoint record is missing or unverified, or it cannot be reached): "Is
+  360 Hextile open? If not, open it and tell me when it's up." If it is already open, a restart
+  of the app writes a fresh record; some sandboxed agents cannot reach apps on the computer at all.
+- "MCP is disabled": "In 360 Hextile, click the plug button at the top right and turn on Enable
+  MCP."
+- "Availability could not be verified": the app may still be starting. Wait for them to say it is
+  up, try once, then suggest checking that same switch.
 
 Do not keep trying; wait for them.
 

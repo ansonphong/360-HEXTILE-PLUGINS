@@ -105,5 +105,5 @@ pass of that picture carries the same words.
 ## Honest limits
 
 One seed model, one or two pictures per style, judged by eye. The person liked the variety and
-the consistency of the first set. Later passes were tested on ink, paper, vaporwave and a night
-photograph only (see the model cards). Add to this collection what you and the person discover.
+the consistency of the first set. Later passes were tested on ink, paper, vaporwave, a fantasy
+painting and night and dawn photographs only (see the model cards). Add to this collection what you and the person discover.

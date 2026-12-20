@@ -70,6 +70,8 @@ Open 360 Hextile, turn on **Enable MCP** under the plug button, top right, and s
 - "Look at the render I have open and fix the weakest place."
 - "Add a slider to this Shader for how fast the clouds move."
 
+The welcome and the starters below come with the app version that includes them; with an older app, just ask for what you want.
+
 The server also offers ready-made starters (MCP prompts): `welcome`, `make-a-360`, `explore-styles`, `finish-a-render`, `make-a-series`, `build-a-shader` and `help-with-this`. In Claude Code, type `/` and look for `/hextile:welcome (MCP)` and the others. Not every agent shows MCP prompts; where yours does not, saying the same thing in your own words works just as well.
 
 ### Install the optional plugin

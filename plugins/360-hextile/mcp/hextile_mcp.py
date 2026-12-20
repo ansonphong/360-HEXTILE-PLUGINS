@@ -5618,12 +5618,12 @@ class HextileMcpServer:
                         "version": SERVER_VERSION,
                     },
                     "instructions": (
-                        "On a greeting, vague first message or \"what can you do\": get_guide(name=\"welcome\"); "
-                        "given a task, just do it. "
+                        "On a bare greeting or \"what can you do\": get_guide(name=\"welcome\"); "
+                        "given any task, just do it. "
                         "Orient with get_live_context(view=\"focus\"). An unnamed target means "
                         "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
                         "Ask only when nothing is open or two things fit equally. Before an action that cannot be undone "
-                        "(delete, overwrite, long render), name the target in one line, then proceed. The "
+                        "(delete, overwrite, long render), name the target in one line, then proceed as asked. The "
                         "focus reply carries the user's saved agent preferences: follow them unless they now say otherwise. "
                         "Save a preference at once on always, never or from now on; confirm in one line. "
                         "When a choice repeats you may ask once, not during a repair; save only on a clear yes, "
@@ -5657,13 +5657,16 @@ class HextileMcpServer:
         if method == "tools/list":
             return self._response(msg_id, {"tools": TOOLS + SHADER_EXTENSION_TOOLS})
 
+        if method in ("prompts/list", "prompts/get") and is_notification:
+            return None
+
         if method == "prompts/list":
             return self._response(msg_id, {
                 "prompts": [{"name": name, "description": description} for name, description, _text in _PROMPTS],
             })
 
         if method == "prompts/get":
-            wanted = params.get("name")
+            wanted = params.get("name") if isinstance(params, dict) else None
             for name, description, text in _PROMPTS:
                 if name == wanted:
                     return self._response(msg_id, {
