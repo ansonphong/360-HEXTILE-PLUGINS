@@ -13,7 +13,7 @@ sky, only ground or only one wall, and know nothing of the rest.
 what is there and refines its surface. High strength lets the model repaint.
 
 The two multiply. A tile that sees little and is allowed to change a lot has room to
-invent things its neighbours disagree with. So the author's rule of thumb is: as
+invent things its neighbours disagree with. So the rule of thumb is: as
 tile count goes up, strength comes down. Few tiles at higher strength build
 structure. Many tiles at lower strength adjust detail.
 
@@ -53,7 +53,7 @@ guidance 5 (`yspf4q83`) brought the car back. Between 0.45 and 0.40 the ghosts m
 around rather than went away. Their cause was the prompt, so a small strength change
 was not the lever that mattered.
 
-## What the author's kept renders show
+## What the person's kept renders show
 
 From nine finished renders (`history/formulas.md`):
 
