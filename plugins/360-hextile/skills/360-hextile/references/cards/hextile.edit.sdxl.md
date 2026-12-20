@@ -19,6 +19,7 @@ Reach for it when the composition is right and should survive. Reach for FLUX.2 
 | Job | Tiles | Strength | What it did |
 |---|---|---|---|
 | Deepen, keep layout | 12 | 0.50 | clouds gained form, lines smoother, nothing moved |
+| Deepen, any style | 12 | 0.60 | ink, cut paper and a night photograph: richer forms, same layout and style |
 | Deepen harder | 12 | 0.65 | new cloud shapes and grid detail, same layout |
 | Change the medium | 12 | 0.60 | photo-like coast became a flat gouache poster |
 | Smooth | 72 | 0.30 | softer than the input |
@@ -37,12 +38,14 @@ Reach for it when the composition is right and should survive. Reach for FLUX.2 
 
 A straight cut where a large flat shape (a sun, a moon) crosses from one tile to the next:
 at 12 tiles the tiles are big and the cut is long. A soft Spot across it fixes that. In a
-detailed scene count the lighthouses, windows and figures against the input.
+detailed scene count the lighthouses, windows and figures against the input. Small additions are
+normal at 0.60: a few birds and a faint pagoda in the ink, lily pads where lanterns were mirrored.
 
 ## What was measured
 
 Vaporwave scene from a 360 LoRA seed, 6400x3200, seed 7: `3trsqkzm` (12, 0.50, 64 s),
-`gsrxd8k7` (12, 0.65, 67 s). Gouache coast, 8192x4096: `2zzt2jax` (12, 0.60, 107 s). Coast at 72 tiles: `5d3s3bj2`
+`gsrxd8k7` (12, 0.65, 67 s). Same size, 12 at 0.60: ink `61t3kdf3`, cut paper `g2kxc3pr`, night
+photograph `pag8t0g7` (104 to 173 s; other work shared the card). Gouache coast, 8192x4096: `2zzt2jax` (12, 0.60, 107 s). Coast at 72 tiles: `5d3s3bj2`
 (0.30, 267 s), `9d3z15v1` and `07y46cz1` (0.45, 343 s); in those the lighthouses lost
 their lantern rooms and a second sun appeared in one.
 

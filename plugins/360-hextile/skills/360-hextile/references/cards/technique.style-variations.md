@@ -1,0 +1,74 @@
+# technique.style-variations
+kind: technique
+synopsis: Version 1 of a growing collection: seven different ways into a style, each with a tried example, so pictures do not all land in the same painterly place. How to word each, what failed, and how to tell that you are repeating yourself.
+
+## What this is
+
+A first set of routes, not a menu and not the limit of what works. `technique.commit-to-a-style`
+says why a picture needs one definite look. This card is about finding one that is not the
+look you always find. Models have favourite places (soft fantasy painting, golden haze, teal
+and orange), and polite words like "beautiful, detailed" lead straight there. Start from a
+different kind of question and you leave from a different door.
+
+## Seven doors
+
+All examples were used as the opening words of a 360 LoRA seed (SDXL, View360).
+
+| Start from | Example that was tried | What came out |
+|---|---|---|
+| **Medium and tradition** | "traditional Chinese ink wash painting, flowing black ink on white paper, black, grey and bare white palette" | misty peaks, empty paper, one hand throughout |
+| **Printing process** | "two-colour risograph print, coarse halftone dots, slight misregistration, fluorescent orange and deep blue on cream paper" | orange trees and river, blue rock, grainy ink |
+| **Material the world is made of** | "layered cut-paper diorama, visible paper edges, soft studio light and shadow, cream, coral and forest green palette" | a tabletop world with real paper shadows |
+| **Two things crossed** | "Japanese woodblock print of an alien planet, bold carved outlines, flat wood-grain colour, lime, magenta and black" | lime lakes, black peaks, the strangest of the set |
+| **Lens and film** | "infrared film photograph, glowing white foliage, black sky, heavy grain, silver and charcoal tones" | white trees, dark river, a real photograph's calm |
+| **Unfinished drawing** | "architect's pencil and watercolour study, loose construction lines, bare paper left showing, pale sepia and one blue" | thin line, pale wash, open paper |
+| **An era's popular art** | "1980s fantasy paperback oil painting, jewel tones with dramatic rim light, amethyst, rose and emerald palette" | a glowing crystal cave |
+
+Also tried and strong: "stained glass window art, thick black lead lines, glowing flat glass
+panes, ruby, sapphire and gold palette"; "Studio anime background painting in gouache, clean
+shapes, soft brushed clouds"; "retro vaporwave airbrush illustration, smooth neon gradients,
+crisp glowing grid lines, hot pink, violet and golden yellow palette".
+
+Four of the examples (risograph, woodblock, infrared, pencil) share one scene and one seed
+and look like four different artists. The words did that, not the seed.
+
+## What the good ones share
+
+- They name **what it is made of**, **how the marks behave** and **a few colours by name**.
+  Any order, any number from two to four; a style that needs no palette can skip it.
+- The negative prompt shuts the nearest wrong door: "photograph" for a painting,
+  "painting, illustration" for a photograph, "colour" for ink.
+- The style words say nothing about the place, and the place words say nothing about style,
+  with one exception, next.
+
+## When a material will not take
+
+"A world knitted from thick wool, visible stitches", followed by "a river valley, rocky hills,
+a few trees", gave an ordinary photograph of a valley. The plain nouns won. The same style
+followed by "knitted wool hills, yarn trees, a blue yarn river, felt clouds" gave a knitted
+world. So for a world made of something, make the **things** out of it, in the seed and in
+the directional prompts.
+
+It is not a cure for everything. "Light painting in darkness, trees made of light trails" gave
+a normal night photograph both times; "long-exposure" pulled it there.
+
+## Words that get painted
+
+A style word that names an object can turn into the object. "Dry calligraphic brushstrokes"
+was fine on SDXL and SD 2.1, and FLUX.2 Klein wrote large characters across the water.
+"Palette knife strokes" once put painting tools on the rocks with SD 2.1. If it happens, describe
+the mark instead: "dry broken black strokes".
+
+## Are you repeating yourself?
+
+Look at your last few pictures. Same light, same two colours, same softness? Then change the
+door, not the adjective. Useful pushes: take away a colour, make it flat, make it unfinished,
+make it from something humble, move it fifty years. Let scouts use different doors when the
+style is open (`technique.scouts-that-differ`), and once the person picks, stay there: every
+pass of that picture carries the same words.
+
+## Honest limits
+
+One seed model, one or two pictures per style, judged by eye. The person liked the variety and
+the consistency of the first set. Later passes were tested on ink, paper, vaporwave and a night
+photograph only (see the model cards). Add to this collection what you and the person discover.

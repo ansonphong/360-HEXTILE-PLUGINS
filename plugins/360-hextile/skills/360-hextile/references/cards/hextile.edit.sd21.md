@@ -20,7 +20,14 @@ Over a picture already in the style, 72 tiles:
 
 - **0.45**: same shapes, deeper colour, softer and smoother surfaces (`j22edgbp`).
 - **0.65**: lines turn into flowing strokes, clouds and ground are repainted, the layout
-  still holds (`wen972wd`).
+  still holds (`wen972wd`). The person kept this one as a favourite.
+- **0.55**, on three other worlds: ink (`2zc0dx9f`) gained fine needles and dry strokes, cut
+  paper (`f06xg2ez`) gained layers and kept the original layout better than 12 tiles of Klein or
+  SDXL did. The night photograph (`131xpngp`) held its light but grew grassy branches and a
+  dark blue shape in the mist: the weakest of the three. Prefer it for made things, not photographs.
+
+Guidance 16 instead of 9 gave the same ink picture with slightly harder lines (`mvpzpkn8`), so
+it is a small seasoning, not the way to more style.
 
 It reads about 77 tokens and drops the rest, so keep the Style Prompts short and the
 directional prompts shorter. Negative prompts work strongly. Style words by medium and
@@ -36,8 +43,8 @@ The same model at 72 tiles was asked to turn a photo-like coast into thick impas
 
 Each tile starts from its own noise. At a middle strength, with the old look still in the
 picture, some tiles tip over into the new style and some do not. More Style lock did not
-cure it: at 0.6 (`ha9ec99r`) the paint mostly disappeared and paintbrushes appeared on the
-rocks, with Suppress Subjects on or off (`wsdttewf`).
+cure it: at 0.6 (`ha9ec99r`) the paint mostly disappeared and painting tools appeared on the
+rocks, with Suppress Subjects off (`wsdttewf`) or a plain target (`xps0vazc`) as well.
 
 What does work is giving every tile the same starting point:
 
@@ -53,11 +60,11 @@ they matter, stay near 0.45 or repair them with `spot`.
 
 ## Cost
 
-6400x3200 or 8192x4096, 72 tiles, 36 steps: 196 to 235 s, about 14 GB of card memory on an RTX 4090.
+6400x3200 or 8192x4096, 72 tiles, 36 steps: 196 to 313 s, about 14 GB of card memory on an RTX 4090.
 
 ## Not yet measured
 
-Guidance above 9, and 42 or 92 tiles.
+42 or 92 tiles.
 
 ## Related
 

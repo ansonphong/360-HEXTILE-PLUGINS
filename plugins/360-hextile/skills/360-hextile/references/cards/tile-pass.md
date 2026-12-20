@@ -130,6 +130,7 @@ A second coastal input, 8192x4096, one seed, with subjects in directional prompt
 | `5d3s3bj2` | SDXL Base | 72 | 0.30 | clean | 30 % softer than input |
 | `vy42zb73` | Klein | 12 | 0.7 | smooth, nothing floating; a light band on the sea | strongest (+42 %) |
 | `k79ma05f` | Klein | 72 | 0.4 | clean | about equal to input (+4 %) |
+| `9d3z15v1` | SDXL Base | 72 | 0.45 | clean; one with a second sun (`07y46cz1`) | gained texture; small buildings redrawn |
 | `khamjb0a` | Z-Image | 12 | 0.6 | clean, no pink cast | rich (+17 %); houses redrawn, a statue on the lighthouse |
 
 The SDXL rows in the first table are the Inpaint model. The Klein runs at 0.25 to 0.7 are the new curve,
@@ -143,7 +144,7 @@ look an artist may not want.
 
 ## Not yet measured
 
-- SDXL Base at 72 tiles above 0.30; at 0.30 it smoothed the picture.
+- SDXL Base at 72 tiles above 0.45.
 - Tile seams at full size for 12-tile runs; the eye checks were at reduced size.
 
 ## How to tell it worked
@@ -177,5 +178,6 @@ earlier render, so keep its id and version beside the new one.
 
 ## Related
 
+`hextile.edit.flux2klein`, `hextile.edit.sdxl`, `hextile.edit.sd21` (settings per model),
 `spot`, `tiles`, `upscale`, `post-process`, `hextile.edit.telestyle`,
 `technique.more-tiles-less-strength`, `technique.prompts-for-tile-passes`.

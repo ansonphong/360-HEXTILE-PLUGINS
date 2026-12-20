@@ -54,10 +54,11 @@ plain leading text.
 `prompt.blend.anchor.lock_strength` (Style lock, 0 to 1) pulls every tile away from its
 own directional prompt toward one shared meaning. It is not a style volume knob:
 
-- **0**, the default, is the place to start. The Style Prompts are heard in full.
-- **About 0.25** is for directions that drift apart in look. It costs some of what the
-  directional prompts asked for. At 1 every tile says the same thing.
-- With it above 0, `anchor.use_style_prompt: true` makes your Style Prompts the target.
+- **0** is the place to start: the Style Prompts are heard in full. The builtin
+  `painters-pass` ships 0.25, so send 0 yourself.
+- Raising it has not helped yet. On pictures already in their style, 0.5 looked the same as
+  0. Pushing oil paint onto a photo-like coast with SD 2.1, 0.6 took the paint away, with the Style
+  Prompts in the target or a plain one (`ha9ec99r`, `xps0vazc`). At 1 every tile says the same thing.
 - `anchor.suppress_subjects` (on by default) then also pushes people and faces away.
   Turn it off for a scene with people. Klein has no Style lock.
 
@@ -65,13 +66,22 @@ The controls work best as a set: Style Prompts say how everything looks, the glo
 says what is true everywhere, six or so directional prompts say what is where, and the blend
 joins them so neighbouring tiles agree. `technique.prompts-for-tile-passes` covers the aiming.
 
-To strengthen a style, make the words more definite or raise the pass strength. Strength
-decides how far the repaint may go, so a low-strength finishing pass cannot change the
-medium; settle the style in the seed or an early 12-tile pass.
+## Put the style into the picture first
+
+This matters more than any setting. Where the seed was born in the style, every later pass
+held together in all directions: ink, cut paper, vaporwave, a night photograph, on SDXL, Klein
+and SD 2.1. Where a many-tile pass had to bring in a new style, some tiles took it and their
+neighbours did not. So start the seed with the style words, or change the medium with
+a strong 12-tile pass, and only then refine with many tiles.
+
+"Make it in this style" is then: turn their words into Style Prompts, put them into the
+picture (a new seed, or 12 tiles on the picture they have), look, and finish with the same
+words. To strengthen a style, make the words more definite before raising the strength.
 
 ## When the person names no style
 
-Choose one that suits the scene, say it in a line, and go. Make it a choice someone
+Choose one that suits the scene, say it in a line, and go (`technique.style-variations`
+has several different ways to find one). Make it a choice someone
 could love or dislike; that is how you learn their taste. Vary it between pictures, and
 let scouts differ in style when the style is the open question. Range widely, for example:
 
@@ -100,5 +110,5 @@ above, six directional prompts, 8192x4096:
 - `43rye6dv`, the same with Style lock 0.25: no more style than at 0. A house on the
   cliff disappeared and a spare moon appeared.
 
-The honest limits: one scene, one style, one model. The bold pass also rewrote details
+That was one scene, one style, one model. The bold pass also rewrote details
 (a palm on top of a tower, a bird in the sky), which is strength at work, not style.
