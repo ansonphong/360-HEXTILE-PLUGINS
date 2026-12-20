@@ -89,9 +89,9 @@ P1 left `post_process` as the workflow ships it (see Post Process). The why is i
 seed and prompts, Base (`1q35a19a`) kept far more detail than Inpaint (`g3y38kq1`),
 which came out muddy. Differential diffusion already blends the tile edges, so the
 inpaint model is not needed for that. Also sent in the trials: `flux2_klein` with `flux2-klein-4b`
-(8 steps, guidance 1) and `z_image` with `z-image-turbo-gguf` (9 steps, guidance 0). Set
-`diffusion.scheduler` `flow_euler` as well: the SDXL workflows carry `euler`, which Z-Image
-refuses.
+(8 steps, guidance 1) and `z_image` with `z-image-turbo-gguf` (9 steps, guidance 0). For
+Z-Image also set `diffusion.scheduler` `flow_euler`: the SDXL workflows carry `euler`, which
+it refuses.
 
 **Seed.** Fixing `diffusion.seed` makes a strength or prompt comparison fair. On one
 seed, a small ghost came and went with small strength and guidance changes, so one
