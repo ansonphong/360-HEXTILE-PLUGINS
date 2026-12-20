@@ -46,6 +46,10 @@ refine with 72. `technique.commit-to-a-style` has the words.
   Describe the mark ("dry broken black strokes"), not a thing it could draw.
 - It likes solid, physical styles: cut paper came out crisper and more real than on any
   other model (`g5rzpzw5`).
+- Crisp can tip over. At 12 tiles and 0.70 it drew pencil dots, dashes and stitches on one paper
+  world; an SDXL pass over it (12 tiles, 0.45) removed nearly all of them and kept the folds
+  (`f9zjhnap`, then `7f5kf561`). On a second world the same setting tore the mountains into scraps,
+  and SDXL straight from the upscale did better (`p56sc0rf`, `rxc2nkkp`).
 
 ## Look for
 

@@ -76,18 +76,19 @@ the person's approval for local GPU use; where its crop yaw starts was not check
 - **variations** 1-4. They run one after another, so four take about four times one.
 - **prompt** is local: name what is in this place, plus the scene's light and haze
   so the new thing does not look pasted in.
-- **Say what is there, never what is not.** "Perfectly clear sky, no clouds, no moon, no
-  stars" painted moons; "plain smooth gradient of muted slate blue, soft even haze" gave the
-  empty sky (`4387a271`). In a glasshouse roof full of stray glows, asking for dark sky added
+- **Saying what is there works better than what is not.** "Perfectly clear empty dawn sky ... no
+  clouds, no moon, no stars" painted moons; "plain smooth gradient of muted slate blue, soft even
+  haze, blank uniform air" gave the empty sky (`4387a271`). In a glasshouse roof full of stray glows, asking for dark sky added
   more moons, while one named light worked (`b1eefe3d`, a full moon in cloud) and so did
   covering the place (`9ff71c00`, hanging ferns).
-- **A tiny Spot on empty sky still paints a thing.** At fov 14 and 0.8, plain sky words
-  turned a small white dot into a bigger moon (`2gwh2ard`, discarded). For a speck on an
-  even sky, Clone Spot copies clean sky over it and invents nothing.
+- **A tiny Spot on empty sky can still paint a thing.** Once, at fov 14 and 0.8, plain sky
+  words turned a small white dot into a bigger moon (`2gwh2ard`, discarded). Two other ways for
+  a speck on an even sky: a gentler Spot, or Clone Spot, which copies clean sky over it and
+  invents nothing (it saves at once, so it needs the person's yes first).
 - **Straight up through branches resisted.** Four variations at fov 70-75 and 0.75-0.8, asking
   for open sky, gave giant flowers and a small landscape in the sky; all were discarded and the
   slight tangle kept (`ywdd16tj`). On the same picture a gentler 0.65 at fov 55 mended a hard
-  ledge in the water (`ebaa719f`): there the surroundings already showed what belonged.
+  ledge in the water (`ebaa719f`), perhaps because the surroundings already showed what belonged.
 - **A floor Spot can stop matching its neighbours.** At fov 75 and 0.75 the new ground
   came out bluer and smoother, with bigger stones than the rocks around it (`8d0e75a6`).
   Name the neighbours' colour and stone size, and judge the rim, not just the middle.

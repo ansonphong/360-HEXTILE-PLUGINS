@@ -56,8 +56,9 @@ was not the lever that mattered.
 The same kind of scene, two ways, from 1600x800 scouts: 12 tiles at 0.50 (`h51etafz`) gave
 crisp ferns and one firm style, but leaves and stones grew too large and the place turned
 sparse; 72 tiles at 0.38 (`hv3jprjg`) kept the scale and the crowding, and stayed softer and
-hazier. Few tiles redraw shapes, many tiles fill them. For a crowded scene, one after the other
-is worth trying: 12 for the style, then many at low strength for the density.
+hazier. In these two, few tiles redrew shapes and many tiles filled them. For a crowded scene, compare
+the first pass with the upscale: if things have grown, going back to the upscale with many tiles
+beats polishing the wrong shapes.
 
 ## What the person's kept renders show
 

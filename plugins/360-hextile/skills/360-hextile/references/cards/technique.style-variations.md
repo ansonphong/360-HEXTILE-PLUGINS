@@ -53,6 +53,19 @@ What held it together, as it was done:
 
 It is one picture. Take the way of working from it rather than the purple forest.
 
+## One style, several worlds
+
+Asked for "a series of beautiful alien worlds, with various terrain and colours, following this
+style", with a cut-paper picture, an agent first put the picture into words: "layered cut-paper
+diorama", "folded card shapes with visible paper edges", "soft studio light and shadow". Those
+words never changed. The palette and the place changed completely: violet mushroom lake, mustard
+desert, coral ocean, ice and lime volcanoes. All sixteen roughs looked like one artist's series,
+and the two finished worlds still did (`rxc2nkkp`, `7f5kf561`). Naming the *things* as paper too
+("folded card glaciers", "paper lava rivers") kept the material from slipping.
+
+So a reference picture can travel as words, without a style tool. What words cannot carry is an
+exact hand; for that see `hextile.edit.telestyle`.
+
 ## What the good ones share
 
 - They name **what it is made of**, **how the marks behave** and **a few colours by name**.
@@ -92,5 +105,5 @@ pass of that picture carries the same words.
 ## Honest limits
 
 One seed model, one or two pictures per style, judged by eye. The person liked the variety and
-the consistency of the first set. Later passes were tested on ink, paper, vaporwave and a night
-photograph only (see the model cards). Add to this collection what you and the person discover.
+the consistency of the first set. Later passes were tested on ink, paper, vaporwave, a fantasy
+painting and night and dawn photographs only (see the model cards). Add to this collection what you and the person discover.

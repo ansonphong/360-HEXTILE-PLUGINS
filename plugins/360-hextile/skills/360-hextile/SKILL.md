@@ -7,6 +7,7 @@ description: "Drive 360 Hextile workflows from an AI coding agent. Use when gene
 
 ## How to work fast
 
+- No task yet (a greeting, "what can you do"): welcome the person with `get_guide(name="welcome")` (an older app does not have it: greet them and offer two or three ideas yourself). With a task, however loose, just do it.
 - Older app: when the `shader_edit` tool description does not mention `schema:2`, the app is older than 1.4.0. Ignore the Shader edit addresses on this card and use the ones in `get_guide(name="recipes")`, which always matches the connected app.
 - Orient with `get_live_context(view="focus")` (what's open: workspace, target, document, plus the user's saved agent preferences — follow them unless the user now says otherwise), then one read for the surface: `get_live_context(view="shader")` for the Shader Workshop, `get_live_context` for the Studio, `get_fractal_context` for Fractal.
 - Edit a Shader by `shader_id` with `shader_edit` (one call can batch several edits), no open step, no Save; it saves itself.
