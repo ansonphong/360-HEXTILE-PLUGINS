@@ -62,6 +62,16 @@ Find the command with your real install path in the app's plug menu, top right.
 
 Keep one `hextile` registration. Remove this one before installing the plugin, or the other way round: `claude mcp remove hextile`.
 
+### First steps after connecting
+
+Open 360 Hextile, turn on **Enable MCP** under the plug button, top right, and start a new session in your agent. Then say "Hi, what can you do?" for a short welcome that fits what you have open, or just ask for what you want:
+
+- "Make me a quiet flooded forest at dusk to look around in."
+- "Look at the render I have open and fix the weakest place."
+- "Add a slider to this Shader for how fast the clouds move."
+
+The server also offers ready-made starters (MCP prompts): `welcome`, `make-a-360`, `explore-styles`, `finish-a-render`, `make-a-series`, `build-a-shader` and `help-with-this`. In Claude Code, type `/` and look for `/hextile:welcome (MCP)` and the others. Not every agent shows MCP prompts; where yours does not, saying the same thing in your own words works just as well.
+
 ### Install the optional plugin
 
 The plugin adds the Workflow, Shader, Fractal and upres skills and the Hextile Pipe studio matte tools. Its MCP entry starts `mcp/launch.py`, which hands over to the app's own server when the app has written `%APPDATA%\360-hextile\agent-launch.json`; for apps older than 1.4.0 it runs a frozen 0.6.31 copy.

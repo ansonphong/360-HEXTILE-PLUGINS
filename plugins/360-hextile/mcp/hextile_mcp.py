@@ -589,6 +589,37 @@ _CARD_HEADINGS = (
 _CARD_MANIFEST_KEY = "skills/360-hextile/references/cards/{card_id}.md"
 
 
+# Conversation starters a host can show in its own menu (MCP prompts). They take no
+# arguments: Claude Code splits typed arguments at spaces, which would cut "a quiet lake".
+_PROMPTS: tuple[tuple[str, str, str], ...] = (
+    ("welcome", "Say hello and see what we can do together",
+     "Hi! I just connected 360 Hextile. Look at what I have open and show me a few things we could do "
+     "together. (Guide: get_guide(name=\"welcome\"))"),
+    ("make-a-360", "Make a new 360 picture from an idea",
+     "I'd like to make a new 360 picture. Ask me what I want to see, or suggest a few ideas if I'm not sure. "
+     "Show me some small rough versions first, then finish the one I pick. "
+     "(Guide: get_guide(name=\"make-360\"))"),
+    ("explore-styles", "See one scene in several very different styles",
+     "I'd like to explore styles for a 360 picture. Ask me for a scene, or choose one for me, and show me "
+     "small rough versions that each look completely different, so I can pick a direction. "
+     "(Guide: get_guide(name=\"technique.style-variations\"))"),
+    ("finish-a-render", "Find and fix what is weak in the open render",
+     "Look at the 360 render I have open, all the way round and straight up and down. Tell me what is already "
+     "good and what still looks weak. Then try a fix for the weakest place and show me before and after, so "
+     "I can decide. (Guide: get_guide(name=\"make-360\"))"),
+    ("make-a-series", "Make several 360 pictures that belong together",
+     "I'd like a series of 360 pictures that belong together: one style, different places. Ask me for the "
+     "theme, suggest a style and how many, and tell me roughly how long it will take before you start. "
+     "(Guide: get_guide(name=\"make-360\"))"),
+    ("build-a-shader", "Make a new Shader or change the open one",
+     "I'd like to work on a Shader. If one is open, look at it and suggest three ways to take it further. "
+     "If not, ask me what I'd like to see moving and make a new one. (Guide: get_guide(name=\"recipes\"))"),
+    ("help-with-this", "Get ideas for whatever is open right now",
+     "Look at what I have open in 360 Hextile and tell me in a few words what you see. Then suggest three "
+     "things we could do with it next."),
+)
+
+
 def _card_manifest_files() -> Optional[dict[str, Any]]:
     """The manifest's files map, or None when there is no usable manifest."""
     try:
@@ -5578,32 +5609,37 @@ class HextileMcpServer:
                 msg_id,
                 {
                     "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {"tools": {"listChanged": False}},
+                    "capabilities": {
+                        "tools": {"listChanged": False},
+                        "prompts": {"listChanged": False},
+                    },
                     "serverInfo": {
                         "name": SERVER_NAME,
                         "version": SERVER_VERSION,
                     },
                     "instructions": (
-                        "Orient with get_live_context(view=\"focus\"). When the user does not name a target, they mean "
+                        "On a greeting, vague first message or \"what can you do\": get_guide(name=\"welcome\"); "
+                        "given a task, just do it. "
+                        "Orient with get_live_context(view=\"focus\"). An unnamed target means "
                         "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
                         "Ask only when nothing is open or two things fit equally. Before an action that cannot be undone "
-                        "(delete, overwrite, long render), name the target in one line, then proceed as the user asked. The "
-                        "focus reply also carries the user's saved agent preferences: follow them unless the user now says otherwise. "
-                        "Save a preference at once when the user says always, never or from now on, and confirm in one line. "
+                        "(delete, overwrite, long render), name the target in one line, then proceed. The "
+                        "focus reply carries the user's saved agent preferences: follow them unless they now say otherwise. "
+                        "Save a preference at once on always, never or from now on; confirm in one line. "
                         "When a choice repeats you may ask once, not during a repair; save only on a clear yes, "
                         "dont_ask on a clear no (rules: save_agent_preferences). "
                         "Pictures: one definite style, in several prompt.styles, same words each pass. "
-                        "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader, orient with "
+                        "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader: "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and can batch edits; "
                         "register_shader_update is only for the file-workspace flow. A Shader not on screen takes lease "
                         "{\"holder\":\"agent\",\"generation\":0}; shader_edit needs no open_shader_workspace (read the lease "
                         "there only after a 409 stale_lease). Old-format Shaders and retired addresses return "
-                        "unsupported_version; whole-library Start, Retry and Restore are human actions (per-Shader "
-                        "shader_retry_migration is the shared native retry). For shader_library_needs_update, flagged "
+                        "unsupported_version; whole-library Start, Retry and Restore are human actions (one Shader: "
+                        "shader_retry_migration). For shader_library_needs_update, flagged "
                         "Shaders or the 1.4 library update, follow get_guide(name=\"recipes-detail\") \"Migrate all my "
                         "Shaders\"; never hold the library folder open. A 403 \"No document is open\" or connected:false "
-                        "means nothing is open: do not poll or retry; ask the user to open a document or the Shader "
+                        "means nothing is open: do not poll; ask the user to open a document or the Shader "
                         "Workshop, then try once. Shader write replies carry base: pass it on instead "
                         "of re-reading. Recover a lost reply with the same request_id; for lost_to_human and lease rules "
                         "see get_guide(name=\"workflow-schema\")."
@@ -5620,6 +5656,25 @@ class HextileMcpServer:
 
         if method == "tools/list":
             return self._response(msg_id, {"tools": TOOLS + SHADER_EXTENSION_TOOLS})
+
+        if method == "prompts/list":
+            return self._response(msg_id, {
+                "prompts": [{"name": name, "description": description} for name, description, _text in _PROMPTS],
+            })
+
+        if method == "prompts/get":
+            wanted = params.get("name")
+            for name, description, text in _PROMPTS:
+                if name == wanted:
+                    return self._response(msg_id, {
+                        "description": description,
+                        "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+                    })
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32602, "message": f"Unknown prompt: {wanted}"},
+            }
 
         if method == "tools/call":
             name = params.get("name") or ""
@@ -5687,6 +5742,7 @@ class HextileMcpServer:
             and not sequence_recovery
             and getattr(self.client, "_opener", None) is None
             and name != "call_hextile_api"
+            and name != "get_guide"  # bundled files: the welcome must also answer with the app closed
             and name not in _LOCAL_FILE_DIAGNOSTICS
             and name not in {"shader_get_operation",
                              "shader_get_output_job",
