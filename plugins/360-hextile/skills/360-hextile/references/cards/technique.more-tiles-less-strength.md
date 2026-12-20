@@ -67,8 +67,13 @@ From nine finished renders (`history/formulas.md`):
   42 tiles also at 0.5. Treat the rule as a direction, not a law.
 
 The author's own example of a finishing pass is 72 tiles with FLUX.2 Klein at about
-0.42. No recorded run tests that exact setting yet; in the kept renders Klein at
-0.42 was used on 12-tile faces. If you use it, look at the result before trusting it.
+0.42. One recorded run tests it (`a9gascef`: coastal scene, 8 steps, light and style
+in the global prompt, six directional prompts, 304 s for 72 tiles). The layout held,
+the lighthouse stayed on its cliff and nothing was painted into the sky. Two things
+to look for: faint soft circles in the open sky when you look straight up, and rock
+that reads flat and faceted. That run had the workflow's painterly effect on, so
+judge texture with Post Process effects off. In the kept renders Klein at 0.42 was
+used on 12-tile faces.
 
 ## Reading a result
 
