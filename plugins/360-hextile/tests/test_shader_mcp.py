@@ -2906,7 +2906,7 @@ def test_keyframe_curve_tool_discovery_and_annotations() -> None:
     assert schemas["get_keyframe_curve"]["inputSchema"]["required"] == ["curve_id"]
     assert schemas["delete_keyframe_curve"]["inputSchema"]["required"] == ["curve_id"]
     assert schemas["save_keyframe_curve"]["inputSchema"]["required"] == ["curve"]
-    assert "lost reply" in schemas["save_keyframe_curve"]["description"]
+    assert "read the curve before resending after a lost reply" in schemas["save_keyframe_curve"]["description"].lower()
     for name in ("list_keyframe_curves", "get_keyframe_curve"):
         assert schemas[name]["annotations"] == {"readOnlyHint": True, "destructiveHint": False}
     assert schemas["save_keyframe_curve"]["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
@@ -2998,6 +2998,49 @@ def test_keyframe_curve_list_passes_recovered_and_blocked(tmp_path, monkeypatch)
     error, listed = _curve_call(server, "list_keyframe_curves", {})
     assert not error and listed["blocked"] is False and listed["recovered"]
     assert listed["recovered"].startswith("curves.json.corrupt-")
+
+
+def test_saved_curve_guide_examples_match_closed_schema() -> None:
+    from hextile_mcp import SHADER_EXTENSION_TOOLS, load_guide
+
+    detail = (ROOT / "skills/360-hextile/references/recipes-detail.md").read_text(encoding="utf-8")
+    recipes = (ROOT / "skills/360-hextile/references/recipes.md").read_text(encoding="utf-8")
+    schemas = {tool["name"]: tool["inputSchema"] for tool in (*TOOLS, *SHADER_EXTENSION_TOOLS)}
+    section = detail.split("### Saved curves and Apply curve", 1)[1].split("\n## ", 1)[0]
+    blocks = re.findall(r"```json\n(.*?)```", section, re.S)
+    assert len(blocks) == 4
+    curves = []
+    for block in blocks:
+        request = json.loads(block)
+        if set(request) == {"curve"}:
+            jsonschema.validate(request, schemas["save_keyframe_curve"])
+            curves.append(request["curve"])
+        else:
+            jsonschema.validate(request, schemas["shader_edit"])
+            assert request["edits"][0]["op"] == "curve_apply"
+            curves.append(request["edits"][0]["value"]["curve"])
+    assert [curve["id"] for curve in curves] == ["pump", "pulse", "pump", "rise"]
+    app_path = str(ROOT.parents[2] / "360-HEXTILE-APP")
+    if app_path not in sys.path:
+        sys.path.insert(0, app_path)
+    from backend.modulation.keyframe_curves import validate_curve
+
+    for curve in curves:
+        validate_curve(curve)
+    lines = [line for line in recipes.splitlines()
+             if line.startswith(("- Apply a saved curve", "- Beats to seconds", "- Pumping loop",
+                                 "- Mirrored rise and fall", "- Save and reuse"))]
+    assert len(lines) == 5
+    for text in [*lines, section]:
+        for tool, payload in re.findall(r"`([a-z_]+) (\{[^`]*\})`", text):
+            assert tool in schemas, tool
+            jsonschema.validate(json.loads(payload), schemas[tool])
+    combined = " ".join([section, *lines])
+    for phrase in ('"1/2"', "120 BPM", "Pumping loop", "Mirrored rise and fall", "pingpong",
+                   "save_keyframe_curve", "get_keyframe_curve", "delete_keyframe_curve",
+                   "lost save reply"):
+        assert phrase in combined, phrase
+    assert "Saved curves and Apply curve" in load_guide("recipes-detail")["markdown"]
 
 
 def test_curve_apply_gesture_schema_reply_and_recovery(monkeypatch) -> None:

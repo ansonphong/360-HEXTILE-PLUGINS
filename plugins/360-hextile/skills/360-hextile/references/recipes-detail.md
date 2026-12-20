@@ -187,6 +187,7 @@ If B is inaccessible, keep its row `license_status:"unknown"`, with `evidence:{"
 - Timelines: `shader_edit` gesture edits send `{"op", "address", "value"}` alone in a batch. Create, rename, duplicate, delete, select (`["animation","selected"]`), turn on (`["animation","on"]`) or set length with `timeline_new`, `timeline_rename`, `timeline_duplicate`, `timeline_delete`, `timeline_select`, `timeline_on`, `timeline_length`, `timeline_return_length`, `timeline_import` (optional `parts`), `item_duplicate`.
 - Keys at `["timelines/<id>.json"]` (`key_first` also `["timelines"]` for the playing view): `key_first`, `key_add`, `key_update`, `key_move`, `key_delete`, `key_ease`, `key_stop`, `row_key`, `row_ease`, `row_stop`, `row_distribute`, `keys_mute`, `return_keys`, `curve_read_insert`. Times are exact fraction strings; ids come from a read; the reply carries a `report` per gesture.
 - Source, ownership, transfer and presets: `value_set`, `own_value`, `return_value`, `source_choose`, `hold_steady`, `return_driver`, `driver_edit`, `curves_paste`, `curves_import`, `detached_attach`, `transfer_send`, `timeline_audio`, `preset_apply`, `preset_save`, `look_make`, `look_save`.
+- Saved curves: `curve_apply` applies one inline Curve to a lane's keys; `list_keyframe_curves`, `get_keyframe_curve`, `save_keyframe_curve`, `delete_keyframe_curve` manage the library. Steps and examples: Saved curves and Apply curve below.
 - First animation, one batch (Shader without timelines; `key_first` creates, selects and turns on "Timeline 1"):
   `[{"op":"key_first","address":["timelines"],"value":{"channel":"param/zoom","time":"0","value":0.2,"ease":"ease-in-out"}}]`. Take the timeline id from its `report`, then
   `[{"op":"key_add","address":["timelines/<id>.json"],"value":{"channel":"param/zoom","time":"5/2","value":0.8}},{"op":"selected_range_set","address":["timelines/<id>.json"],"value":{"start":"0","end":"5/2"}}]`.
@@ -219,6 +220,66 @@ A Bézier ease is stored on the key that starts the segment. It shapes the move 
 
 - Back and anticipate: a handle placed at `y < 0` sits below the left key's value and one at `y > 1` above the right key's value (so `y1` sets the out handle, `y2` the in handle). On a rising segment, Back in (`y2 = -0.56`, the in handle's value below the left key's value) dips below the left key's value before arriving; Back out (`y1 = 1.56`, the out handle's value above the right key's value) rises past the right key and settles back; Back in-out does both (`y1 = -0.6`, `y2 = 1.6`). Stored on a rising `0` to `1` segment (`D = 1`): Back in is `out = [0.36, 0]`, `in = [0.66, -1.56]`; Back out is `out = [0.34, 1.56]`, `in = [0.64, 0]`; Back in-out is `out = [0.68, -0.6]`, `in = [0.32, 0.6]`. Anticipate is the same idea by hand: pull the out handle's value back against the move, e.g. `out = [0.3, -0.15]`, `in = [0.7, 0]` on a rising `0` to `1` segment dips slightly below `0` first. On a falling segment the stored offsets flip sign by themselves, because they multiply `D < 0`: Back out's `out = [0.34, -1.56]` overshoots below the lower right key.
 - Overshoot and clamping: overshoot is allowed and stored as written; keys and handles are never refused or changed for it, and any finite `y1`, `y2` is admitted (only the `x1`, `x2` time test can refuse `value_out_of_domain`). With the parameter's `clamp` off, playback plays the curve as drawn. With `clamp` on (the default) playback flattens at the declared `min` and `max`: the value holds at the limit while the curve is beyond it. Stored keys and handles never change with clamping. A formula's `{ "curve": address }` reads the raw curve before the clamp. A parameter with neither `min` nor `max` has nothing to clamp to. Example: gain `0`..`1` with keys `0` and `1` and Back out plays past `1` and holds at `1` while `clamp` is on; with `clamp` off it shows the overshoot.
+
+### Saved curves and Apply curve
+
+A saved Curve is `{kind:"360hextile.curve", schema:1, id, name, keys:[{time, value, ease, stop?}]}` on a unit span: 2 to 256 keys with `time` exact and strictly increasing from `"0"` to `"1"`, `value` in `[-1, 2]` (0 is From, 1 is To, outside is overshoot), the last key `linear` with no `stop`. `id` is `[A-Za-z0-9_-]{1,64}` (built-ins start with `builtin:`); `name` is 1 to 128 UTF-8 bytes. A curve is **closed** when its first and last values are equal.
+
+- Library (built-ins are read-only; My Library upserts by id, last write wins). `list_keyframe_curves {}` returns `{curves:[{id, name, scope, key_count, closed}], recovered, blocked}`: `recovered` names the kept file after a broken `curves.json` was set aside this session, and `blocked` is true when My Library cannot be read (built-ins still work; writes refuse 409 `curves_blocked`). `get_keyframe_curve {"curve_id":"builtin:elastic"}` returns the bare Curve or 404 `curve_not_found`. `save_keyframe_curve` takes one argument object:
+
+  ```json
+  {"curve": {"kind": "360hextile.curve", "schema": 1, "id": "pump", "name": "Pump",
+    "keys": [{"time": "0", "value": 0, "ease": "ease-out"},
+             {"time": "1/4", "value": 1, "ease": "ease-in-out"},
+             {"time": "1", "value": 0, "ease": "linear"}]}}
+  ```
+
+  It answers `{"status":"ok"}` (400 `invalid_curve`, 409 `builtin_read_only`, `curves_cap` or `curves_blocked`). `delete_keyframe_curve {"curve_id":"pump"}` answers `{"status":"ok"}` whether or not it existed. Save and delete answer HTTP 402 `feature_not_licensed` on Standard. After a lost save reply, read the curve with `get_keyframe_curve` before resending: a blind resend can undo a later change.
+- Apply a curve (Pro): `curve_apply` copies the curve into ordinary keys and never links the Shader back to the library, so change the tempo or length and apply again. One `curve_apply` gesture per lane (one per row member in one batch for a row):
+
+  ```json
+  {"schema": 2, "shader_id": "aurora", "request_id": "req-curve-apply",
+   "edits": [{"op": "curve_apply", "address": ["timelines/tl_pulse.json"],
+     "value": {"channel": "param/zoom",
+       "curve": {"kind": "360hextile.curve", "schema": 1, "id": "pulse", "name": "Pulse",
+         "keys": [{"time": "0", "value": 0, "ease": "ease-out"},
+                  {"time": "1/2", "value": 1, "ease": "ease-in"},
+                  {"time": "1", "value": 0, "ease": "linear"}]},
+       "at": "0", "length": "1/2", "repeats": 4, "mirror": "none",
+       "from": 0.2, "to": 0.8, "policy": "replace_span"}}]}
+  ```
+
+  `curve_apply` takes exactly `channel` (one keyable float address), `curve` (inline Curve), `at` (exact seconds where the run starts), `length` (exact seconds per repeat, above 0), `repeats` (1 or more), `mirror` (`none`, `time`, `value` or `pingpong`), `from` and `to` (the real values at curve value 0 and 1), and `policy` (`replace_span`, `merge`, or `null` only on a lane with no keys; otherwise `policy_required`). It writes keys only: the lane's value, driver and mute state stay as they were. `replace_span` removes existing keys in the closed span `[at, at + repeats×length]`; `merge` replaces only keys at a generated time. The reply's `report` row carries `timeline`, `channel`, `policy`, `count`, `key_ids`, `removed` and `changed`; a replay with the same `request_id` returns the recorded result. Refusals: `invalid_request` (malformed curve; an open curve repeated above once without `pingpong`; `time` or `pingpong` on a Hold or Stop; a time the exact form cannot hold), `unknown_address`, `not_keyable` (non-float or non-keyable lane), `value_out_of_domain`, `policy_required`, `key_collision` (a kept Stop reaching into the run or a new Stop reaching a kept key) and `budget_exceeded` (over 2,048 keys in one lane, counted before expanding). The report names the curve; read the keys with `shader_get_asset_state {"shader":{"origin":"user","shaderId":"aurora"},"include":["timelines"]}`.
+- Beats to seconds: beats never reach the door; convert first to one exact fraction, `length = beats×60/BPM`. At 120 BPM one beat is `"1/2"` (in the example above `length:"1/2"` with `repeats:4` spans 2 s): an eighth note is `"1/4"`, two beats `"1"`, a 4-beat bar `"2"`. At 128 BPM one beat is `"15/32"`; at 90 BPM one beat is `"2/3"`.
+- Pumping loop: the closed `pump` curve saved above (0 at both ends, attack in the first quarter, slower decay) applied at 120 BPM with one beat per repeat and eight repeats gives 17 keys from 0 to 4 s:
+
+  ```json
+  {"schema": 2, "shader_id": "aurora", "request_id": "req-curve-pump",
+   "edits": [{"op": "curve_apply", "address": ["timelines/tl_pulse.json"],
+     "value": {"channel": "param/glow",
+       "curve": {"kind": "360hextile.curve", "schema": 1, "id": "pump", "name": "Pump",
+         "keys": [{"time": "0", "value": 0, "ease": "ease-out"},
+                  {"time": "1/4", "value": 1, "ease": "ease-in-out"},
+                  {"time": "1", "value": 0, "ease": "linear"}]},
+       "at": "0", "length": "1/2", "repeats": 8, "mirror": "none",
+       "from": 0, "to": 1, "policy": "replace_span"}}]}
+  ```
+
+  Use `policy:"merge"` to keep the lane's keys at other times; `replace_span` clears the span it covers.
+- Mirrored rise and fall: an open curve repeats only with `mirror:"pingpong"`, which runs each odd repeat reversed, with `ease-in` and `ease-out` swapped and Bézier handles mirrored in time. This rise applied with `length:"1"`, `repeats:2`, `from:0`, `to:1` gives three keys: 0→0, 1→1, 2→0. `mirror:"value"` keeps the timing and flips values upside down (`1 − y`, Bézier value offsets negated); `mirror:"time"` reverses every repeat:
+
+  ```json
+  {"schema": 2, "shader_id": "aurora", "request_id": "req-curve-mirror",
+   "edits": [{"op": "curve_apply", "address": ["timelines/tl_pulse.json"],
+     "value": {"channel": "param/zoom",
+       "curve": {"kind": "360hextile.curve", "schema": 1, "id": "rise", "name": "Rise",
+         "keys": [{"time": "0", "value": 0, "ease": "ease-in-out"},
+                  {"time": "1", "value": 1, "ease": "linear"}]},
+       "at": "0", "length": "1", "repeats": 2, "mirror": "pingpong",
+       "from": 0, "to": 1, "policy": "replace_span"}}]}
+  ```
+
+- Save and reuse: read a built-in with `get_keyframe_curve {"curve_id":"builtin:elastic"}`, or save your own with `save_keyframe_curve` (upsert by id: change keys and save again to update the same curve). Apply either by pasting the Curve object returned by `get_keyframe_curve` into `curve_apply`'s `curve` field — `curve_apply` never takes a curve id. `delete_keyframe_curve` changes no Shader.
 
 ## Shader scalar expression and timeline
 

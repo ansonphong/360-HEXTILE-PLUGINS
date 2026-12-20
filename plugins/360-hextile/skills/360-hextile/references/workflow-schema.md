@@ -153,7 +153,9 @@ also accepts `["timelines"]` for the playing view): `key_first`, `key_add`,
 `return_value`, `source_choose` (`keyframe`, `fixed`, `expression` or
 `{"mapping": id}`), `hold_steady`, `return_driver`, `driver_edit`,
 `curves_paste`, `curves_import`, `detached_attach`, `transfer_send`,
-`timeline_audio`. Preset and
+`timeline_audio`, `curve_apply` (one inline saved Curve into a lane's keys;
+the library tools are `list_keyframe_curves`, `get_keyframe_curve`,
+`save_keyframe_curve`, `delete_keyframe_curve`). Preset and
 Look ops: `preset_apply`, `preset_save`, `look_make`, `look_save`. Selection
 ops on `["scene.json"]` or a timeline: `selected_range_set`, `selected_range_i`
 (`fps`, `playhead`), `selected_range_o`, `selected_range_clear` and
