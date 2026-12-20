@@ -33,6 +33,9 @@ style words first, the same words the later passes will carry as Style Prompts.
 - GPU memory. `get_seed_memory_advice` with `lora_path`, `width`, `height` (a
   listed preset) returns the GPU status and the app's own `risk` (`normal`,
   `caution`, `high`, `unknown`) separately. It is advice, not a guarantee.
+- System memory too. The Qwen 360 LoRA at 2048 x 1024 took free RAM from 25 GB to nothing
+  while loading, on a 24 GB card, and was stopped. SDXL is the light choice; offer Qwen only
+  where far more than 25 GB of RAM is free.
 - No separate approval: the person's request for a picture is the approval to make
   a seed, so the chosen options are stated, not re-confirmed.
 - Refusals name the cause: a licence gate (402), the seed source switched off in

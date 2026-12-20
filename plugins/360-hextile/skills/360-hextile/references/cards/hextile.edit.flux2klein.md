@@ -5,7 +5,7 @@ synopsis: FLUX.2 Klein as a tile-pass model: the boldest hand for line, shape an
 ## What it is good at
 
 Klein draws. It turns soft shapes into crisp, deliberate ones and follows the Style
-Prompts harder than SDXL does. It is quick: 12 tiles took 43 s at 6400x3200.
+Prompts harder than SDXL does. It is quick: 12 tiles took 43 to 93 s at 6400x3200.
 
 Reach for it when a picture has a good composition and a graphic or illustrated style
 that should look more certain. Reach for SDXL (`hextile.edit.sdxl`) when the layout has
@@ -14,8 +14,8 @@ to stay put and only deepen.
 ## Settings
 
 `"pipeline": "flux2_klein"`, `"diffusion": {"model": "flux2-klein-4b", "num_inference_steps": 8,
-"guidance_scale": 1, "scheduler": "flow_euler", "strength": ...}`. It runs at guidance 1, so a
-negative prompt has nothing to push against: say what you want, not what you do not want.
+"guidance_scale": 1, "scheduler": "flow_euler", "strength": ...}`. Klein never reads a
+negative prompt, at any guidance: say what you want, not what you do not want.
 Klein hears Style Prompts through the semantic blend and has no Style lock.
 
 | Job | Tiles | Strength | What it did |
@@ -41,12 +41,17 @@ refine with 72. `technique.commit-to-a-style` has the words.
   put suns along the whole horizon (`yqyr7cqy`). Moved to the one direction that has the
   sun, with "cosmic dusk" as the global prompt, nearly all of them went (`zytmab4m`).
 - For a direction that should stay quiet, name the quiet: "plain orange gradient sky".
-- Two or three Style Prompts: medium, handling, palette.
+- Klein takes words literally. "Dry calligraphic brushstrokes" made it write large characters
+  over the water of an ink landscape (`f1fap91j`), and the negative prompt cannot stop it.
+  Describe the mark ("dry broken black strokes"), not a thing it could draw.
+- It likes solid, physical styles: cut paper came out crisper and more real than on any
+  other model (`g5rzpzw5`).
 
 ## Look for
 
 Extra suns, moons and floating mountains in the sky; pale tile-sized arcs in flat
-gradients; a river or ridge that stops at a straight edge. One wrong place is a job for
+gradients; a river or ridge that stops at a straight edge; writing; small things turned into
+other things (lantern reflections became lily pads in `99r05883`). One wrong place is a job for
 `spot`, not another pass.
 
 ## What was measured
@@ -54,7 +59,8 @@ gradients; a river or ridge that stops at a straight edge. One wrong place is a 
 One vaporwave scene, 6400x3200, seed 7, Post Process off: `zytmab4m` (12, 0.70, 43 s),
 `ddchw1n7` (72, 0.60, 232 s), `2s3dyn20` (72, 0.75, 263 s), `9z0hhc83` (12, 0.85, 56 s),
 `yeje2p4t` (72, 0.40, 153 s). The person called 72 at 0.60 right for a light style pass
-and 0.40 too low. Photographic scenes are in `tile-pass`.
+and 0.40 too low. Three more worlds at 12 tiles and 0.70: ink, cut paper and a night
+photograph, the runs named above; layout and style held in all three. A coast is in `tile-pass`.
 
 ## Related
 
