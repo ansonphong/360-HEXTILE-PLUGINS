@@ -101,6 +101,19 @@ stayed on its cliff.
   pavement, a trickle of water on "dry" sand, a lamp lying on the marble floor, a
   fern in a pit. Most sat near the bottom pole. The engine defaults protect the sky;
   they do not protect the ground from a subject-heavy global prompt.
+- Settings did not fix those ground ghosts. On the street scene, same seed: lower
+  guidance left the toy car (`nw17sg0a`), strength 0.40 removed it (`8kx1m8rs`),
+  0.40 with guidance 5 brought it back (`yspf4q83`). It comes and goes by chance.
+- The prompt layout did. Light and style in the global prompt, subjects in four
+  horizon prompts: street clean (`j2krm4qe`), canyon down to two small marks
+  (`58akk3xv`).
+- Name the plain surfaces too. The hall with no floor entry drew new sketch-like
+  shapes across the marble (`w9brww5g`), worse than the first ghosts. Adding a
+  ceiling entry and a floor entry ("polished patterned marble floor") gave a clean
+  floor (`yf2rj5d8`). A floor left to a style-only global prompt gets invented on.
+- Automatic captions per direction are not a shortcut here. Looking straight up or
+  down they made subjects up ("a stack of books", "a hand holding food"). Write the
+  sky and ground entries yourself from the pictures.
 
 ## Signs to look for after a pass
 
