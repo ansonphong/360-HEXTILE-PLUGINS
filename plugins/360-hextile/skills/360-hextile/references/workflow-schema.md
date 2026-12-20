@@ -27,13 +27,13 @@ Retired render-time `input.source` values (`pattern`, `360_lora`, `solid_color`,
 
 ## Style Prompt
 
-The text of every enabled `prompt.styles` entry is added to the end of the prompt, after the style words of enabled LoRAs:
+The text of every enabled `prompt.styles` entry goes at the start of the prompt, after the style words of enabled LoRAs. Two to four short entries work well (`technique.commit-to-a-style`):
 
 ```json
 {"prompt": {"global": "a lantern-lit harbor", "styles": [{"text": "concept art"}, {"text": "pointillism", "enabled": false}]}}
 ```
 
-This renders `a lantern-lit harbor, concept art`. A pass can carry its own `prompt.styles`, which replaces the root list for that pass. A LoRA entry adds its `style_prompt` unless `inject_style` is `false`.
+This renders `concept art, a lantern-lit harbor`. A pass can carry its own `prompt.styles`, which replaces the root list for that pass. A LoRA entry adds its `style_prompt` unless `inject_style` is `false`. Semantic blend (`prompt.blend.semantic`, on by default) hears the Style Prompt too. `prompt.blend.anchor.lock_strength` (Style lock, default 0) pulls tiles toward one shared meaning at the cost of their directional prompts; leave it at 0 unless directions drift apart.
 
 ## Warnings
 

@@ -2241,7 +2241,9 @@ TOOLS: list[dict[str, Any]] = [
         "Use to start a render from a workflow template. Pass exactly one of workflow_id or document, "
         "plus overrides with only the fields to change (the server merges and validates). Arrays replace "
         "wholesale, so adding a LoRA means sending the whole list. dry_run:true only validates (same as "
-        "validate_config). Returns run_id for get_status. No confirm argument. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
+        "validate_config). An AI image pass commits to one style: two to four overrides.prompt.styles entries (medium, handling, "
+        "palette); the app puts them first in every tile's prompt. Card: get_guide(name=\"technique.commit-to-a-style\"). "
+        "Returns run_id for get_status. No confirm argument. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {
                 "type": "string",
@@ -2434,7 +2436,7 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "generate_seed",
         "Use to make 360-LoRA seed images. Required: request_id (a fresh UUID), prompt, lora_path and "
-        "base_model (both from list_360_loras). Optional n, size, steps, seed and so on. Returns job_id; "
+        "base_model (both from list_360_loras). Start the prompt with the style words (medium, handling, palette). Optional n, size, steps, seed and so on. Returns job_id; "
         "poll get_seed_job for image paths and seeds. Card: get_guide(name=\"hextile.lora360\").",
         {
             "request_id": {
@@ -5638,25 +5640,26 @@ class HextileMcpServer:
                     },
                     "instructions": (
                         "Orient with get_live_context(view=\"focus\"). When the user does not name a target, they mean "
-                        "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula', which is open.\"). "
-                        "Ask only when nothing is open or two open things fit equally. Before an action that cannot be undone "
+                        "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
+                        "Ask only when nothing is open or two things fit equally. Before an action that cannot be undone "
                         "(delete, overwrite, long render), name the target in one line, then proceed as the user asked. The "
                         "focus reply also carries the user's saved agent preferences: follow them unless the user now says otherwise. "
                         "Save a preference at once when the user says always, never or from now on, and confirm in one line. "
-                        "When a choice repeats, ask one light optional question at the end of a normal reply; save only on yes, "
+                        "When a choice repeats, ask one light question at the end of a reply; save only on yes, "
                         "and add it to dont_ask on no (rules: save_agent_preferences). "
+                        "Pictures: commit to one style, in several prompt.styles; same words each pass. "
                         "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader, orient with "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
-                        "paths, exact fraction times); it saves itself and one call can batch several edits; "
+                        "paths, exact fraction times); it saves itself and can batch edits; "
                         "register_shader_update is only for the file-workspace flow. A Shader not on screen takes lease "
-                        "{\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace for it (read the lease "
+                        "{\"holder\":\"agent\",\"generation\":0}; do not call open_shader_workspace (read the lease "
                         "there only after a 409 stale_lease). Old-format Shaders and retired addresses return "
                         "unsupported_version; whole-library Start, Retry and Restore are human actions (per-Shader "
                         "shader_retry_migration is the shared native retry). For shader_library_needs_update, flagged "
                         "Shaders or the 1.4 library update, follow get_guide(name=\"recipes-detail\") \"Migrate all my "
                         "Shaders\"; never hold the library folder open. A 403 \"No document is open\" or connected:false "
                         "means nothing is open: do not poll or retry; ask the user to open a document or the Shader "
-                        "Workshop, then try once. Every Shader write reply carries base: pass it to the next write instead "
+                        "Workshop, then try once. Shader write replies carry base: pass it on instead "
                         "of re-reading. Recover a lost reply with the same request_id; for lost_to_human and lease rules "
                         "see get_guide(name=\"workflow-schema\")."
                     ),

@@ -11,7 +11,8 @@ number. The result is a set of plain image files, not a render. They have no
 versions and no undo; a workflow can take one of them as its input file.
 
 A seed takes **one prompt**. There is no Style Prompt, no directional or tile
-prompts and no passes: medium, palette and subject all live in the one string.
+prompts and no passes: medium, palette and subject all live in the one string. Put the
+style words first, the same words the later passes will carry as Style Prompts.
 
 ## Use it when / not when
 

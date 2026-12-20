@@ -73,7 +73,7 @@ for wins; if the card cannot hold it, say so and offer the nearest. A first gues
 
 | Card memory | Seed | Finishing | Usual size | Evidence |
 |---|---|---|---|---|
-| 24 GB and up | 360 Redmond (SDXL) | SDXL passes; FLUX.2 Klein on 12-tile faces | 8K | partly recorded (RTX 4090/5090); FLUX.2 at 8K unproven |
+| 24 GB and up | 360 Redmond (SDXL) | SDXL passes; FLUX.2 Klein on 12-tile faces | 8K | partly recorded (RTX 4090); FLUX.2 at 8K unproven |
 | 12 to under 24 GB | 360 Redmond (SDXL) | SDXL passes | 6K to 8K | unproven |
 | 8 to under 12 GB | LatentLabs360 (SD 1.5) | SD 1.5 passes | 5K to 6K | unproven |
 | Under 8 GB | Import an image | Upscale and Spot only | what the upscale allows | unproven |
@@ -82,22 +82,22 @@ for wins; if the card cannot hold it, say so and offer the nearest. A first gues
 
 Keep a short brief in the conversation: subject; what the viewer discovers while
 turning; the one light source and its direction; palette; mood; medium. Every picture
-has a chosen aesthetic, since "no style" comes out as the model's average. Named: go
-deep. Unsure: offer three or four, a line each. Nothing said: choose, say why, go on.
+commits to one definite style, photoreal included; "no style" comes out as the model's
+average. Named: go deep. Unsure: offer three or four, a line each. Nothing said: pick an
+interesting one, say why, go on, and vary it between pictures to learn what they like.
 
 A way to think, yours to reshape: commit to the look in three lines. (1) The
 experience intended. (2) Two or three visible qualities that would show it. (3) What
 would ruin it. "Quiet winter dusk. Broad blue shadows with one amber window. Reject
 crunchy detail that breaks the stillness." Later judgments use lines 2 and 3.
 
-Carry the look through each stage: style words in the seed's one prompt; the Style
-Prompt (`prompt.styles`), model and strength in passes. Local Spot and directional
-prompts name only what is there, or the directions drift apart. One sun: "sun behind the
-subject" in every direction paints several. A strong Style Prompt repaints the whole
-scene every pass; if the scout has the look, leave it off. A reference image's look goes
-into the three lines (`describe_image` gives words, with the person's GPU approval:
-content stays, style goes to the Style Prompt); `hextile.edit.telestyle` approximates it
-softly. A series shares one look, differs in subject, terrain and palette; scout each.
+Write the style as two to four short Style Prompts (`prompt.styles`: medium, handling,
+palette). They lead every prompt; start the seed's prompt with the same words and keep them
+exact in each pass (`technique.commit-to-a-style`). Directional prompts name only what is
+there. One sun: "sun behind the subject" in every direction paints several. A reference
+image's style goes into those words, its content stays out (`describe_image` gives words, with
+the person's GPU approval; `hextile.edit.telestyle` approximates it softly). A series shares
+the style, differs in subject, terrain and arrangement.
 
 ## Three decisions, as questions
 
