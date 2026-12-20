@@ -165,7 +165,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 221 tools
+### `hextile` MCP server — 225 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -473,6 +473,18 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `import_palettes` | Import JSON, ASE, GPL or hex palettes from text or a path. |
 | `export_palettes` | Export JSON, ASE, GPL or hex palettes to text or a path. |
 | `delete_palettes` | Destructively remove exact palette ids at a revision. |
+
+</details>
+
+<details>
+<summary><strong>Keyframe curves</strong> (4)</summary>
+
+| Tool | What it does |
+|:--|:--|
+| `list_keyframe_curves` | List built-in and My Library saved Curves with recovered and blocked flags. |
+| `get_keyframe_curve` | Read one saved Curve by curve_id. |
+| `save_keyframe_curve` | Upsert one Curve in My Library by id (Pro; read before resending after a lost reply). |
+| `delete_keyframe_curve` | Delete one curve_id from My Library (Pro; built-in ids are read-only). |
 
 </details>
 

@@ -12,6 +12,7 @@ import io
 import re
 import asyncio
 import urllib.error
+import urllib.parse
 from copy import deepcopy
 
 import jsonschema
@@ -2840,6 +2841,163 @@ def test_get_shader_update_recovery_accepts_gesture_report_and_timeline_rows(mon
     result = client.get_shader_update(_package_args())
     assert len(result["merge"]) == 3000
     assert sent == [("GET", "/api/shaders/aurora/updates/req-1", None)]
+
+
+class _CurvesResponse:
+    status = 200
+
+    def __init__(self, payload: bytes):
+        self.raw = payload
+
+    def read(self):
+        return self.raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return None
+
+
+def _curves_mcp(tmp_path, monkeypatch, tier: str):
+    app_path = str(ROOT.parents[2] / "360-HEXTILE-APP")
+    if app_path not in sys.path:
+        sys.path.insert(0, app_path)
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend import config
+    from backend.api.routes.curves import router
+    from backend.services import curves_store as store
+
+    monkeypatch.setattr(config, "USER_DATA_DIR", tmp_path)
+    monkeypatch.setenv("DEV_LICENSE_TIER", tier)
+    store._RECOVERED.clear()
+    app = FastAPI()
+    app.include_router(router)
+    native = TestClient(app)
+    seen = []
+
+    def opener(req, timeout=None):
+        url = urllib.parse.urlsplit(req.full_url)
+        body = json.loads(req.data) if req.data else None
+        if url.path == "/api/agent/events":
+            return _CurvesResponse(b"{}")
+        seen.append((req.get_method(), url.path, body))
+        response = native.request(req.get_method(), url.path, json=body)
+        if response.status_code >= 400:
+            raise urllib.error.HTTPError(req.full_url, response.status_code, "native refusal", {},
+                                         io.BytesIO(response.content))
+        return _CurvesResponse(response.content)
+
+    return HextileMcpServer(client=Client(opener=opener)), seen
+
+
+def _curve_call(server, name, args):
+    result = server.call_tool(name, args)
+    return result["isError"], json.loads(result["content"][0]["text"])
+
+
+def test_keyframe_curve_tool_discovery_and_annotations() -> None:
+    schemas = {tool["name"]: tool for tool in TOOLS}
+    for name in ("list_keyframe_curves", "get_keyframe_curve", "save_keyframe_curve", "delete_keyframe_curve"):
+        assert schemas[name]["inputSchema"]["additionalProperties"] is False
+        assert schemas[name]["inputSchema"]["type"] == "object"
+    assert schemas["list_keyframe_curves"]["inputSchema"]["properties"] == {}
+    assert schemas["get_keyframe_curve"]["inputSchema"]["required"] == ["curve_id"]
+    assert schemas["delete_keyframe_curve"]["inputSchema"]["required"] == ["curve_id"]
+    assert schemas["save_keyframe_curve"]["inputSchema"]["required"] == ["curve"]
+    assert "lost reply" in schemas["save_keyframe_curve"]["description"]
+    for name in ("list_keyframe_curves", "get_keyframe_curve"):
+        assert schemas[name]["annotations"] == {"readOnlyHint": True, "destructiveHint": False}
+    assert schemas["save_keyframe_curve"]["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
+    assert schemas["delete_keyframe_curve"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True}
+    curve = _sample_curve()
+    jsonschema.validate({"curve": curve}, schemas["save_keyframe_curve"]["inputSchema"])
+    for bad in ({**curve, "extra": 1}, {**curve, "keys": curve["keys"][:1]},
+                {**curve, "keys": [{**key, "ease": "bounce"} for key in curve["keys"]]}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({"curve": bad}, schemas["save_keyframe_curve"]["inputSchema"])
+    server = HextileMcpServer(client=Client(opener=lambda *args, **kwargs: None))
+    listed = [tool["name"] for tool in server.handle_rpc(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})["result"]["tools"]]
+    assert {"list_keyframe_curves", "get_keyframe_curve", "save_keyframe_curve", "delete_keyframe_curve"} <= set(listed)
+
+
+def test_keyframe_curve_tools_wire_routes_and_refusals(tmp_path, monkeypatch) -> None:
+    server, seen = _curves_mcp(tmp_path, monkeypatch, "PRO")
+    error, listed = _curve_call(server, "list_keyframe_curves", {})
+    assert not error
+    assert [row["id"] for row in listed["curves"]] == ["builtin:bounce", "builtin:elastic"]
+    assert listed["recovered"] is None and listed["blocked"] is False
+    assert seen[-1][0:2] == ("GET", "/api/curves")
+
+    error, bounce = _curve_call(server, "get_keyframe_curve", {"curve_id": "builtin:bounce"})
+    assert not error and bounce["id"] == "builtin:bounce"
+    assert seen[-1][0:2] == ("GET", "/api/curves/builtin%3Abounce")
+    error, missing = _curve_call(server, "get_keyframe_curve", {"curve_id": "missing"})
+    assert error and missing["status_code"] == 404 and missing["code"] == "curve_not_found"
+    assert missing["message"] == "Curve 'missing' was not found."
+
+    curve = _sample_curve()
+    error, saved = _curve_call(server, "save_keyframe_curve", {"curve": curve})
+    assert not error and saved == {"status": "ok"}
+    assert seen[-1][0:2] == ("PUT", "/api/curves/pulse")
+    assert seen[-1][2] == curve
+    assert _curve_call(server, "list_keyframe_curves", {})[1]["curves"][-1] == {
+        "id": "pulse", "name": "Pulse", "scope": "library", "key_count": 3, "closed": True}
+    assert _curve_call(server, "get_keyframe_curve", {"curve_id": "pulse"})[1] == curve
+
+    bad = _sample_curve(keys=[{**key, "ease": "ease-in"} for key in _sample_curve()["keys"]])
+    error, invalid = _curve_call(server, "save_keyframe_curve", {"curve": bad})
+    assert error and invalid["status_code"] == 400 and invalid["code"] == "invalid_curve"
+    error, readonly = _curve_call(server, "save_keyframe_curve", {"curve": _sample_curve(id="builtin:bounce")})
+    assert error and readonly["status_code"] == 409 and readonly["code"] == "builtin_read_only"
+    error, blocked = _curve_call(server, "delete_keyframe_curve", {"curve_id": "builtin:bounce"})
+    assert error and blocked["status_code"] == 409 and blocked["code"] == "builtin_read_only"
+
+    error, deleted = _curve_call(server, "delete_keyframe_curve", {"curve_id": "pulse"})
+    assert not error and deleted == {"status": "ok"}
+    assert seen[-1][0:2] == ("DELETE", "/api/curves/pulse")
+    assert _curve_call(server, "delete_keyframe_curve", {"curve_id": "pulse"})[1] == {"status": "ok"}
+    error, gone = _curve_call(server, "get_keyframe_curve", {"curve_id": "pulse"})
+    assert error and gone["code"] == "curve_not_found"
+
+    before = len(seen)
+    error, unexpected = _curve_call(server, "get_keyframe_curve", {"curve_id": "pulse", "extra": 1})
+    assert error and unexpected["code"] == "invalid_arguments" and len(seen) == before
+    error, empty = _curve_call(server, "get_keyframe_curve", {})
+    assert error and empty["code"] == "invalid_arguments" and len(seen) == before
+
+
+def test_keyframe_curve_writes_pass_through_standard_402(tmp_path, monkeypatch) -> None:
+    server, seen = _curves_mcp(tmp_path, monkeypatch, "STD")
+    error, refused = _curve_call(server, "save_keyframe_curve", {"curve": _sample_curve()})
+    assert error and refused["status_code"] == 402 and refused["code"] == "feature_not_licensed"
+    assert seen[-1][0:2] == ("PUT", "/api/curves/pulse")
+    error, refused = _curve_call(server, "delete_keyframe_curve", {"curve_id": "missing"})
+    assert error and refused["status_code"] == 402 and refused["code"] == "feature_not_licensed"
+    assert not (tmp_path / "curves.json").exists()
+    assert not _curve_call(server, "list_keyframe_curves", {})[0]
+    assert not _curve_call(server, "get_keyframe_curve", {"curve_id": "builtin:bounce"})[0]
+
+
+def test_keyframe_curve_list_passes_recovered_and_blocked(tmp_path, monkeypatch) -> None:
+    server, _seen = _curves_mcp(tmp_path, monkeypatch, "PRO")
+    target = tmp_path / "curves.json"
+    target.write_text(json.dumps({
+        "document_type": "hextile.curves", "format_version": 2, "created_with": "future",
+        "schema_version": 1, "curves": [],
+    }), encoding="utf-8")
+    error, listed = _curve_call(server, "list_keyframe_curves", {})
+    assert not error and listed["blocked"] is True and listed["recovered"] is None
+    error, blocked = _curve_call(server, "get_keyframe_curve", {"curve_id": "mine"})
+    assert error and blocked["status_code"] == 409 and blocked["code"] == "curves_blocked"
+    assert [row["id"] for row in listed["curves"]] == ["builtin:bounce", "builtin:elastic"]
+
+    target.write_text("{not json", encoding="utf-8")
+    error, listed = _curve_call(server, "list_keyframe_curves", {})
+    assert not error and listed["blocked"] is False and listed["recovered"]
+    assert listed["recovered"].startswith("curves.json.corrupt-")
 
 
 def test_curve_apply_gesture_schema_reply_and_recovery(monkeypatch) -> None:

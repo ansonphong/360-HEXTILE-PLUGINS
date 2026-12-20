@@ -221,6 +221,10 @@ EXPECTED_TOOLS = (
     "import_palettes",
     "export_palettes",
     "delete_palettes",
+    "list_keyframe_curves",
+    "get_keyframe_curve",
+    "save_keyframe_curve",
+    "delete_keyframe_curve",
     "look_at_render",
     "try_edit",
     "finish_edit",
@@ -457,7 +461,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 166 and len(SHADER_EXTENSION_TOOLS) == 55
+    assert len(TOOLS) == 170 and len(SHADER_EXTENSION_TOOLS) == 55
 
 
 def test_trusted_local_file_contract() -> None:

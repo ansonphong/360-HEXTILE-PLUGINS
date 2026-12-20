@@ -22,6 +22,7 @@ import queue
 import threading
 import time
 import traceback
+import urllib.parse
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
@@ -232,6 +233,10 @@ TOOL_NAMES = (
     "import_palettes",
     "export_palettes",
     "delete_palettes",
+    "list_keyframe_curves",
+    "get_keyframe_curve",
+    "save_keyframe_curve",
+    "delete_keyframe_curve",
     "look_at_render",
     "try_edit",
     "finish_edit",
@@ -243,6 +248,8 @@ _READ_ONLY = frozenset(
     {
         "list_palettes",
         "generate_colors",
+        "list_keyframe_curves",
+        "get_keyframe_curve",
         "list_hotkeys",
         "inspect_hotkey",
         "list_workflows",
@@ -332,6 +339,8 @@ _MUTATING = frozenset(
         "import_palettes",
         "export_palettes",
         "delete_palettes",
+        "save_keyframe_curve",
+        "delete_keyframe_curve",
         "update_app_preferences",
         "save_agent_preferences",
         "clear_disposable_cache",
@@ -433,6 +442,7 @@ _DESTRUCTIVE = frozenset(
     {
         "delete_reframe_shot",
         "delete_palettes",
+        "delete_keyframe_curve",
         "remove_queued_pass",
         "call_hextile_api",
         "clear_disposable_cache",
@@ -4693,6 +4703,22 @@ _PALETTE_TOOLS = [
     _tool_def("delete_palettes", "Destructively delete the named palette ids from global or project. Pass revision from last list/write. Returns next revision and deleted ids/count. Confirm the exact ids before calling; after a lost reply list before retrying.",
               {"scope": _PALETTE_SCOPE, "revision": _PALETTE_REVISION, "ids": _PALETTE_IDS}, ["scope", "revision", "ids"]),
 ]
+_CURVE_ID = {"type": "string", "minLength": 1, "maxLength": 128,
+             "description": "Curve id from list_keyframe_curves, e.g. builtin:elastic."}
+_KEYFRAME_CURVE_TOOLS = [
+    _tool_def("list_keyframe_curves",
+              "Read saved Curves: built-ins (read-only) then My Library. Returns curves [{id, name, scope, key_count, closed}], recovered (the kept file name when the saved-curves file could not be read this session) and blocked (true while My Library cannot be read and writes are refused). Built-ins stay usable either way.",
+              {}),
+    _tool_def("get_keyframe_curve",
+              "Read one saved Curve by curve_id from list_keyframe_curves. Returns the Curve {kind:\"360hextile.curve\", schema:1, id, name, keys:[{time, value, ease, stop?}]} on a unit span. 404 curve_not_found; 409 curves_blocked when My Library is unreadable (never 404, so a blocked file is not mistaken for a deleted curve).",
+              {"curve_id": _CURVE_ID}, ["curve_id"]),
+    _tool_def("save_keyframe_curve",
+              "Save one Curve in My Library (upsert by id, last write wins). Pass curve {kind:\"360hextile.curve\", schema:1, id, name, keys:[{time, value, ease, stop?}]} with 2 to 256 keys on the unit span: times strictly increasing from \"0\" to \"1\", values in [-1, 2], last key linear with no stop. Returns {status:\"ok\"}. After a lost reply, read the curve with get_keyframe_curve before resending: a blind resend can undo a later change. 400 invalid_curve; 409 builtin_read_only, curves_cap or curves_blocked; HTTP 402 feature_not_licensed on Standard.",
+              {"curve": _GESTURE_CURVE}, ["curve"]),
+    _tool_def("delete_keyframe_curve",
+              "Delete one curve_id from My Library. Returns {status:\"ok\"} whether or not it existed. Built-in ids refuse 409 builtin_read_only; 409 curves_blocked when My Library cannot be read; HTTP 402 feature_not_licensed on Standard.",
+              {"curve_id": _CURVE_ID}, ["curve_id"]),
+]
 
 TOOLS.insert(0, _tool_def("call_hextile_api", "Use to call a Hextile app endpoint that no named tool covers. Pass method, a relative /api/... "
                                               "path (or GET /openapi.json), optional query and body. Prefer a named tool when one exists. "
@@ -4780,6 +4806,7 @@ _AGENT_EDIT_TOOLS = [
     ),
 ]
 TOOLS.extend(_PALETTE_TOOLS)
+TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
 assert {t["name"] for t in TOOLS} == set(TOOL_NAMES)
 assert _READ_ONLY | _MUTATING == set(TOOL_NAMES)
@@ -5278,6 +5305,7 @@ _CLOSED_ARGUMENT_KEYS = {
     "get_sequence_working_copy": frozenset({"job_id"}),
     "cancel_sequence_working_copy": frozenset({"job_id"}),
     **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _PALETTE_TOOLS},
+    **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _KEYFRAME_CURVE_TOOLS},
     "get_app_preferences": frozenset(),
     "update_app_preferences": frozenset({"changes"}),
     "get_agent_preferences": frozenset(),
@@ -5381,6 +5409,7 @@ class HextileMcpServer:
             "get_processor_schema": self._get_processor_schema,
             "get_plugin_catalog": self._get_plugin_catalog,
             **{name: (lambda args, name=name: self._palette_tool(name, args)) for name in ('list_palettes', 'generate_colors', 'save_palettes', 'move_palettes', 'rename_palette_group', 'copy_palettes', 'import_palettes', 'export_palettes', 'delete_palettes')},
+            **{name: (lambda args, name=name: self._keyframe_curve_tool(name, args)) for name in ('list_keyframe_curves', 'get_keyframe_curve', 'save_keyframe_curve', 'delete_keyframe_curve')},
             "get_app_preferences": self._get_app_preferences,
             "update_app_preferences": self._update_app_preferences,
             "get_agent_preferences": self._get_agent_preferences,
@@ -6152,6 +6181,26 @@ class HextileMcpServer:
             body["old"] = body.pop("group")
             body["new"] = body.pop("to")
         return self.client.palette_request(method, path, body)
+
+    def _keyframe_curve_tool(self, name: str, args: dict[str, Any]) -> Any:
+        if name == "list_keyframe_curves":
+            return self.client.curves_request("GET", "")
+        if name == "save_keyframe_curve":
+            curve = args.get("curve")
+            curve_id = curve.get("id") if isinstance(curve, dict) else None
+            if type(curve_id) is not str or not curve_id or len(curve_id) > 128:
+                raise HextileClientError("curve must be an object with a string id", kind="other",
+                                         status_code=422, code="invalid_arguments")
+            return self.client.curves_request(
+                "PUT", "/" + urllib.parse.quote(curve_id, safe=""), curve)
+        curve_id = args.get("curve_id")
+        if type(curve_id) is not str or not curve_id or len(curve_id) > 128:
+            raise HextileClientError("curve_id must be a non-empty string", kind="other",
+                                     status_code=422, code="invalid_arguments")
+        encoded = urllib.parse.quote(curve_id, safe="")
+        if name == "get_keyframe_curve":
+            return self.client.curves_request("GET", "/" + encoded)
+        return self.client.curves_request("DELETE", "/" + encoded)
 
     def _get_app_preferences(self, args: dict[str, Any]) -> Any:
         _closed_tool_args(args, _CLOSED_ARGUMENT_KEYS["get_app_preferences"])

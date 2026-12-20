@@ -116,6 +116,10 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `import_palettes` | Import JSON, ASE, GPL or hex by absolute path or text into global/project | **yes** |
 | `export_palettes` | Export JSON, ASE, GPL or hex as text or to an absolute path (ASE needs path) | **yes** |
 | `delete_palettes` | Destructively remove exact palette ids with current revision | **yes** |
+| `list_keyframe_curves` | List built-in and My Library saved Curves ({id, name, scope, key_count, closed}) with recovered/blocked flags | no |
+| `get_keyframe_curve` | Read one saved Curve by curve_id (built-in or My Library) | no |
+| `save_keyframe_curve` | Upsert one Curve in My Library by id; read it before resending after a lost reply | **yes** |
+| `delete_keyframe_curve` | Delete one curve_id from My Library (built-in ids are read-only) | **yes** |
 | `call_hextile_api` | Call the configured local native API with GET/POST/PATCH/PUT/DELETE at `/api/...`, or GET `/openapi.json`; optional query/body JSON. Named tools remain preferred. | **yes** |
 | `get_capabilities` | Handshake before a session | no |
 | `get_config_schema` | Read one workflow config model's JSON schema, or the name index when `model` is omitted. PromptSettings uses the wire field `global`. Not the current file, not `/api/config`, and not `validate_config` | no |

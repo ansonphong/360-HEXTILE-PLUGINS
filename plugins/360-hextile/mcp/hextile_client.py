@@ -5428,6 +5428,27 @@ class Client:
                     exc.recovery_values = {"revision": revision}
             raise
 
+    def curves_request(self, method: str, path: str, body: Optional[Mapping[str, Any]] = None) -> Any:
+        """Proxy one saved-curve route, preserving its typed refusal code and message."""
+        try:
+            return self.request_json(method, f"/api/curves{path}", body)
+        except HextileClientError as exc:
+            try:
+                detail = json.loads(exc.body or "{}").get("detail")
+            except (ValueError, TypeError, AttributeError):
+                detail = None
+            if isinstance(detail, dict):
+                code = detail.get("code")
+                message = detail.get("message")
+                if isinstance(code, str) and 0 < len(code) <= 64:
+                    if isinstance(message, str) and message.strip() and len(message) <= 500:
+                        raise HextileClientError(
+                            message, status_code=exc.status_code, body=exc.body,
+                            kind=exc.kind, code=code,
+                        ) from exc
+                    exc.code = code
+            raise
+
     # ── low-level ───────────────────────────────────────────────────────
 
     def request_json(
