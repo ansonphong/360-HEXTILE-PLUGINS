@@ -1,0 +1,133 @@
+# spot
+kind: tool
+synopsis: Repaints one round place on a saved render, aimed by yaw, pitch and field of view; takes a render and one of its versions; gives a draft to keep or discard (1-4 variations); nothing changes until a keep.
+
+## What it does
+
+A Spot paints a circle of the sphere again with diffusion, at the direction and
+field of view you give, and feathers the change out to nothing at its edge. Your
+prompt says what belongs there. Everything outside the circle stays as it was. The
+result is a draft beside the current version; the picture itself only changes when
+you keep one.
+
+The repaint is drawn at about 1024 px across (fact sheet, make-360 quote). That one
+number is why field of view matters (see Controls).
+
+## Use it when / not when
+
+- A face, object, seam, pole or artefact that is wrong or unclear; a subject that
+  should be added at one place.
+- Not for a whole region's texture (a tile is the matching unit), not for moving a
+  subject around the sphere, and not for copying a good detail elsewhere (Clone
+  Spot does that without diffusion).
+
+## Needs
+
+- A diffusion model family. A render whose last step was an upscale remembers none
+  and refuses with `Spot Edit needs a diffusion pipeline; refusing architecture
+  'realesrgan'`; send `"pipeline": "sdxl"` (or the family the scene was made with)
+  under a new `edit_id` (record 1.5, `t15-spot30`).
+- A licence (402 otherwise) and a free graphics card.
+- The current version id from your last look, as `expected_current`.
+
+## Takes and gives
+
+Takes: a render and one of its versions (the current one). Gives: a draft to keep or
+discard. `try_edit` returns a `before` picture, one picture per variation, and per
+variation its seed and draft `node_id`.
+
+## Calls
+
+- `look_at_render()` with `render_id` and 1-6 `views` (`"panorama"`, `"around"` or
+  `{yaw, pitch, fov}`). Returns pictures, `Version looked at`, the `Panorama:` size
+  and recent versions; drafts are marked `(draft)`. Saves nothing.
+- `try_edit()` with `render_id`, `edit_id` (yours, `[A-Za-z0-9_-]`, up to 64),
+  `target {"kind":"spot","yaw","pitch","fov"}`, `prompt`, `expected_current`, and
+  optional `variations`, `strength`, `pipeline`, `seed`. The same call with only
+  `render_id` and `edit_id` polls; it never starts twice. Reusing an `edit_id` with a
+  different body is refused.
+- `finish_edit()` with `action` `keep` (plus `variation` when there are several),
+  `discard` or `cancel`.
+- `set_render_version()` to go back (Undo).
+
+## Angles
+
+`yaw` 0 is the front (centre of the panorama), positive to the right, 180 is the
+seam. `pitch` positive looks down, negative up; 90 is straight down. Directional
+prompt tiles and `describe_image()` crops count yaw from the seam instead (yaw + 180).
+
+## Controls
+
+- **fov** (5-170) sets both what is repainted and how much detail it can hold. The
+  repaint is about 1024 px across, so the matching fov at panorama width W is
+  2 x atan(3217 / W): about 115 at 2048, 76 at 4096, 53 at 6400, 43 at 8192. Wider
+  than that, the repaint is thinner than its surroundings; narrower, it holds more
+  detail than the picture around it but sees little of the scene. Aim a little wider
+  than the thing itself, since the edge feathers away.
+- What fov did in the trial (R, 6400 wide, same aim, same prompt asking for a chapel,
+  strength 0.45, one variation each, eye check `trials/1.5/eye.md`): fov 30 only
+  cleaned up windows and roofs; fov 60 half-followed the prompt; fov 100 placed the
+  new building. A narrow Spot has no room to add an object at a gentle strength.
+- **strength** 0-1. Left out, the render's own (often gentle). The tool's own
+  guidance: 0.5-0.6 reshapes, 0.75-0.85 paints something new. If every variation
+  looks like the before, the strength is the lever, not a repeat.
+- **variations** 1-4. They run one after another, so four take about four times one.
+- **prompt** is local: name what is in this place, plus the scene's light and haze
+  so the new thing does not look pasted in.
+
+## Cost
+
+Trial 1.5, SDXL, 6400x3200, one variation: 11.6-11.9 s warm; the first call of the
+session took about 29 s and needed one poll. At 2048x1024: about 9.6 s. The record
+does not name the graphics card or memory. The preview is the draft itself at
+reduced size, so it is faithful in content but cannot show softness at full size.
+
+## When it goes wrong
+
+- **Size dropped after a keep.** In trial 1.5 the render's pass was 6400x3200 but
+  its config output said 2048x1024; the kept Spot version came out 2048 x 1024
+  (`t15-spot100`). In trial 1.4c, where the config output was 6400x3200, a kept Spot
+  stayed 6400 x 3200 (`k1-boat-spot-1`). Two cases, one each way: read the
+  `Panorama:` line after every keep and compare with the version before.
+- The new object lands off the aim point: in `t15-spot100` the building sat near the
+  bottom of the changed area. Check the subject is whole and not clipped by the edge.
+- `head_moved` on start: `expected_current` was not the current version (trial:
+  `t15-wrong-exp`); nothing started and nothing was recorded (a later poll answered
+  `not_found`). Look again and decide on the picture as it is now.
+- `busy`: nothing started; wait and send the full call again (the short poll form
+  answers `not_found`). `cancelled` when you did not cancel: the person pressed Stop;
+  ask before trying again. `taken_by_user` on keep: the person kept, reworked or
+  removed the draft; look again.
+
+## One open edit per render
+
+Starting an edit on a render discards every other agent edit still rendering or
+ready on it, without asking. In the trial, `t15-e1` was ready; starting `t15-e2` on
+the same render turned it to `discarded`, and a later keep of `t15-e1` answered
+`discarded` with no error and changed nothing (record 1.5, step 3). So finish your
+own edit by its `edit_id` (keep or discard) before starting the next one. If the
+versions list shows drafts you did not make, another edit may be open; starting
+yours could throw it away. Do not discard or override an edit you cannot identify as
+yours; ask the person.
+
+## Stopping and recovering
+
+`finish_edit()` `cancel` stops a running edit and deletes its drafts; if the card is
+still finishing, the reply says so and it frees shortly. After a lost reply, poll
+with the same `render_id` and `edit_id`: a running edit reports progress, a finished
+one returns its pictures. Never resend under a new id.
+
+## Undo
+
+A discard leaves the render as it was (trial: versions unchanged after each
+discard). A keep makes the draft the current version; go back with
+`set_render_version()` `{render_id, node_id: <version before>, expected_current:
+<the kept version>}`. It is refused if the render moved on; look again. The kept
+version stays in the list. A kept Spot is also the version a later workflow is fed:
+its own file is `get_status()` `output_path` after the keep (trial 1.4c).
+
+## A working habit
+
+The author repairs place by place: try about four variations, judge them, keep one.
+Spot is his tool for places that are still unclear after the tile work. This is a
+habit worth knowing, not a rule.
