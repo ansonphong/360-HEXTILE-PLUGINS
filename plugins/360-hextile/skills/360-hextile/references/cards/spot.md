@@ -6,7 +6,8 @@ synopsis: Repaints one round place on a saved render, aimed by yaw, pitch and fi
 
 A Spot paints a circle of the sphere again with diffusion, at the direction and
 field of view you give, and feathers the change out to nothing at its edge. Your
-prompt says what belongs there. Everything outside the circle stays as it was. The
+prompt says what belongs there. Nothing outside the circle is repainted, though one
+recorded keep returned a smaller whole picture (see When it goes wrong). The
 result is a draft beside the current version; the picture itself only changes when
 you keep one.
 
@@ -46,15 +47,16 @@ variation its seed and draft `node_id`.
   optional `variations`, `strength`, `pipeline`, `seed`. The same call with only
   `render_id` and `edit_id` polls; it never starts twice. Reusing an `edit_id` with a
   different body is refused.
-- `finish_edit()` with `action` `keep` (plus `variation` when there are several),
-  `discard` or `cancel`.
+- `finish_edit()` with `render_id`, the same `edit_id`, `action` (`keep`, `discard`
+  or `cancel`) and, when keeping from several, `variation` (1-4, counted from 1).
 - `set_render_version()` to go back (Undo).
 
 ## Angles
 
 `yaw` 0 is the front (centre of the panorama), positive to the right, 180 is the
 seam. `pitch` positive looks down, negative up; 90 is straight down. Directional
-prompt tiles and `describe_image()` crops count yaw from the seam instead (yaw + 180).
+prompt tiles count yaw from the seam instead (yaw + 180). `describe_image()` does not
+state where its crop yaw starts (an older guide said the seam; not checked).
 
 ## Controls
 
@@ -95,16 +97,18 @@ reduced size, so it is faithful in content but cannot show softness at full size
   `t15-wrong-exp`); nothing started and nothing was recorded (a later poll answered
   `not_found`). Look again and decide on the picture as it is now.
 - `busy`: nothing started; wait and send the full call again (the short poll form
-  answers `not_found`). `cancelled` when you did not cancel: the person pressed Stop;
-  ask before trying again. `taken_by_user` on keep: the person kept, reworked or
+  answers `not_found`). `cancelled` when you did not cancel: the person pressed Stop,
+  which ends the whole request, retries included, until the person says otherwise. `taken_by_user` on keep: the person kept, reworked or
   removed the draft; look again.
 
 ## One open edit per render
 
-Starting an edit on a render discards every other agent edit still rendering or
-ready on it, without asking. In the trial, `t15-e1` was ready; starting `t15-e2` on
+Starting an edit on a render discarded another agent edit that was ready on it,
+without asking. In the trial, `t15-e1` was ready; starting `t15-e2` on
 the same render turned it to `discarded`, and a later keep of `t15-e1` answered
-`discarded` with no error and changed nothing (record 1.5, step 3). So finish your
+`discarded` with no error and changed nothing (record 1.5, step 3). What happens while
+another edit is still rendering was not recorded; the tool says a busy GPU answers
+`busy`, so that start may simply be refused. So finish your
 own edit by its `edit_id` (keep or discard) before starting the next one. If the
 versions list shows drafts you did not make, another edit may be open; starting
 yours could throw it away. Do not discard or override an edit you cannot identify as
@@ -128,6 +132,6 @@ its own file is `get_status()` `output_path` after the keep (trial 1.4c).
 
 ## A working habit
 
-The author repairs place by place: try about four variations, judge them, keep one.
-Spot is his tool for places that are still unclear after the tile work. This is a
+One experienced user repairs place by place: about four variations, judge them, keep
+one. Spot is their tool for places that are still unclear after the tile work. This is a
 habit worth knowing, not a rule.

@@ -74,14 +74,16 @@ global prompt alone. Z-Image, Qwen and Chroma have no weighted blend: there the
 directional text that reaches a tile is pasted in whole, so keep those prompts
 plain and close to what is really there.
 
-You are a vision model. Look at the picture first (`look_at_render` with the
-panorama and around views, or `describe_image` for words) and aim each directional
-prompt at what is actually there. A prompt aimed at the wrong place paints its
-subject in the wrong place.
+A directional prompt helps only where it matches the picture: aimed at the wrong
+place, it paints its subject there. So its aim and words come from what is actually
+there, seen with `look_at_render` (panorama and around views) or put into words by
+`describe_image` (which needs the person's approval for GPU use; where its crop yaw
+starts is not stated by the tool).
 
-The one fully proven layout so far: a global prompt of light and style only
-("golden hour, warm low sun, long shadows, painterly"), plus six directional
-prompts: sky, four horizon directions 90 degrees apart, ground. At 72 tiles,
+The one fully proven layout so far, tested as a whole rather than as a required
+count: a global prompt of light and style only ("golden hour, warm low sun, long
+shadows, painterly"), plus six directional prompts: sky, four horizon directions 90
+degrees apart, ground. At 72 tiles,
 strength 0.50, 8192x4096, the sky came out clean at full size and the lighthouse
 stayed on its cliff.
 
@@ -107,13 +109,14 @@ stayed on its cliff.
 - The prompt layout did. Light and style in the global prompt, subjects in four
   horizon prompts: street clean (`j2krm4qe`), canyon down to two small marks
   (`58akk3xv`).
-- Name the plain surfaces too. The hall with no floor entry drew new sketch-like
+- Unnamed plain surfaces got invented on. The hall with no floor entry drew new sketch-like
   shapes across the marble (`w9brww5g`), worse than the first ghosts. Adding a
   ceiling entry and a floor entry ("polished patterned marble floor") gave a clean
   floor (`yf2rj5d8`). A floor left to a style-only global prompt gets invented on.
-- Automatic captions per direction are not a shortcut here. Looking straight up or
-  down they made subjects up ("a stack of books", "a hand holding food"). Write the
-  sky and ground entries yourself from the pictures.
+- Automatic captions per direction were no shortcut: looking straight up or down
+  they made subjects up ("a stack of books", "a hand holding food"), which a sky or
+  ground entry would then paint in. Entries written from looking at the pictures
+  avoided that.
 
 ## Signs to look for after a pass
 
@@ -129,6 +132,7 @@ the panorama, so look at close views of the plain areas.
   thing really is, or drop it) and render again. Fixes the cause; costs a whole pass.
 - **Lower the strength.** Fewer ghosts, but also less detail gained. At 72 tiles
   even 0.30 left about 7 objects with the subject still in the global prompt.
-- **Repair with a Spot** (`try_edit` with `kind: "spot"`, a plain prompt such as
+- **Repair with a Spot** (`try_edit` with `target {"kind": "spot", "yaw", "pitch",
+  "fov"}`, a plain prompt such as
   "wet asphalt road" or "smooth marble floor"). Cheap and local, good for one to three
   ghosts; tedious beyond that, and it leaves the cause in place for the next pass.

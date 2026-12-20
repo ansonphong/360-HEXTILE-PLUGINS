@@ -1,6 +1,6 @@
 # hextile.lora360
 kind: tool
-synopsis: Makes a fresh 360 seed from nothing but words, using an installed 360 LoRA; takes a prompt; gives image files after a job (2:1 panoramas, 1-8 variations); one prompt only, no Style Prompt; asks the user first.
+synopsis: Makes a fresh 360 seed from nothing but words, using an installed 360 LoRA; takes a prompt; gives image files after a job (2:1 panoramas, 1-8 variations); one prompt only, no Style Prompt; a request for a picture is the approval to run it.
 
 ## What it does
 
@@ -32,7 +32,8 @@ prompts and no passes: medium, palette and subject all live in the one string.
 - GPU memory. `get_seed_memory_advice` with `lora_path`, `width`, `height` (a
   listed preset) returns the GPU status and the app's own `risk` (`normal`,
   `caution`, `high`, `unknown`) separately. It is advice, not a guarantee.
-- The user's approval of the exact options before submitting.
+- No separate approval: the person's request for a picture is the approval to make
+  a seed, so the chosen options are stated, not re-confirmed.
 - Refusals name the cause: a licence gate (402), the seed source switched off in
   settings (403 `create_source_disabled`), no usable GPU (503), a preset the LoRA
   does not list (422).
@@ -69,7 +70,8 @@ that made it. Indexes can have gaps when a variation fails.
 - `seamless_x` (on by default): pads the image circularly left-right so the two
   edges meet at the back without a line.
 - `cpu_offload` (installed SDXL / SD 1.5 only) and `allow_low_vram`: explicit
-  memory trades; the memory advice never turns them on by itself.
+  memory trades, set only when the person explicitly asks for one; the memory
+  advice never turns them on by itself.
 
 ## Cost
 
@@ -90,7 +92,9 @@ images came back, seeds 852473562 and 852473563.
 ## Stopping and recovering
 
 `cancel_seed` answers "Cancellation requested"; the job then reads `cancelling`
-and later `cancelled`. A finished job refuses cancel (409). If the reply to
+and later `cancelled`. A finished job refuses cancel (409). A `cancelled` you did
+not ask for means the person pressed Stop: the whole request ends there, retries
+included, until the person says otherwise. If the reply to
 `generate_seed` is lost, read `get_seed_job` with the same UUID. A 404 while the
 submission is still uncertain is provisional: send the identical body with the
 same UUID again, or report it as unknown. A new UUID would start a second job.

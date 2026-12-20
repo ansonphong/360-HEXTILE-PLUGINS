@@ -7,7 +7,8 @@ synopsis: Repaints one face of a render's tile template, chosen by direction; ta
 A tile draft repaints one face of the template the render was made with, the same
 shape a tile pass would repaint there, with your prompt for that place. You aim with
 a direction; the app picks the face whose centre is nearest to it. The rest of the
-sphere is untouched, and the picture itself changes only when you keep a draft.
+sphere is not repainted (but see Size after a keep), and the picture itself changes
+only when you keep a draft.
 
 It uses the same draft machinery as a Spot (`try_edit()` and `finish_edit()`); the
 difference is the shape and size of what is repainted, which the template decides,
@@ -45,7 +46,8 @@ fov 100 view centred on the chosen face, plus each variation's seed and draft
   `prompt`, `expected_current`, and optional `variations`, `strength`, `pipeline`,
   `seed`. A tile target takes no `fov`. The same call with only `render_id` and
   `edit_id` polls.
-- `finish_edit()` with `keep` (plus `variation`), `discard` or `cancel`.
+- `finish_edit()` with `render_id`, the same `edit_id`, `action` (`keep`, `discard`
+  or `cancel`) and, when keeping from several, `variation` (1-4, counted from 1).
 - `set_render_version()` to go back after a keep.
 - `get_render_config()` shows the template, strength and model the draft inherits.
 
@@ -92,16 +94,18 @@ Trial 1.5, SDXL, two variations: about 9.6 s on R at 2048x1024; about 40 s on D1
   and flatter than the rocks around it. Two variations of the same call can differ a
   lot, so one variation says little.
 - `head_moved`, `busy`, `cancelled` and `taken_by_user` mean what they mean for any
-  draft: nothing started, wait, the person pressed Stop, the person changed it.
-- Size after a keep: a kept draft has been seen to come out at the render's config
-  output size rather than the size of the version before (record 1.5, a Spot keep).
-  Read the `Panorama:` line after a keep.
+  draft: nothing started, wait, the person pressed Stop (the whole request ends, retries
+  included), the person changed it.
+- Size after a keep: the repaint is local, yet one recorded keep (record 1.5, a Spot)
+  returned the whole picture at the render's config output size, 2048 wide instead
+  of 6400; the cause is not yet found. Read the `Panorama:` line after a keep.
 
 ## One open edit per render
 
-Starting any edit on a render discards every other agent edit still rendering or
-ready on it, without asking (trial: `t15-e2` discarded the ready `t15-e1`; a later
-keep of `t15-e1` answered `discarded` and changed nothing). Finish each draft by its
+Starting an edit on a render discarded another agent edit that was ready on it,
+without asking (trial: `t15-e2` discarded the ready `t15-e1`; a later
+keep of `t15-e1` answered `discarded` and changed nothing). While another edit is
+still rendering, the outcome was not recorded; a busy GPU answers `busy`. Finish each draft by its
 own `edit_id` before the next. Drafts in the versions list that you did not make may
 belong to another edit; do not throw away an edit you cannot identify as yours.
 
@@ -118,6 +122,6 @@ current before, with the kept one as `expected_current`.
 
 ## A working habit
 
-The author works tile by tile: about four variations per tile, judge them, keep one,
+One experienced user works tile by tile: about four variations per tile, judge them, keep one,
 move on; Spot then handles places that are still unclear. A convention worth
 knowing, not a rule.

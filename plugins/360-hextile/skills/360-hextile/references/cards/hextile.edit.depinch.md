@@ -82,14 +82,17 @@ swirled knot of rock. Straight up was smooth cloud with no visible pinch.
   back to about where it started and the views looked close to the original.
   The swirled knot straight down was still there. South alone on the original
   was not tested, so whether it fixes that knot is not known.
-- So with radius 1 the change reaches the horizon. Look at the `around` views
-  after every apply; a bent or moved horizon means undo.
+- So with radius 1 the change reaches the horizon: De-Pinch can trade a
+  cleaner pole for a moved or bent horizon. The `around` views show that trade;
+  whether it is worth keeping is a judgment on this picture, and undo is one call.
 
 ## Stopping and recovering
 
 The apply is one call with no job and no cancel. If the reply is lost, do not
 apply again. Call `list_render_depinches` with the same `render_id` and
-`parent_id`; a row there is the saved version. `look_at_render` shows which
+`parent_id`; a row there may be the saved version. Only a row whose settings match what you
+sent and that is newer than your attempt is likely yours: an earlier apply on
+the same parent can look alike. `look_at_render` shows which
 version is current. An empty page after a lost reply does not prove the write
 failed; report the doubt to the user rather than repeating the write.
 
@@ -102,4 +105,5 @@ call `set_render_version` with that version as `node_id` and the new version as
 c3961a01110e is now current." in 0.1 s, and the original file's hash was
 unchanged after all undos. The undone versions stay in the list as history. If
 the render changed since you looked, the undo is refused with "Not changed";
-look again and use the version that is current now.
+look again, and if other work now sits on top of yours, ask the person before
+undoing it rather than retrying with the new current version.

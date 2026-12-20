@@ -19,7 +19,8 @@ may look quite different; read theirs.
   current version. It is one snapshot, and it is not always what the last pass
   ran with: in five of the nine renders the saved strength, seed, LoRA weight,
   styles or prompt differed from the last pass. Treat it as a hint.
-- `call_hextile_api` with `GET /api/renders/<id>/graph` returns the render graph.
+- `call_hextile_api` with `GET /api/renders/<id>/graph` returns the render graph
+  (used in the study; no named tool documents this route).
   Each node is one step (seed or import, upscale, transform, tile or spot pass,
   post-process, resize) and carries the config it actually ran with. Follow the
   chain from the head back to the first node: that spine is how the picture was
@@ -36,33 +37,36 @@ was one face or a whole pass.
 ## What the study found, and why it tends to work
 
 - **A small seed, then a large upscale.** Eight of nine began from a 360 LoRA
-  seed at 1600x800, then ran Real-ESRGAN, usually 8x, before any repainting. A
+  seed at 1600x800, then ran Real-ESRGAN, usually 8x (historical: the upscale
+  tool today offers 2x or 4x, and the result is input size x scale), before any
+  repainting. A
   small seed is fast to scout and gets the whole-sphere composition right. The
   upscale gives the later passes a large canvas to add real detail into. If the
   person starts from their own image, there is no seed step to copy.
 - **Structure built one face at a time.** Eight of nine refined the sphere face
-  by face on the 12-face Dodecahedron, usually covering all twelve. The owner's
+  by face on the 12-face Dodecahedron, usually covering all twelve. That user's
   own account: several variations per tile (about four), judge them, keep one,
   move round the sphere. Twelve large faces each see enough of the scene to
   reshape it sensibly, and choosing per face lets a weak face be redone without
   touching good ones. Many faces carried their own short tile prompt describing
-  what that face shows. An agent can follow the spirit by comparing variations
-  per region, but the choice of which one to keep is a judgment call to show the
-  person, not to make silently.
+  what that face shows. Comparing variations per region carries the idea over;
+  which one to keep is a taste call, and agents' picks between sound pictures
+  proved unreliable (`make-360`, Judging), so the person's eye decides it.
 - **Moderate strength, not a repaint.** FLUX.2 Klein passes sat almost only at
-  0.42 or 0.5. SDXL ranged more widely, mostly around 0.5. These keep the
-  composition and add detail. The owner's rule of thumb: as tile count goes up,
+  0.42 or 0.5 (historical, old curve; roughly 0.6 and 0.7 today). SDXL ranged more widely, mostly around 0.5. These keep the
+  composition and add detail. That user's rule of thumb: as tile count goes up,
   strength comes down; a finishing pass at a high tile count (42, 72 or 92) sits
-  near 0.42 with Klein. Small tiles see too little of the scene, so high
+  near 0.42 with Klein (old curve; roughly 0.6 today). Small tiles see too little of the scene, so high
   strength makes them invent things that disagree with their neighbours.
 - **Spot for what is still unclear.** Four of nine added free Spot passes after
   the face work, aimed at places that looked random or muddled. Spot is local,
   so it repairs without disturbing a finished whole.
 - **Effects last, chosen on purpose.** Four of nine ended with a post-process:
-  film grain three times, a colour LUT once, split toning once. Effects go last
-  because any diffusion pass after them would repaint over them. The owner picks
-  each effect for the look it gives, from first principles, not by habit. He
-  also described a gradient map before diffusion and again after it for wild
+  film grain three times, a colour LUT once, split toning once. Effects went last
+  because a diffusion pass after them can repaint over them; the gradient map
+  below was put before diffusion on purpose. That user picks each effect for the
+  look it gives, not by habit, so an effect is a taste choice for the person, not
+  a finishing default. That user also described a gradient map before diffusion and again after it for wild
   colour; that was not in these nine graphs.
 - **Small things that recur.** Differential diffusion was on everywhere.
   ControlNet, IP-Adapter and TeleStyle were off everywhere. Depinch at a pole

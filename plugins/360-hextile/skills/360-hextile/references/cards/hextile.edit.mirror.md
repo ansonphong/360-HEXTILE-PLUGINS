@@ -5,9 +5,10 @@ synopsis: Makes a saved 360 render symmetric: keeps the half facing an axis and 
 ## What it does
 
 `apply_render_mirror` bakes Spherical Mirror on one saved version. You give an
-axis (`axis_yaw`, `axis_pitch`). The half of the sphere around that axis is
-kept, and the opposite half is replaced by its mirror image. The result reads
-as a symmetric, ink-blot world. Half of the original picture is thrown away.
+axis (`axis_yaw`, `axis_pitch`). With `mode` `fold`, the only mode tested, the
+half of the sphere around that axis is kept and the opposite half is replaced by
+its mirror image: a symmetric, ink-blot world, with half of the original picture
+thrown away. `reflect` is also accepted; what it does was not tested.
 Size stays the same (6400x3200 in and out in the trial).
 
 The result is saved straight away as a new version whose parent is the version
@@ -17,7 +18,7 @@ job, no progress and no cancel.
 ## Use it when / not when
 
 - Use it only when the person asks for a mirrored or symmetric look. It is a
-  style choice, not a repair. The tool description says "after user approval".
+  style choice, not a repair. The tool description says "Only when the user asks for this look".
 - Not to clean up or improve a scene: it duplicates and deletes content.
 - Pick the axis so the subject sits in the kept half, away from the mirror
   line. Anything on the mirror line is doubled into a twin.
@@ -83,7 +84,9 @@ with a cliff, two lighthouses and a white village):
 
 The apply is one call with no job and no cancel. If the reply is lost, do not
 apply again. Call `list_render_mirrors` with the same `render_id` and
-`parent_id`; a row there is the saved version. `look_at_render` shows which
+`parent_id`; a row there may be the saved version. Only a row whose settings match what you
+sent and that is newer than your attempt is likely yours: an earlier apply on
+the same parent can look alike. `look_at_render` shows which
 version is current. An empty page after a lost reply does not prove the write
 failed; report the doubt to the user before another bake.
 
@@ -93,8 +96,9 @@ Before applying, note the current version (from `look_at_render`). To undo,
 call `set_render_version` with that version as `node_id` and the new version as
 `expected_current`. In the trial (`node_id` `c3961a01110e`, `expected_current`
 `f28491cc26aa`) it answered "Version c3961a01110e is now current." in 0.1 s,
-and the original file's hash was unchanged after all undos. Mirroring again
-cannot bring back the thrown-away half; only going back to the earlier version
+and the original file's hash was unchanged after all undos. After a `fold`,
+mirroring again cannot bring back the thrown-away half; only going back to the earlier version
 can. The undone version stays in the list as history. If the render changed
-since you looked, the undo is refused with "Not changed"; look again and use
-the version that is current now.
+since you looked, the undo is refused with "Not changed"; look again, and if
+other work now sits on top of yours, ask the person before undoing it rather
+than retrying with the new current version.

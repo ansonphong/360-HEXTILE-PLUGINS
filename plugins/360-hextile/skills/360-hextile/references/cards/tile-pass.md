@@ -27,7 +27,8 @@ Process effects on as shipped).
   replace whole. The input is `input {"path": <file>, "source": "file"}`; the
   trials fed the `output_path` that `get_status` gave for the earlier render.
 - `validate_config` with the same arguments merges and checks without rendering. Its
-  `estimate.passes[].tiles` shows the tile count the app will really use, and
+  `estimate.passes[].tiles` (seen in trial replies; the tool description does not
+  document it) showed the tile count the app really used, and
   `warnings` names any setting it does not know.
 - `get_status {"run_id", "wait_s": 25}` until terminal; `pass_plan`, `done_faces` and
   `avg_time_per_tile` show progress. `cancel_run` stops it; `list_runs` finds a lost
@@ -44,21 +45,42 @@ a workflow's own `hextile` block (`get_workflow`) and in
 `technique.more-tiles-less-strength`, which also explains why tile
 count and strength trade against each other.
 
-**Strength, per model.** The same number does different things:
+**Strength, per model.** The key is `diffusion.strength` in `overrides` (for example
+`"diffusion": {"strength": 0.45}`). The same number does different things:
 
 - SDXL: roughly linear. Trials ran 0.30 to 0.70.
 - FLUX.2 Klein (8 steps): the app maps strength s to starting noise 1 - (1 - s)^2,
   so 0.25 -> 0.44, 0.35 -> 0.58, 0.45 -> 0.70, 0.6 -> 0.84, 0.7 -> 0.91, 1.0 -> 1.0.
   Its default is 0.7; the app's preset row for Klein runs from 0.35 ("finish") to 1.
-  Older Klein notes and runs (0.42 meaning about 85 % noise) predate this curve.
+  Older Klein notes and runs (0.42 meaning about 85 % noise) predate this curve: an
+  old 0.42 reads roughly as a new 0.6, an old 0.5 roughly as a new 0.7.
 - Z-Image Turbo: a fixed 9-step schedule. 0.2 -> 0.30 noise, 0.3 -> 0.50, 0.35 and
   0.4 -> 0.64, 0.45 and 0.5 -> 0.75, 0.6 -> 0.83, 0.7 -> 0.90. Nearby strengths can
   land on the same step, so moving between them may change nothing.
 
-**Prompts.** Light and style go in the global prompt; subjects go in four horizon
-directional prompts plus a sky entry and a ground entry. A subject in the global
-prompt is drawn into every tile: a village prompt at 72 tiles painted ghost houses
-into clouds. The why and the layout are in
+**Prompts.** Every tile hears the global prompt, so a subject named there can be
+painted where it does not belong: a village prompt at 72 tiles painted ghost houses
+into clouds. On four other scenes the current defaults kept skies clean but left
+small ghosts on the ground. The tested layout keeps light and style in the global
+prompt and puts subjects in directional prompts (`overrides.tiles`, an array that
+replaces the workflow's list; `yaw` here counts from the seam, look yaw + 180). The
+overrides of the proven run (sky trial P1, `xtvay543`, SDXL, 8192x4096, clean sky):
+
+```
+{"input": {"path": <file>, "source": "file"},
+ "diffusion": {"strength": 0.5, "seed": 424242},
+ "hextile": {"template": "Goldberg_GP_2_1_72", "template_id": "tpl_B7JK77R8"},
+ "prompt": {"global": "golden hour, warm low sun, long shadows, painterly"},
+ "tiles": [
+  {"id": "sky", "yaw": 0, "pitch": -90, "prompt": "open sky, scattered clouds, warm golden light"},
+  {"id": "h0", "yaw": 0, "pitch": 0, "prompt": "small fishing village on a rocky sea cliff, stone houses with red roofs, lighthouse"},
+  {"id": "h90", "yaw": 90, "pitch": 0, "prompt": "rocky sea cliff, calm sea, harbor with fishing boats"},
+  {"id": "h180", "yaw": 180, "pitch": 0, "prompt": "open sea, distant horizon, golden haze"},
+  {"id": "h-90", "yaw": -90, "pitch": 0, "prompt": "rocky coastline, stone houses with red roofs"},
+  {"id": "ground", "yaw": 0, "pitch": 90, "prompt": "rocky cliff top, grass, stone path"}]}
+```
+
+P1 left `post_process` as the workflow ships it (see Post Process). The why is in
 `technique.prompts-for-tile-passes`.
 
 **Model.** Set `pipeline` and `diffusion.model` together. Sent in the trials: SDXL
@@ -70,9 +92,11 @@ guidance 0). Z-Image is marked Alpha in the app.
 seed, a small ghost came and went with small strength and guidance changes, so one
 run says little.
 
-**Post Process.** The `post_process` effects run after diffusion in the same pass.
-Every trial here switched them off (`{"enabled": false}`) to judge the diffusion
-alone; `painters-pass` ships them on. See `post-process`.
+**Post Process.** The `post_process` effects run after diffusion in the same pass and
+change the picture's colour and tone. `painters-pass` ships them on, so send
+`"post_process": {"enabled": false}` unless the person asked for that look or saved a
+preference for it. Most trials here switched them off to judge the diffusion alone.
+See `post-process`.
 
 ## What was measured
 
@@ -102,16 +126,16 @@ look an artist may not want.
 
 - Klein on the new curve at 0.6 and 72 tiles (the run was stopped at 52 of 72 tiles)
   and at 0.7 and 12 tiles. These are the settings most likely to add real detail or
-  structure, and nobody has looked at one yet. Treat a first run there as a trial and
-  look at it before building on it.
+  structure, and nobody has looked at one yet, so a first run there is a trial whose
+  effect on sky and ground is unknown until seen.
 - Z-Image at 12 tiles, and whether its pink cast comes from the model or from the
   two scenes tried.
 - Tile seams at full size for 12-tile runs; the eye checks were at reduced size.
 
 ## How to tell it worked
 
-- Sky, looking straight up: tile-shaped flat patches, soft circles, small invented
-  objects. Then the ground straight down, where SDXL ghosts gathered near the pole.
+- Sky straight up is where tile-shaped flat patches, soft circles and small invented
+  objects showed; the ground straight down is where SDXL ghosts gathered near the pole.
 - Count the main subjects against the input; more lighthouses or houses means the
   strength or the prompt is doing structure work.
 - Compare a close view of the ground with the same view of the input. Layout held
@@ -122,7 +146,8 @@ look an artist may not want.
 ## Cost
 
 Trial machine, 6400x3200: SDXL 12 tiles about 70 to 77 s, 72 tiles about 233 to 340 s
-(3.1 to 3.6 s a tile); at 8192x4096 about 5 s a tile. Klein 12 tiles 35 s. Klein 72
+(the app's per-tile average read 3.1 to 3.6 s; the longest run's wall time is nearer
+4.7 s a tile, and the gap was not broken down); at 8192x4096 about 5 s a tile. Klein 12 tiles 35 s. Klein 72
 tiles on an RTX 5090: 2.1 to 2.7 s a tile, about 140 to 190 s a run, longer with a
 model switch. Z-Image 72 tiles about 6.2 s a tile and about 11.3 GB of card memory.
 

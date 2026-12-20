@@ -8,16 +8,16 @@ lists every guide and card; `get_guide(name="<id>")` reads one, such as `hextile
 
 1. **A small seed, or an image brought in.** A 360 LoRA paints the whole sphere from
    one prompt (`hextile.lora360`), so composition and light are settled while cheap.
-2. **Upscale to 5K, 6K, 8K or larger** (`upscale`), from the request and the graphics
-   card. It adds no detail; it gives passes a large canvas and makes a saved render.
-3. **De-Pinch if the poles or horizon look pinched or stretched** (`hextile.edit.depinch`,
-   north, south or both); it needs a saved render, so it follows the upscale. Offset
+2. **Upscale** (`upscale`): the result is the input size x 2 or 4 (a 1600x800 seed at 4x
+   is 6400x3200). It adds no detail; it gives passes a large canvas and makes a saved render.
+3. **De-Pinch if a pole looks pinched** (`hextile.edit.depinch`, one named pole per call,
+   north or south); it needs a saved render, so it follows the upscale. Offset
    (`hextile.edit.offset`) turns a misplaced subject or seam.
 4. **Tile passes** (`tile-pass`; test one tile first with `tiles`) add real detail. Few
    tiles and more strength build structure; many tiles and less strength refine detail
    (`technique.more-tiles-less-strength`, `technique.prompts-for-tile-passes`).
-5. **Repairs** with Spot (`spot`) or one tile (`tiles`) for what is still unclear or
-   deformed; local, so the finished whole is not disturbed.
+5. **Repairs** (`spot`, or one tile with `tiles`) for what is still unclear: local, though
+   one recorded keep returned a smaller whole picture (cause unknown); check the size after.
 6. **Post Process and output.** Grade (`post-process`) only when the look asked for
    needs it; effects go last because a later pass would paint over them.
 
@@ -92,12 +92,12 @@ crunchy detail that breaks the stillness." Later judgments use lines 2 and 3.
 
 Carry the look through each stage: style words in the seed's one prompt; the Style
 Prompt (`prompt.styles`), model and strength in passes. Local Spot and directional
-prompts name only what is there, or the directions drift apart. One sun: "sun behind
-the subject" in every direction paints several. A strong Style Prompt repaints the
-whole scene every pass; if the scout has the look, leave it off. A reference image's
-look goes into the three lines (`describe_image` gives words: content words stay, style
-words go to the Style Prompt); `hextile.edit.telestyle` can apply it directly. A series
-shares one look, differs in subject, terrain and palette, and scouts per picture.
+prompts name only what is there, or the directions drift apart. One sun: "sun behind the
+subject" in every direction paints several. A strong Style Prompt repaints the whole
+scene every pass; if the scout has the look, leave it off. A reference image's look goes
+into the three lines (`describe_image` gives words, with the person's GPU approval:
+content stays, style goes to the Style Prompt); `hextile.edit.telestyle` approximates it
+softly. A series shares one look, differs in subject, terrain and palette; scout each.
 
 ## Three decisions, as questions
 
@@ -134,17 +134,18 @@ allowance is reached; say what still falls short.
 Two dials, count and depth. Low takes the first good thing; medium explores a little,
 tests before committing, finishes properly; high explores widely until the look holds.
 Nothing said is one picture at medium; a depth alone means one (low), two (medium) or
-four (high); a number from the person always wins. An illustration, not a quota:
+four (high); a number from the person always wins; a saved preference may set these, an
+inferred lean never. An illustration, not a quota:
 
 | | Low | Medium | High |
 |---|---|---|---|
-| Scout rounds (shared by the request) | 1 of 4 | 2 of 4 | up to 3 of 8 |
-| Full passes / Spot fixes per picture | 1 / 3 | 2 / 6 | 4 / 12 |
+| Scout rounds x seeds per round (whole request) | 1 x 4 | 2 x 4 | up to 3 x 8 |
+| Full passes / Spot drafts per picture | 1 / 3 | 2 / 6 | 4 / 12 |
 
 One allowance for the whole request, said before starting (pictures, rough work and
-time); everything is charged to it, retries and experiments included. Spend it unevenly
-if a picture deserves it, never exceed it without asking, and at the end report per
-picture what was used and why it stopped.
+time); everything is charged to it, each draft variation, retries and experiments
+included. Spend it unevenly if a picture deserves it, never exceed it without asking,
+and at the end report per picture what was used and why it stopped.
 
 ## Shared calls
 
@@ -160,8 +161,7 @@ picture what was used and why it stopped.
   `list_runs`; read seeds by the same UUID, drafts by the same `edit_id`, transforms
   with their `list_render_*` call. After a lost keep, find what was saved first.
 - Angles: `yaw` 0 is the front, positive right, 180 the seam; `pitch` positive looks
-  down (-90 straight up). Directional prompt tiles and `describe_image` crops count
-  yaw from the seam: use `yaw + 180`, wrapped.
+  down (-90 straight up). Directional prompt tiles count yaw from the seam: `yaw + 180`.
 
 Older facts not yet on a card: four SDXL seed scouts took about four minutes;
 `painters-pass` at 0.38 added texture and cleaned poles on sharp scenes but smeared fog,
@@ -175,10 +175,10 @@ detail pass, for wrong structure only; 2-4 variations when a fix is uncertain.
 ## Hand-off words
 
 Cards state Takes (a prompt; the person's files; an image file; a render and one of its
-versions) and Gives (image files after a job; a new render after a run; a new version
-in the same render; a draft to keep or discard; a saved shot). A card follows one whose
-Gives it Takes. Carry the exact render and version forward, note what was current
-before each saving step, and keep the previous file or render aside.
+versions) and Gives (image files after a job; a new render after a run; a new version in
+the same render; a draft to keep or discard; a saved shot). A card follows one whose
+Gives it Takes. Carry the exact render and version forward, note what was current before
+each saving step, and keep the previous file or render aside.
 
 ## Getting to know the person
 

@@ -19,7 +19,7 @@ job, no progress and no cancel.
 
 - Use it only when the person asks for this look: a warped, zoomed or swirled
   sphere. It is a style choice, not a repair. The tool description says
-  "after user approval".
+  "Only when the user asks for this look".
 - Not to "zoom in" like a camera: the whole sphere is still shown, so what
   grows on one side is paid for by squeezing the other side.
 - A gentle zoom keeps the scene readable; strong zoom or twist was not tested.
@@ -83,7 +83,9 @@ dusk with a cliff, two lighthouses and a white village):
 
 The apply is one call with no job and no cancel. If the reply is lost, do not
 apply again. Call `list_render_mobius_warps` with the same `render_id` and
-`parent_id`; a row there is the saved version. `look_at_render` shows which
+`parent_id`; a row there may be the saved version. Only a row whose settings match what you
+sent and that is newer than your attempt is likely yours: an earlier apply on
+the same parent can look alike. `look_at_render` shows which
 version is current. An empty page after a lost reply does not prove the write
 failed; report the doubt to the user rather than repeating the write.
 
@@ -97,4 +99,5 @@ and the original file's hash was unchanged after all undos. Warping back with
 the opposite settings would resample twice; going back to the earlier version
 returns the untouched original. The undone version stays in the list as
 history. If the render changed since you looked, the undo is refused with
-"Not changed"; look again and use the version that is current now.
+"Not changed"; look again, and if other work now sits on top of yours, ask the
+person before undoing it rather than retrying with the new current version.

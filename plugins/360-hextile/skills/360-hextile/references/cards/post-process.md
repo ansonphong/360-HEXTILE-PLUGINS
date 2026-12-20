@@ -8,8 +8,9 @@ Today grading runs as a workflow. `run_workflow` with the builtin template
 `post-process-still` (pipeline `edit`, mode `whole_image`) reads one image,
 applies a list of effects over the whole picture at once and writes the result
 as a NEW render with its own `run_id`. There are no tiles and no diffusion:
-nothing is repainted, only colour and tone change. The input file or render is
-not touched.
+nothing is repainted; the default effect changes only colour and tone (other
+effects, such as the film grain seen in kept renders, add texture; not tested
+here). The input file or render is not touched.
 
 By default the template applies one gentle effect, `brightness_contrast`, with
 `brightness` 0.02, `contrast` 1.05 and `intensity` 1. Its own description:

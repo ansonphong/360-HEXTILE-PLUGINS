@@ -48,9 +48,14 @@ exact version to look into), `projection`, `width`, `height`, `fov`, `pan`,
   default) gives the record; `preview` gives a JPEG at most 512 px on the long
   edge. The preview is for looking, not the full shot.
 - `delete_reframe_shot {"render_id", "shot_id"}` removes one shot.
-- A full framed file goes through `preflight_file_export`, then
-  `export_render_file`. Use `rectilinear` there for a gnomonic shot, and
-  `stereographic` as is. This export path was not tested.
+- A full framed file goes through `preflight_file_export` (`render_id`,
+  `source_node_id`, which must be the render's head, `folder_path`, `output_name`
+  with its extension, `projection`, `encoding`; writes nothing, returns
+  `source_revision`, `output_fingerprint`, exact paths and blockers), then
+  `export_render_file` with the same arguments plus that `source_revision` and
+  `output_fingerprint`, and only with fresh approval from the person, as its tool
+  description requires. It never overwrites. Use `rectilinear` there for a
+  gnomonic shot, and `stereographic` as is. This export path was not tested.
 
 ## Controls
 

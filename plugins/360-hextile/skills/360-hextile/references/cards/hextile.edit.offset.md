@@ -86,8 +86,10 @@ took less than 0.1 s.
 
 The apply is one call with no job and no cancel. If the reply is lost, do not
 apply again: a second call would turn the picture a second time. Call
-`list_render_offsets` with the same `render_id` and `parent_id`; a row there is
-the saved version. `look_at_render` shows which version is current. An empty
+`list_render_offsets` with the same `render_id` and `parent_id`; a row there may
+be the saved version. Only a row whose settings match what you
+sent and that is newer than your attempt is likely yours: an earlier apply on
+the same parent can look alike. `look_at_render` shows which version is current. An empty
 page after a lost reply does not prove the write failed; report the doubt to
 the user rather than repeating the write.
 
@@ -101,4 +103,5 @@ c3961a01110e is now current." and the original file's hash was unchanged after
 all undos. You can also undo by turning back with the opposite yaw, but that
 resamples again; `set_render_version` returns the untouched original. If the
 render changed since you looked, the undo is refused with "Not changed"; look
-again and use the version that is current now.
+again, and if other work now sits on top of yours, ask the person before undoing
+it rather than retrying with the new current version.
