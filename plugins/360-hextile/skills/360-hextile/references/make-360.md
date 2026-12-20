@@ -90,14 +90,14 @@ experience intended. (2) Two or three visible qualities that would show it. (3) 
 would ruin it. "Quiet winter dusk. Broad blue shadows with one amber window. Reject
 crunchy detail that breaks the stillness." Later judgments use lines 2 and 3.
 
-Carry the look through each stage: style words in the seed's one prompt; the Style
-Prompt (`prompt.styles`), model and strength in passes. Local Spot and directional
-prompts name only what is there, or the directions drift apart. One sun: "sun behind the
-subject" in every direction paints several. A strong Style Prompt repaints the whole
-scene every pass; if the scout has the look, leave it off. A reference image's look goes
-into the three lines (`describe_image` gives words, with the person's GPU approval:
-content stays, style goes to the Style Prompt); `hextile.edit.telestyle` approximates it
-softly. A series shares one look, differs in subject, terrain and palette; scout each.
+In every prompt, one consistent style comes first. Settle one short style phrase (medium,
+light, palette) and reuse its exact words in the seed's prompt and each pass's global
+prompt; reworded, the look drifts. Spot and directional prompts hear the global prompt, so
+they name only what is there. One sun: "sun behind the subject" in every direction paints
+several. A strong Style Prompt (`prompt.styles`) repaints the whole scene every pass; if the
+scout has the look, leave it off. A reference image's style goes into the phrase, its content
+stays out (`describe_image` gives words, with the person's GPU approval; `hextile.edit.telestyle`
+approximates it softly). A series shares the phrase, differs in subject, terrain and palette.
 
 ## Three decisions, as questions
 

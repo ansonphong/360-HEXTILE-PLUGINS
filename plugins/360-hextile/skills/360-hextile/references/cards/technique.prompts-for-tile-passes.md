@@ -42,7 +42,10 @@ being told (at 72 tiles and 0.30 the trial scene kept its cliff, village and boa
 
 A seed prompt does a different job. It describes the whole scene once, for one
 image. So the words that made a good seed are usually the wrong global prompt for the
-tile passes that follow. Reusing them is the easy mistake.
+tile passes that follow. Reusing them is the easy mistake. The style words are the
+exception: carry those over unchanged. Each tile is painted separately, so the style
+phrase they all hear is what makes them agree, and a pass that says "photograph" over
+a "painterly" seed pulls the look apart. Subjects leave the global prompt; style stays.
 
 This is a risk to weigh, not a rule. A 12-tile structure pass at high strength,
 meant to rebuild the scene, may want its subjects named, because its tiles are big
