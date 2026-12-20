@@ -66,14 +66,30 @@ From nine finished renders (`history/formulas.md`):
 - Not every render follows the rule. `zrb8qk7c` (Klein) ran 12 tiles at 0.5, then
   42 tiles also at 0.5. Treat the rule as a direction, not a law.
 
-The author's own example of a finishing pass is 72 tiles with FLUX.2 Klein at about
-0.42. One recorded run tests it (`a9gascef`: coastal scene, 8 steps, light and style
-in the global prompt, six directional prompts, 304 s for 72 tiles). The layout held,
-the lighthouse stayed on its cliff and nothing was painted into the sky. Two things
-to look for: faint soft circles in the open sky when you look straight up, and rock
-that reads flat and faceted. That run had the workflow's painterly effect on, so
-judge texture with Post Process effects off. In the kept renders Klein at 0.42 was
-used on 12-tile faces.
+## FLUX.2 Klein: strength means something else
+
+Klein turns strength into a position on its own 8-step schedule, and that schedule
+stays noisy until its last step. Measured on the current engine: 0.42 starts from
+about 85% noise, 0.5 from about 91%, and no strength starts lower than about 58%.
+SDXL at 0.45 starts far lower. So a Klein strength is a much bigger change than the
+same number on SDXL, and the numbers do not carry across.
+
+What that did in recorded runs on the coastal scene:
+
+- 12 tiles at 0.50 (`168rgn3c`, 35 s): smooth sky, strong structure. Each big tile
+  still holds horizon, so it has something to hold on to.
+- 72 tiles at 0.42, Post Process effects off (`qq6aapdr`, 170 s): tile-shaped flat
+  patches in the sky, strongest looking straight up. The same patches appeared with a
+  light-and-style-only prompt (`gpnsb2fw`), so the prompt is not the cause. A sky
+  tile has nothing to hold on to at that noise level.
+- 72 tiles at 0.2 (`tbrkfvrf`): sky nearly smooth, but no detail gained on the ground.
+
+The author's own example of a finishing pass is 72 tiles with Klein at about 0.42. On
+the current engine that setting is not clean on open sky. In his kept renders Klein
+at 0.42 and 0.5 was used on 12-tile faces, which is where it is proven. For a
+many-tile finishing pass on a scene with open sky or plain surfaces, SDXL is the
+tested choice (four scenes at 72 tiles and 0.45, above). If you use Klein at many
+tiles, look straight up and straight down before keeping the result.
 
 ## Reading a result
 
