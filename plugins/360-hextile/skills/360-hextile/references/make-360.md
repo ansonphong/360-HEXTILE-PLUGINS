@@ -159,7 +159,7 @@ and at the end report per picture what was used and why it stopped.
 - Going back: `set_render_version` `{render_id, node_id, expected_current}`, within one render.
 - After a lost reply: `run_workflow` has no request id, so find the run with
   `list_runs`; read seeds by the same UUID, drafts by the same `edit_id`, transforms
-  with their `list_render_*` call. After a lost keep, find what was saved first.
+  with their `list_render_*` call. After a lost keep, `look_at_render` shows what was saved; look first.
 - Angles: `yaw` 0 is the front, positive right, 180 the seam; `pitch` positive looks
   down (-90 straight up). Directional prompt tiles count yaw from the seam: `yaw + 180`, wrapped.
 
