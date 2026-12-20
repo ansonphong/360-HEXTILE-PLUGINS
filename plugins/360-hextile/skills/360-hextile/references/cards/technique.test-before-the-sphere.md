@@ -1,0 +1,49 @@
+# technique.test-before-the-sphere
+kind: technique
+synopsis: Try an idea on one tile or Spot before spending a whole pass on it. What a small test can prove, what it cannot, and how to choose the place so the answer means something.
+
+## The idea
+
+A whole pass takes minutes and repaints everything. One tile or one Spot takes seconds,
+and nothing changes until a variation is kept. When you are unsure whether a prompt,
+model or strength will do what you want, a small test answers it. When you are already
+sure, go straight to the pass.
+
+## What real tests showed
+
+- **Nothing happened, and that was the answer.** On `vtteamwy` a small face was tried
+  gently. The variations were hard to tell from the input. A whole pass that way
+  would have spent minutes to change nothing.
+- **A lot happened, and it was wrong.** On `4cd23mvb` a large face was tried more
+  strongly. The variations reshaped the place, differed a good deal from each other,
+  and neither showed what the prompt asked for. The prompt needed work before any
+  pass.
+- **The fault was in the tool.** Before the TeleStyle restyle in `example.restyle`,
+  an earlier run had painted a new scene into every tile. Trying one tile on its own
+  showed why in seconds: the style picture's subject was being copied in, not just its
+  brushwork. It was fixed and proved on single tiles before the full run.
+
+## Choosing the place
+
+Test where the idea is most likely to fail, not where it will look best. For a pass
+over open sky, test sky: small tiles with nothing in them are where objects get
+invented. For texture, test the nearest ground. An easy place proves only that easy
+places work.
+
+Match the test to the pass. A tile of the template you mean to use sees as much of the
+scene as the pass will. A wide Spot sees more, and can succeed where a small tile fails.
+
+## What a test cannot tell you
+
+- Whether neighbouring tiles will agree. Seams, uneven colour and repeated subjects
+  only exist between tiles.
+- Whether the rest of the sphere will hold. Sky, ground and horizon fail differently.
+- How a different setup will behave. If the model, prompt or Post Process effects of
+  the pass differ from the test, the test was about something else.
+
+So a good test earns the pass, and does not replace looking at it afterwards.
+
+## When to skip it
+
+If the pass is short, or the settings have just worked on a similar scene, the test
+costs more attention than it saves. `tiles` and `spot` cover how drafts work.
