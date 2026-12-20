@@ -81,6 +81,16 @@ the person's approval for local GPU use; where its crop yaw starts was not check
   empty sky (`4387a271`). In a glasshouse roof full of stray glows, asking for dark sky added
   more moons, while one named light worked (`b1eefe3d`, a full moon in cloud) and so did
   covering the place (`9ff71c00`, hanging ferns).
+- **A tiny Spot on empty sky still paints a thing.** At fov 14 and 0.8, plain sky words
+  turned a small white dot into a bigger moon (`2gwh2ard`, discarded). For a speck on an
+  even sky, Clone Spot copies clean sky over it and invents nothing.
+- **Straight up through branches resisted.** Four variations at fov 70-75 and 0.75-0.8, asking
+  for open sky, gave giant flowers and a small landscape in the sky; all were discarded and the
+  slight tangle kept (`ywdd16tj`). On the same picture a gentler 0.65 at fov 55 mended a hard
+  ledge in the water (`ebaa719f`): there the surroundings already showed what belonged.
+- **A floor Spot can stop matching its neighbours.** At fov 75 and 0.75 the new ground
+  came out bluer and smoother, with bigger stones than the rocks around it (`8d0e75a6`).
+  Name the neighbours' colour and stone size, and judge the rim, not just the middle.
 
 ## Cost
 

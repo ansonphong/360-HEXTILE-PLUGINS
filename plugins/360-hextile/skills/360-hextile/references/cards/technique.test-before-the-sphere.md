@@ -24,6 +24,10 @@ sure, go straight to the pass.
   an earlier run had painted a new scene into every tile. Trying one tile on its own
   showed why in seconds: the style picture's subject was being copied in, not just its
   brushwork. It was fixed and proved on single tiles before the full run.
+- **The same Spot on two versions chose the starting point.** A first pass had rounded a
+  mountain's rocks into pebbles. One Spot, with the same place, words, strength and seed,
+  was tried on that pass and on the upscale before it. The upscale took the detail better,
+  so the second pass started there (`2gwh2ard`). Under a minute of tests, both discarded.
 
 ## Choosing the place
 
