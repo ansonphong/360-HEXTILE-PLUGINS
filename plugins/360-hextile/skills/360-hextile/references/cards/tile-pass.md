@@ -1,0 +1,141 @@
+# tile-pass
+kind: tool
+synopsis: Repaints a whole saved 360 image through a tile template (12, 42, 72 ... tiles) with a diffusion model at a chosen strength; gives a new render; few tiles and more strength build structure, many tiles and less refine detail.
+
+## What it does
+
+A tile pass cuts the sphere into the faces of a tile template, repaints each face
+with a diffusion model, and blends them back into one panorama. Every tile hears the
+global prompt plus the directional prompts near it. Strength decides how far each
+tile may move from its input. It runs through the shared workflow calls; the builtin
+`painters-pass` is one ready-made tile pass (SDXL, 72 tiles, strength 0.28, Post
+Process effects on as shipped).
+
+## Use it when / not when
+
+- The whole picture needs the same treatment: more structure, more detail, a cleaner
+  surface everywhere.
+- Not when one place is wrong. A Spot (`spot`) or one tile draft (`tiles`) repaints
+  only that place, costs seconds instead of minutes, and leaves the rest alone.
+- Not to enlarge (that is `upscale`, which adds no detail) and not for a faithful
+  change of medium: TeleStyle (`hextile.edit.telestyle`) kept the layout far better
+  than an SDXL or Klein tile pass in the one restyle trial (`eye-d`).
+
+## Calls
+
+- `run_workflow {"workflow_id", "origin", "overrides"}`; overrides deep-merge, arrays
+  replace whole. The input is `input {"path": <file>, "source": "file"}`; the
+  trials fed the `output_path` that `get_status` gave for the earlier render.
+- `validate_config` with the same arguments merges and checks without rendering. Its
+  `estimate.passes[].tiles` shows the tile count the app will really use, and
+  `warnings` names any setting it does not know.
+- `get_status {"run_id", "wait_s": 25}` until terminal; `pass_plan`, `done_faces` and
+  `avg_time_per_tile` show progress. `cancel_run` stops it; `list_runs` finds a lost
+  `run_id` (there is no request id, so a resend starts a second render).
+- `look_at_render` with `panorama` and `around`, then close views, to judge it.
+
+## The choices that matter
+
+**Template.** `hextile.template` (a name) and `hextile.template_id` must change
+together. The name alone is ignored: a run sent `template: "Dodecahedron"` without
+the id and rendered the workflow's 72 tiles (`k41c2vzc`). 12 tiles is `Dodecahedron`
+/ `tpl_4BC9D3DN`; 72 is `Goldberg_GP_2_1_72` / `tpl_B7JK77R8`. Other pairs appear in
+a workflow's own `hextile` block (`get_workflow`) and in
+`technique.more-tiles-less-strength`, which also explains why tile
+count and strength trade against each other.
+
+**Strength, per model.** The same number does different things:
+
+- SDXL: roughly linear. Trials ran 0.30 to 0.70.
+- FLUX.2 Klein (8 steps): the app maps strength s to starting noise 1 - (1 - s)^2,
+  so 0.25 -> 0.44, 0.35 -> 0.58, 0.45 -> 0.70, 0.6 -> 0.84, 0.7 -> 0.91, 1.0 -> 1.0.
+  Its default is 0.7; the app's preset row for Klein runs from 0.35 ("finish") to 1.
+  Older Klein notes and runs (0.42 meaning about 85 % noise) predate this curve.
+- Z-Image Turbo: a fixed 9-step schedule. 0.2 -> 0.30 noise, 0.3 -> 0.50, 0.35 and
+  0.4 -> 0.64, 0.45 and 0.5 -> 0.75, 0.6 -> 0.83, 0.7 -> 0.90. Nearby strengths can
+  land on the same step, so moving between them may change nothing.
+
+**Prompts.** Light and style go in the global prompt; subjects go in four horizon
+directional prompts plus a sky entry and a ground entry. A subject in the global
+prompt is drawn into every tile: a village prompt at 72 tiles painted ghost houses
+into clouds. The why and the layout are in
+`technique.prompts-for-tile-passes`.
+
+**Model.** Set `pipeline` and `diffusion.model` together. Sent in the trials: SDXL
+`sdxl-inpaint-0.1` (24 steps, guidance 7.5); `flux2_klein` with `flux2-klein-4b`
+(8 steps, guidance 1, `flow_euler`); `z_image` with `z-image-turbo-gguf` (9 steps,
+guidance 0). Z-Image is marked Alpha in the app.
+
+**Seed.** Fixing `diffusion.seed` makes a strength or prompt comparison fair. On one
+seed, a small ghost came and went with small strength and guidance changes, so one
+run says little.
+
+**Post Process.** The `post_process` effects run after diffusion in the same pass.
+Every trial here switched them off (`{"enabled": false}`) to judge the diffusion
+alone; `painters-pass` ships them on. See `post-process`.
+
+## What was measured
+
+One coastal scene, 6400x3200, fx off, unless noted:
+
+| run | model | tiles | strength | sky | detail on the ground |
+|---|---|---|---|---|---|
+| `mea0hhfr` | SDXL | 12 | 0.50 | clean | some; extra lighthouses |
+| `stfbvkhv` | SDXL | 12 | 0.70 | clean | strong; scene re-authored |
+| `51v1pgw3` | SDXL | 72 | 0.45 | about 13 ghosts (village prompt) | some |
+| `168rgn3c` | Klein | 12 | 0.50 (old curve) | smooth | strong structure |
+| `qq6aapdr` | Klein | 72 | 0.42 (old curve) | flat patches, ghost houses; 17.2 % of sky changed | gained |
+| `m4wernar` | Klein | 72 | 0.25 | clean; 0.1 % changed | softer than input |
+| `rdt0j2mf` | Klein | 72 | 0.35 | clean; 7.0 % changed | softer than input |
+| `0rbwghxt` | Klein | 72 | 0.45 | nearly clean; 7.5 % changed | about equal to input |
+| `p3ey2vdj` | Z-Image | 72 | 0.45 | clean | coherent; pink cast |
+| `7f3ax3j1` | Z-Image | 72 | 0.45 (city) | clean | softer; pink haze |
+
+The three Klein runs at 0.25 to 0.45 are the new curve, same seed and prompt as
+`qq6aapdr`. They cured the sky but did not raise ground detail. Four more SDXL scenes
+at 72 tiles and 0.45, 8192x4096 (forest, city, canyon, hall) kept their layout,
+gained detail on rock and windows and showed no tile patches or wrap seam. They also
+came out brighter with lifted blacks (about +11 to +14 levels in all four), a milky
+look an artist may not want.
+
+## Not yet measured
+
+- Klein on the new curve at 0.6 and 72 tiles (the run was stopped at 52 of 72 tiles)
+  and at 0.7 and 12 tiles. These are the settings most likely to add real detail or
+  structure, and nobody has looked at one yet. Treat a first run there as a trial and
+  look at it before building on it.
+- Z-Image at 12 tiles, and whether its pink cast comes from the model or from the
+  two scenes tried.
+- Tile seams at full size for 12-tile runs; the eye checks were at reduced size.
+
+## How to tell it worked
+
+- Sky, looking straight up: tile-shaped flat patches, soft circles, small invented
+  objects. Then the ground straight down, where SDXL ghosts gathered near the pole.
+- Count the main subjects against the input; more lighthouses or houses means the
+  strength or the prompt is doing structure work.
+- Compare a close view of the ground with the same view of the input. Layout held
+  and nothing gained is a real outcome (Klein below 0.45), not a success.
+- The back view, where the edges meet, for a seam; colour and brightness across the
+  whole frame.
+
+## Cost
+
+Trial machine, 6400x3200: SDXL 12 tiles about 70 to 77 s, 72 tiles about 233 to 340 s
+(3.1 to 3.6 s a tile); at 8192x4096 about 5 s a tile. Klein 12 tiles 35 s. Klein 72
+tiles on an RTX 5090: 2.1 to 2.7 s a tile, about 140 to 190 s a run, longer with a
+model switch. Z-Image 72 tiles about 6.2 s a tile and about 11.3 GB of card memory.
+
+Never set a low-memory override the person did not ask for. If the person's own work
+is using the graphics card, wait for it.
+
+## Undo
+
+A tile pass writes a new render with its own `run_id`; `get_status` names its input as
+`parent`. The input render or file is not touched. Going back means choosing the
+earlier render, so keep its id and version beside the new one.
+
+## Related
+
+`spot`, `tiles`, `upscale`, `post-process`, `hextile.edit.telestyle`,
+`technique.more-tiles-less-strength`, `technique.prompts-for-tile-passes`.
