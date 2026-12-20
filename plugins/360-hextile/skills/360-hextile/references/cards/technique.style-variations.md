@@ -32,6 +32,27 @@ crisp glowing grid lines, hot pink, violet and golden yellow palette".
 Four of the examples (risograph, woodblock, infrared, pencil) share one scene and one seed
 and look like four different artists. The words did that, not the seed.
 
+## One taken all the way
+
+"I want something beautiful to look around in", then "go do it". Four roughs went through four
+doors: a landscape photograph, a woodblock print, a fantasy paperback painting, cut paper. Each
+had its own place too, so the choice was between four worlds and not four versions of one. The
+painting won because it had depth in every direction. The person called the result amazing,
+"a great style and method" (`ywdd16tj`, 8192 wide, SDXL).
+
+What held it together, as it was done:
+
+- The same three style texts opened the rough, the pass and the repair: "1980s fantasy
+  paperback oil painting", "rich visible brushwork", "amethyst, rose and emerald palette".
+- Every other text spoke only of the place. The global prompt carried the light ("blue dusk, soft
+  moonlit mist, rose sky glow"). Six directional prompts were written from looking at the rough:
+  what is really at each yaw, plus straight up and straight down.
+- One pass of 12 tiles at 0.60, Style lock 0, Post Process off. Big trees, a moon and lily pads
+  are large shapes, which is what a 12-tile pass is good at; fine scree and dense glasshouse
+  leaves suffered from it in other trials.
+
+It is one picture. Take the way of working from it rather than the purple forest.
+
 ## What the good ones share
 
 - They name **what it is made of**, **how the marks behave** and **a few colours by name**.
