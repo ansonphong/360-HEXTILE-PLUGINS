@@ -37,11 +37,22 @@ One render sweep: SDXL base 1.0, 12 tiles (a copy of Dodecahedron), one pass, 10
 - **blend_clip only touches the overlaps** (`1v2yrss3`, blend_clip 0.40): tile centres were identical to the saved run; at 0.40 a faint dark band began at a tile edge in the pole sky, a weak form of the sure fault. Lower is the softer direction.
 - **Flat areas show blending faults first** (`gt94mctb`, overlap 0, blur_radius 0, blend_blur_radius 0): the sure fault was a hard jagged vertical step through clouds, a straight diagonal cut, doubled tentacles and a hard-edged dark oval in the pole sky. Busy paper texture hid everything except that hard fault. Check skies and poles first.
 
+## A second sweep: SD 1.5, a strong style pass
+
+SD 1.5 base, 12 tiles (Dodecahedron, saved blur_radius 148, blend_blur_radius 45, overlap 0.05), 512 px tiles, strength 0.55, 40 steps, guidance 10, an Art Nouveau restyle of a 4096x2048 upscale, sky and ground tile prompts, one setting changed per run against `fe2ty0vc` (saved values). Judged at the same sky view (yaw 60, pitch -45).
+
+- **blur_radius 20** (`g4pvenyz`): a hard straight cut through the sky along a tile edge, and a new flying figure painted in it. A narrow inpaint mask is the sure way to get a visible tile edge on a strong pass.
+- **blur_radius 400** (`b7aee7yq`): the cleanest of all. One continuous sky, no cuts, calmer clouds, and the village came back on the shore. Here (strength 0.55, a restyle) a wide inpaint blur was right. On SDXL at 0.5, doubling both blurs made arcs (`bd653151`), so check `edge_max` on the sheet before going this wide.
+- **blend_blur_radius 0 / 200** (`vsy1b2g9` / `c8em2d80`) and **blend_clip 0.35** (`d0wd829f`): almost the same picture as saved values. At overlap 0.05 the blend settings have little band to work on; they matter once overlap is raised.
+- **overlap_opacity 0.6** (`k5p5kcs0`): no dark band at overlap 0.05, but the sky came out repainted differently (more flowing lines). Treat it as a content change, not a seam fix, at low overlap.
+
+Rule of thumb from the two sweeps: on a strong restyle (0.55 and up), soften the inpaint mask (`blur_radius`) first; on a light pass (0.5 and under), the saved values usually hold and `overlap` is the safer knob. Blend settings come after overlap, not before.
+
 ## What it costs
 
 - Softness or doubled detail is the real cost: ghosted shapes in overlaps from doubled blur (`bd653151`), softer detail from a larger fov_margin (`v8qpwpxf`). Hard edges also read as false crispness (`gt94mctb`, score 1.70, against 1.55 saved).
 - Time changed little in this sweep: 40.6–64.3 s for 12 tiles, 3.1–3.75 s per tile. Each setting was rendered once, so the spread is one sample each and partly first-run overhead; only the more-overlap run (`jdqsr06w`, 64.3 s) was clearly slowest, while its per-tile diffusion time was 3.09 s against 3.75 s for the saved run, so the extra time sat outside diffusion. Memory was not measured.
-- `overlap_opacity` was not changed in the test and had no measured effect here; it is expected to matter only where there is overlap to darken.
+- `overlap_opacity` was not changed in the SDXL test; on SD 1.5 at overlap 0.05 (`k5p5kcs0`) it drew no dark band but changed the content. It should matter most where overlap is wider.
 
 ## Look before you commit
 
@@ -68,4 +79,4 @@ To reset, send `"template_overrides": null` (restores the template's saved setti
 
 All six runs: SDXL base 1.0, template `DT_Check_Dodeca` (a copy of Dodecahedron, 12 tiles), strength 0.5, one pass, one render each, same input and prompts (seed 7, 16 steps, 1024 px tiles, output 4096x2048). Run ids: `5jgk8cy1` saved values; `gt94mctb` overlap 0, blur_radius 0, blend_blur_radius 0 (sure fault); `bd653151` blur_radius 592, blend_blur_radius 180 (worse); `jdqsr06w` overlap 0.15 (safe, slowest); `v8qpwpxf` fov_margin 29.5 (different picture, softer); `1v2yrss3` blend_clip 0.40 (faint dark band at a tile edge).
 
-Not measured here: strength-caused marks (the Klein `eq7zanft` / `wvt4z8qr` cases; this sweep ran SDXL at strength 0.5), overlap_opacity, peak memory, and the wrap seam as its own fault (no break at the join in any run).
+Not measured here: strength-caused marks (the Klein `eq7zanft` / `wvt4z8qr` cases; this sweep ran SDXL at strength 0.5), overlap_opacity above overlap 0.05, peak memory, and the wrap seam as its own fault (no break at the join in any run).
