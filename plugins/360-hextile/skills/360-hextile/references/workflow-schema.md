@@ -14,7 +14,7 @@ Validated by APP `HextileConfig`. The MCP never merges or validates as authority
 |-------|------|
 | `schema_version` | Usually `prompt-data-model-v2` |
 | `pipeline` | Model family id, e.g. `sd21`, `sdxl`, `flux_schnell`, `realesrgan` |
-| `hextile` | Template + tile sizes (`template` like `Dodecahedron`) |
+| `hextile` | Template + tile sizes (`template` like `Dodecahedron`); optional `template_overrides` (Template settings below) |
 | `input` | `source` is **`file` or `render` only**. `path` must be non-empty for a **live** run |
 | `diffusion` | `model`, `seed` (`-1` random), `strength`, `guidance_scale`, `num_inference_steps` |
 | `prompt` | At least `prompt.global`. `prompt.styles` is the Style Prompt (below). Tile / directional prompts optional |
@@ -34,6 +34,19 @@ The text of every enabled `prompt.styles` entry goes at the start of the prompt,
 ```
 
 This renders `concept art, a lantern-lit harbor`. A pass can carry its own `prompt.styles`, which replaces the root list for that pass: to restyle a saved workflow, check each enabled pass for one. A tile with `include_style: false` stays out on purpose. An enabled LoRA entry adds its `style_prompt` unless its `inject_style` is `false`, even when `lora.enabled` is off. Semantic blend (`prompt.blend.semantic`, on by default) hears the Style Prompt too. `prompt.blend.anchor.lock_strength` (Style lock, default 0) pulls tiles toward one shared meaning at the cost of their directional prompts; leave it at 0 unless directions drift apart.
+
+## Template settings
+
+`hextile.template_overrides` is null or a partial set of six keys; null or a missing key keeps the template's saved value:
+
+- `overlap` 0–0.45: higher grows each tile into its neighbours for wider seams.
+- `fov_margin` 0–60 degrees: more context around each face, less detail per pixel.
+- `blur_radius` 0–1024 px: inpaint mask blur (softer repainted edges).
+- `blend_blur_radius` 0–1024 px: blend mask blur (wider crossfade where tiles join).
+- `overlap_opacity` 0–1: neighbour darkening in the overlap zone (no effect at overlap 0).
+- `blend_clip` 0–1: blend silhouette cutoff (0 full blur footprint, 1 solid core only).
+
+A pass has its own `hextile.template_overrides`; a root change does not reach passes, so to change a pass send the complete `passes` list with the `doc_generation` you read. When you change a pass's template, change `template` and `template_id` together and set its `template_overrides` to null. `validate_config` / dry run returns `template_settings` per pass: `{template, can_adjust, saved, in_effect}` (`can_adjust` says whether the template accepts them). `try_edit` tile targets take a partial `template_overrides`; keys left out keep the render's values in effect, a null key returns to the template's saved value, the result is echoed in `target`, and Spot targets refuse it.
 
 ## Warnings
 

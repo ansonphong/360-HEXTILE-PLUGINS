@@ -2176,7 +2176,11 @@ TOOLS: list[dict[str, Any]] = [
         "Use to change the settings of the document open in the studio, live. Pass config_partial (only "
         "the fields to change) and doc_generation from get_live_context. Does not queue GPU work. "
         "Pipeline and identity keys, confirm, dry_run, workflow_id, document and queue are refused. Needs "
-        "MCP enabled.",
+        "MCP enabled. To try tile template settings, set hextile.template_overrides to null or a partial set "
+        "of overlap, fov_margin, blur_radius, blend_blur_radius, overlap_opacity and blend_clip (a null key "
+        "is the template's saved value); a root change does not reach passes, so to change a pass send the "
+        "complete passes list with the doc_generation you read, and when changing a pass's template send "
+        "template and template_id together with template_overrides null.",
         {
             "config_partial": {
                 "type": "object",
@@ -2273,7 +2277,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "validate_config",
-        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed). Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
+        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed) and template_settings per pass (template, can_adjust, saved, in_effect). Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {"type": "string"},
             "origin": {"type": "string", "default": "builtin"},
@@ -4718,6 +4722,24 @@ _LOOK_VIEW = {"oneOf": [
 ], "description": "panorama, around, or {yaw, pitch, fov}. " + _ANGLES + "."}
 _EDIT_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,64}$",
             "description": "An id you choose for this edit; use it again to poll, keep or discard."}
+_TEMPLATE_OVERRIDES = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "overlap": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 0.45}, {"type": "null"}],
+                    "description": "Tile territory expansion (0 = natural face size)."},
+        "fov_margin": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 60}, {"type": "null"}],
+                       "description": "Extra field of view around each face, in degrees."},
+        "blur_radius": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 1024}, {"type": "null"}],
+                        "description": "Inpaint mask blur in pixels."},
+        "blend_blur_radius": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 1024}, {"type": "null"}],
+                              "description": "Blend mask blur in pixels."},
+        "overlap_opacity": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+                            "description": "Neighbour darkening in the overlap zone."},
+        "blend_clip": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+                       "description": "Blend silhouette cutoff."},
+    },
+}
 _AGENT_EDIT_TOOLS = [
     _tool_def(
         "look_at_render",
@@ -4737,8 +4759,11 @@ _AGENT_EDIT_TOOLS = [
         "Use to try a Spot or Tile fix on a render's current version without changing it. Pass render_id, "
         "edit_id, target, prompt, expected_current (the version id from your last look) and optional "
         "variations (1-4); with only render_id and edit_id it checks "
-        "progress. Returns the place before and each variation after, or progress. Uses the GPU; a busy GPU "
-        "answers busy. Next: finish_edit keep or discard. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
+        "progress. Returns the place before and each variation after, or progress. A tile target takes "
+        "template_overrides for partial tile template settings (keys left out keep the render's values in "
+        "effect, a null key returns to the template's saved value; Spot targets refuse it). Uses the GPU; a "
+        "busy GPU answers busy. Next: finish_edit keep or discard. Cards: get_guide() lists them; process: "
+        "get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
          "target": {"oneOf": [
              {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch", "fov"],
@@ -4749,9 +4774,18 @@ _AGENT_EDIT_TOOLS = [
              {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch"],
               "properties": {"kind": {"const": "tile"},
                              "yaw": {"type": "number", "minimum": -360, "maximum": 360},
-                             "pitch": {"type": "number", "minimum": -90, "maximum": 90}}},
-         ], "description": "A spot {kind, yaw, pitch, fov}, or a tile {kind, yaw, pitch} (the app picks "
-                           "the template face there). " + _ANGLES + ". Send with prompt."},
+                             "pitch": {"type": "number", "minimum": -90, "maximum": 90},
+                             "template_overrides": {
+                                 "oneOf": [_TEMPLATE_OVERRIDES, {"type": "null"}],
+                                 "description": "Optional partial tile template settings for this tile: keys "
+                                                "left out keep the render's values in effect; a null key returns "
+                                                "to the template's saved value. Spot targets refuse it.",
+                             }}},
+         ], "description": "A spot {kind, yaw, pitch, fov}, or a tile {kind, yaw, pitch, template_overrides} "
+                           "(the app picks the template face there; template_overrides is a partial set of "
+                           "tile template settings, keys left out keep the render's values in effect and a null "
+                           "key returns to the template's saved value, Spot targets refuse it). " + _ANGLES
+                           + ". Send with prompt."},
          "prompt": {"type": "string", "minLength": 1, "maxLength": 4000,
                     "description": "What belongs in this place. Send with target."},
          "variations": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1},

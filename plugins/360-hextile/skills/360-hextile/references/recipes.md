@@ -200,6 +200,16 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Stop a working copy → `cancel_sequence_working_copy {"job_id":"wc_.."}`.
 - Upscale, layers, Fractal, library, settings, docs: recipes-detail.
 
+## Tile template settings
+
+Template settings are `hextile.template_overrides` (null or six keys); `validate_config` returns `template_settings` per pass (`template`, `can_adjust`, `saved`, `in_effect`).
+
+- Softer → `hextile.template_overrides` `blur_radius` (inpaint mask, 0–1024 px) or `blend_blur_radius` (blend mask, 0–1024 px): live `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"blur_radius":24,"blend_blur_radius":24}}},"doc_generation":"<from get_live_context>"}`.
+- More overlap → `hextile.template_overrides` `overlap` 0–0.45 (add `overlap_opacity` 0–1 to darken the shared zone): live `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"overlap":0.3,"overlap_opacity":0.4}}},"doc_generation":"<from get_live_context>"}`.
+- More context → `hextile.template_overrides` `fov_margin` 0–60 degrees (more around each tile, less detail per pixel): live `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"fov_margin":20}}},"doc_generation":"<from get_live_context>"}`.
+- Reset → `"template_overrides": null` restores the template's saved settings; a `null` key resets only that key.
+- Two passes with different settings → send the complete `passes` list with the `doc_generation` you read (a root change does not reach passes): `apply_config_delta {"config_partial":{"passes":[{"name":"Pass 1","hextile":{"template":"Dodecahedron","template_id":"tpl_4BC9D3DN","template_overrides":{"overlap":0.3}}},{"name":"Pass 2","hextile":{"template":"Dodecahedron","template_id":"tpl_4BC9D3DN","template_overrides":{"fov_margin":20}}}]},"doc_generation":"<from get_live_context>"}` (full example: recipes-detail).
+
 ## Fix a render (Spot and Tiles)
 
 - Look → `look_at_render {"render_id":R,"views":["panorama",{"yaw":40,"pitch":5,"fov":70}]}`. Full loop: `get_guide(name="make-360")`.
