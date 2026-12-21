@@ -99,13 +99,13 @@ from cold, about 20 s a picture warm.
 - Weak at: style; it drifts to photoreal (claymation and bioluminescent held, film stock,
   golden hour and airbrush mostly did not). It adds things not asked for (a person, a toy
   car) and takes setting words literally ("photographed in a studio" built a tabletop set).
-- A line at the back seam is common at every size tried: 7 of 9 pictures (both of two jobs at
-  1600x800, which is not a listed size, and 3 of 5 at 1408x704). Others came back seamless, or
-  with only a faint sky colour step and scenery built mirror-symmetric around the seam. Use
+- A line at the back seam is common at every size tried. Of 9 pictures, 6 had a clear line
+  (all 4 at 1600x800, which is not a listed size, and 2 of 5 at 1408x704), 1 a faint sky colour
+  step with scenery built mirror-symmetric around the seam, and 2 were seamless. Use
   1408x704, roll the seam to the middle and look; repair only a line you can see.
 - Memory: heavy. Free system RAM fell from about 22 GB to 9-12 GB while loading; with other
   work running it reached 4 GB. It filled a 24 GB card while it ran (24.1 GB in use, from 5 GB
-  idle). Once, after an SDXL Spot, the app kept SDXL in VRAM and the Flux seed took 780 s
+  idle). Once, after an SDXL Spot, the app kept SDXL in VRAM and a 2-picture Flux job took 780 s
   instead of about 124 s: make Flux seeds before edit passes.
 
 ### LatentLabs360 (SD 1.5)
@@ -181,8 +181,8 @@ that made it. Indexes can have gaps when a variation fails.
 On an RTX 4090, n 2, the model loading first unless it was warm (then each picture is
 quick): Redmond 58-73 s and Panorama 23-78 s at 1600x800 (31 s warm); Flux v3 135-147 s at
 1408x704 (114 s for 1); LatentLabs 22-50 s at 1024x512. VRAM idle was 5 GB; Flux filled the 24 GB card.
-A model left warm by an edit or tile pass shares the card: one Flux seed took 780 s after an
-SDXL Spot. Make seeds first, edits after.
+A model left warm by an edit or tile pass shares the card: a 2-picture Flux job took 780 s
+after an SDXL Spot, against 124 s. Make seeds first, edits after.
 
 ## When it goes wrong
 
