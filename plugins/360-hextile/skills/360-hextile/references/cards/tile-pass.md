@@ -182,3 +182,5 @@ earlier render, so keep its id and version beside the new one.
 `hextile.edit.flux2klein`, `hextile.edit.sdxl`, `hextile.edit.sd21` (settings per model),
 `spot`, `tiles`, `upscale`, `post-process`, `hextile.edit.telestyle`,
 `technique.more-tiles-less-strength`, `technique.prompts-for-tile-passes`.
+
+See also `technique.tile-blending`.

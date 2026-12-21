@@ -45,3 +45,5 @@ finish as the rest.
 If the person will only ever crop a flat picture from the horizon, the poles may not
 matter at all. If it is for a dome, overhead matters most. Ask yourself where the
 viewer will look.
+
+See also `technique.tile-blending`.
