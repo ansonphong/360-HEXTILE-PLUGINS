@@ -31,8 +31,9 @@ style words first, the same words the later passes will carry as Style Prompts.
 - The LoRA file itself (`has_weights: true`; the list also shows LoRAs that are not
   downloaded yet, 360 Redmond included) and the base model it names (`base_model` is one of
   `sdxl`, `sd15`, `flux_schnell`, `qwen_image`). `has_weights` says nothing about the base
-  model. A seed needs one exact base model per family: `sdxl-base-1.0`, `sd15-base`,
-  `flux1-schnell` or `qwen-image-bf16`. Check that row is installed with
+  model. SDXL, SD 1.5 and Flux seeds need one exact base model: `sdxl-base-1.0`,
+  `sd15-base` or `flux1-schnell` (Qwen, ALPHA, can fall back to its own download without
+  `qwen-image-bf16`). Check that row is installed with
   `list_installed_models {"pipeline_id": "<base_model>"}`; another model of the same family
   does not count. The memory advice checks it only when `cpu_offload` is set.
 - GPU memory. `get_seed_memory_advice` with `lora_path`, `width`, `height` (a

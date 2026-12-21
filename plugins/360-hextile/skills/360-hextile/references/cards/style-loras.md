@@ -71,8 +71,8 @@ All three need the host's approval; a download also needs the person's yes.
   draining for a moment, so read the queue again.
 - A library LoRA whose files are missing or broken:
   `repair_model {"pipeline_id", "model_id"}` queues those files again. It only knows library
-  ids: a path is refused (422), an unknown id is not found (404), so a file the person added
-  by hand has no repair; and a LoRA whose files are fine
+  ids: a path or an unknown id is refused (422 or 404), so a file the person added by hand
+  has no repair; and a LoRA whose files are fine
   but still fails to load has nothing to repair; report that instead.
 - A refusal names its cause; act on it, do not repeat the same call.
 - "Model queue action outcome unknown" means the reply was lost: read the queue before
