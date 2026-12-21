@@ -93,7 +93,7 @@ Tested: `civitai-ukiyoe-japanese-sd15`, trigger `ukiyoeStyleX` as the first Styl
   crests and a pine. The best SD 1.5 LoRA setting here.
 
 Rule found: SD 1.5 style LoRAs start around 0.5 on a tile pass; 0.8 overdrives at 0.55 strength.
-See `style-loras` for `diffusion.lora`.
+See `style-loras` for `diffusion.lora`, and its Routing section for picking one that matches the prompt.
 
 ## Failure signs and the cheapest fix
 

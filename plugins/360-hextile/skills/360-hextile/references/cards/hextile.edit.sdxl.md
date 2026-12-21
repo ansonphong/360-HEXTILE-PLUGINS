@@ -98,7 +98,7 @@ better-landscapes; detail-tweaker-xl; film photography). Two SDXL LoRAs were tes
   foreground: at 0.65 the LoRA pushes subjects. If the woodblock LoRA invents subjects, try
   lowering pass strength to 0.55 or LoRA strength to 0.6 and compare.
 
-Set LoRAs per pass in `diffusion.lora`; see `style-loras`.
+Set LoRAs per pass in `diffusion.lora`; see `style-loras`, whose Routing section picks a library LoRA that matches the prompt (40 SDXL LoRAs in the library).
 
 ## Failure signs and the cheapest fix
 

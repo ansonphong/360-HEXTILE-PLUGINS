@@ -96,7 +96,7 @@ and a coloringbook LoRA.
   and clean water bands. SD 2.1 with a soft style LoRA beats SD 1.5 for a quiet finish; SD 1.5 is
   for loud line work.
 - The coloringbook LoRA has not been tested in a render.
-- See `style-loras` for setting a LoRA in `diffusion.lora`.
+- See `style-loras` for setting a LoRA in `diffusion.lora`, and its Routing section for picking one that matches the prompt.
 
 ## Failure signs and the cheapest fix
 

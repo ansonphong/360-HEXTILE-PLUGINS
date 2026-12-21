@@ -1,6 +1,6 @@
 # style-loras
 kind: tool
-synopsis: Adds a style LoRA (a small add-on trained on one look) to a render pass; find installed ones per model with list_installed_models, set them in diffusion.lora; download or repair through install_model and repair_model.
+synopsis: Adds a style LoRA (an add-on trained on one look) to a pass; Routing picks one matching the prompt and style; list_installed_models reads the library, diffusion.lora sets it, install_model downloads.
 
 ## What it does
 
@@ -33,13 +33,46 @@ to fight the prompt.
     `equirect_verified: true` or the tag `360` are 360 LoRAs (seeds, `hextile.lora360`), not
     style LoRAs: leave them out of a style pass.
   - The whole library for a model, installed or not:
-    `call_hextile_api {"method": "GET", "path": "/api/models/<model>", "query": {"category": "lora"}}`;
-    each row has `is_installed`.
+    `list_installed_models {"pipeline_id": "<model>", "category": "lora", "include_not_installed": true}`;
+    each row has `is_installed`, `tags`, `description`, `trigger_word` and `style_prompt`.
   - Files the person added by hand appear in neither. Read them with
     `call_hextile_api {"method": "GET", "path": "/api/lora/", "query": {"pipeline": "<model>"}}`:
     each has a `path` relative to that model's LoRA folder.
   - Never pick a LoRA from memory; the set differs per install.
 - Its trigger word, when it has one, in the prompt (Style Prompts are a good home).
+
+## Routing: pick a LoRA from the prompt
+
+When a pass runs on a model with style LoRAs, look for one that serves the picture, unasked.
+The person wrote "dense jungle environment" on SDXL: the library's Dense Jungle Environment
+LoRA (tags `env, jungle, landscape`) belongs on that pass.
+
+1. Read the preference first: `style_lora_routing` in the focus reply's agent preferences.
+   - missing or `auto`: add an installed match yourself and say so in one line.
+   - `ask`: name the matches and wait for a yes; add nothing.
+   - `off`: do not look.
+   Save it when the person says so ("don't add LoRAs by yourself" is `ask`, "never suggest
+   LoRAs" is `off`), with `save_agent_preferences`, and confirm in one line.
+2. Read the library for the pass's model only (the call under Needs). A LoRA loads only on
+   its own model family.
+3. Match the subject words and the chosen style against each row's name, tags, description
+   and style prompt. Near words count: "rainforest temple" fits a jungle LoRA.
+4. Leave out: 360 LoRAs (tag `360` or `equirect_verified`; they make seeds), speed LoRAs
+   (LCM, Hyper, TCD) unless speed was asked for, rows marked nsfw, and every Z-Image LoRA
+   (Z-Image runs as GGUF here, and GGUF refuses LoRAs).
+5. One LoRA, two at most, all serving the same style: a subject LoRA (jungle) can pair with a
+   medium LoRA (watercolor) when the person chose that medium. No match that fits the style
+   is a fine answer; never add a look the Style Prompts do not ask for.
+6. Apply: the LoRA in `diffusion.lora` at its `recommended_lora_strength`; its trigger word
+   and the useful words of its `style_prompt` in the Style Prompts, the same words on every
+   later pass of the picture (`technique.commit-to-a-style`).
+7. Report in one line: "Added Dense Jungle Environment at 0.8; its trigger words are in the
+   Style Prompts." Several close matches: name the top two or three, one reason each.
+8. Not installed: name it, its size, and ask before `install_model`. A download always needs
+   the person's yes, whatever the preference says.
+9. Judge the result with the usual loop (render, look, judge, change one setting). If the
+   LoRA swamps the subject, lower it by 0.15 at a time. Record what worked in the model
+   card's evidence with the render id.
 
 ## Calls
 

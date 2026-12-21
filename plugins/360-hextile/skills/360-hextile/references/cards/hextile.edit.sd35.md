@@ -94,7 +94,7 @@ Ten SD 3.5 library LoRAs are installed, including chinese line art, futuristic
 bronze, handpainted sketchfab 3D, linear red light, pencil sketch, rustic
 whimsy, simple doodle, and anime, photorealistic and realism looks. None was
 tested in the phase 3 grid; see the Not yet measured list and `style-loras` for
-how to set one in `diffusion.lora`.
+how to set one in `diffusion.lora` and how its Routing section picks one that matches the prompt.
 
 ## Failure signs and the cheapest fix
 
