@@ -176,4 +176,4 @@ Z-Image already knows ukiyo-e deeply without a LoRA: Great-Wave crests, textile
 pattern, carved hills, no pink cast. It invented a subject: a woman in kimono
 (bijin-ga) at the front.
 
-Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.

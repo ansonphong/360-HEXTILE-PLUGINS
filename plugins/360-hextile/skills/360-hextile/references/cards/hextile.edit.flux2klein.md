@@ -186,4 +186,4 @@ clean sky. Styles: "airbrushed 1970s science fiction illustration", "smooth
 airbrush gradients, chrome highlights", "peach, violet and teal palette";
 global "dawn light above the clouds"; tiles include sky, city, back and ground.
 
-Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.

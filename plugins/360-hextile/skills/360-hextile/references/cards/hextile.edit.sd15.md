@@ -179,4 +179,4 @@ pipeline, 512 px tiles, 12 tiles, 0.55, 40 steps, guidance 10,
 coherent woodblock bay with peaks, boats, Great-Wave crests and a pine; the
 zenith kept the seed's dark fanged knot.
 
-Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.

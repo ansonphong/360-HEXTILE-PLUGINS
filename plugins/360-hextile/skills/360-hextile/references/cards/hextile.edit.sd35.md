@@ -176,4 +176,4 @@ floor". 157 s. Look: crisper, harder facet edges, more contrast, halftone dots
 readable; layout kept with small additions (an arch and distant blocks). Phong
 called the settings nice.
 
-Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.

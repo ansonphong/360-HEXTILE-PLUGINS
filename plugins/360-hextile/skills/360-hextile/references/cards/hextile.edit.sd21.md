@@ -179,4 +179,4 @@ tiles, 140 s.
 0.55, 36 steps, guidance 9, mishi pastel LoRA at 0.6, same sky and ground
 prompts as the SD 1.5 pass, 69 s: a calm pastel lithograph, then the Spot fix.
 
-Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.

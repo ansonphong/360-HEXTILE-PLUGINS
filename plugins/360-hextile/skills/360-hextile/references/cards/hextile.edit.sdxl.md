@@ -174,4 +174,4 @@ ground "calm turquoise water, reflections", Post Process off, lock 0, output
 8192x4096. 111 s. Look: the best SDXL result so far, with layered cut-paper
 depth, cleaner shapes, palette and layout kept and a clean sky.
 
-Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.
