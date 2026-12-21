@@ -24,15 +24,17 @@ style words first, the same words the later passes will carry as Style Prompts.
 
 ## Needs
 
-- An installed 360 LoRA. `list_360_loras` reads what is installed on this machine
-  right now: each entry's `path`, `base_model`, `trigger_word`,
+- An installed 360 LoRA. `list_360_loras` lists the 360 LoRAs this app knows on this
+  machine right now, downloaded or not: each entry's `path`, `base_model`, `trigger_word`,
   `recommended_resolution` and `resolution_presets`. Never assume a LoRA from
   memory; the set differs per install.
 - The LoRA file itself (`has_weights: true`; the list also shows LoRAs that are not
   downloaded yet, 360 Redmond included) and the base model it names (`base_model` is one of
   `sdxl`, `sd15`, `flux_schnell`, `qwen_image`). `has_weights` says nothing about the base
-  model: check it with `list_installed_models {"pipeline_id": "<base_model>"}` (a row with
-  `category: "model"` must be installed); the memory advice does not check it.
+  model. A seed needs one exact base model per family: `sdxl-base-1.0`, `sd15-base`,
+  `flux1-schnell` or `qwen-image-bf16`. Check that row is installed with
+  `list_installed_models {"pipeline_id": "<base_model>"}`; another model of the same family
+  does not count. The memory advice checks it only when `cpu_offload` is set.
 - GPU memory. `get_seed_memory_advice` with `lora_path`, `width`, `height` (a
   listed preset) returns the GPU status and the app's own `risk` (`normal`,
   `caution`, `high`, `unknown`) separately. It is advice, not a guarantee.
