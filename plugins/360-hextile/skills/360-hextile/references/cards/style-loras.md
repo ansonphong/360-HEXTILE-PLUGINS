@@ -49,34 +49,40 @@ When a pass runs on a model with style LoRAs, look for one that serves the pictu
 The person wrote "dense jungle environment" on SDXL: the library's Dense Jungle Environment
 LoRA (tags `env, jungle, landscape`) belongs on that pass.
 
-1. Read the preference first: `style_lora_routing` in the focus reply's agent preferences.
+1. Read the preference first: `preferences.style_lora_routing` in the agent preferences
+   content (the focus reply carries it; `get_agent_preferences` too).
    - missing or `auto`: add an installed match yourself and say so in one line.
    - `ask`: name the matches and wait for a yes; add nothing.
    - `off`: do not look.
    Save it when the person says so ("don't add LoRAs by yourself" is `ask`, "never suggest
-   LoRAs" is `off`), with `save_agent_preferences`, and confirm in one line.
+   LoRAs" is `off`), with `save_agent_preferences` (send the whole content with this key
+   added and the revision you read, so other preferences stay), and confirm in one line.
+   Skip routing when the pass already has an enabled LoRA or the person named one: their
+   choice stands.
 2. Read the library for the pass's model only (the call under Needs). A LoRA loads only on
    its own model family.
 3. Match the subject words and the chosen style against each row's name, tags and
    description. Near words count: "rainforest temple" fits a jungle LoRA.
 4. Leave out: 360 LoRAs (tag `360` or `equirect_verified`; they make seeds), speed LoRAs
-   (LCM, Hyper, TCD) unless speed was asked for, rows marked nsfw, and every Z-Image LoRA
-   (Z-Image runs as GGUF here, and GGUF refuses LoRAs).
+   (LCM, Hyper, TCD) unless speed was asked for, and every Z-Image LoRA (Z-Image runs
+   as GGUF here, and GGUF refuses LoRAs; say so in one line when the person expected one).
 5. One LoRA, two at most, all serving the same style: a subject LoRA (jungle) can pair with a
    medium LoRA (watercolor) when the person chose that medium. No match that fits the style
    is a fine answer; never add a look the Style Prompts do not ask for.
-6. Apply: the LoRA in `diffusion.lora` at the row's `strength` (0.8 when empty); its trigger
-   word in the Style Prompts, the same words on every
-   later pass of the picture (`technique.commit-to-a-style`). The entry's own `trigger_word`
+6. Apply: the LoRA in `diffusion.lora` at the row's `strength` (0.8 when empty). A subject
+   LoRA (jungle, clouds, landscape) on many small tiles paints its subject into every tile:
+   start it near 0.5 there (`d5hvswb3` swamped at 0.8, `jxe2bjn7` held at 0.5). Its trigger
+   word goes in the Style Prompts (`prompt.styles`, entries `{"text": "..."}`), the same words
+   on every later pass of the picture (`technique.commit-to-a-style`). The entry's own `trigger_word`
    is not added to the prompt by the app; only its `style_prompt` is, so the Style Prompts
    must carry the trigger.
-7. Report in one line: "Added Dense Jungle Environment at 0.8; its trigger words are in the
+7. Report in one line: "Added Dense Jungle Environment at 0.5; its trigger words are in the
    Style Prompts." Several close matches: name the top two or three, one reason each.
-8. Not installed: name it, its size, and ask before `install_model`. A download always needs
-   the person's yes, whatever the preference says.
+8. Not installed: name it, its size, and ask before `install_model`; wait for the answer
+   before the pass. A download (`install_model` or `repair_model`) always needs the person's
+   yes, whatever the preference says.
 9. Judge the result with the usual loop (render, look, judge, change one setting). If the
-   LoRA swamps the subject, lower it by 0.15 at a time. A subject LoRA (jungle, clouds,
-   landscape) on many small tiles paints its subject into every tile: start near 0.5 there. Record what worked in the model
+   LoRA swamps the subject, lower it by 0.15 at a time. Record what worked in the model
    card's evidence with the render id.
 
 ## Calls

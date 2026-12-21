@@ -2567,7 +2567,7 @@ TOOLS: list[dict[str, Any]] = [
         "list_installed_models",
         "Use to see which model weights are installed for a pipeline. pipeline_id is required. "
         "For style LoRAs pass category=\"lora\"; add include_not_installed=true for the whole library "
-        "(each row has is_installed, tags, trigger_word, style_prompt). Card: get_guide(name=\"style-loras\").",
+        "(each row has is_installed, tags, trigger_word, strength). Card: get_guide(name=\"style-loras\").",
         {
             "pipeline_id": {
                 "type": "string",
@@ -5692,12 +5692,12 @@ class HextileMcpServer:
                         "Orient with get_live_context(view=\"focus\"). An unnamed target means "
                         "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
                         "Ask only when nothing is open or two things fit equally. Before an action that cannot be undone "
-                        "(delete, overwrite, long render), name the target in one line, then proceed as asked. The "
+                        "(delete, overwrite, long render), name the target in one line, then proceed. The "
                         "focus reply carries the user's saved agent preferences: follow them unless they now say otherwise. "
                         "Save a preference at once on always, never or from now on; confirm in one line. "
                         "When a choice repeats you may ask once, not during a repair; save only on a clear yes, "
                         "dont_ask on a clear no (rules: save_agent_preferences). "
-                        "Pictures: one definite style, in several prompt.styles, same words each pass. "
+                        "Pictures: one definite style, in several prompt.styles, same words each pass, plus a fitting LoRA (style-loras). "
                         "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader: "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and can batch edits; "
@@ -5709,8 +5709,8 @@ class HextileMcpServer:
                         "Shaders or the 1.4 library update, follow get_guide(name=\"recipes-detail\") \"Migrate all my "
                         "Shaders\"; never hold the library folder open. A 403 \"No document is open\" or connected:false "
                         "means nothing is open: do not poll; ask the user to open a document or the Shader "
-                        "Workshop, then try once. Shader write replies carry base: pass it on instead "
-                        "of re-reading. Recover a lost reply with the same request_id; for lost_to_human and lease rules "
+                        "Workshop, then try once. Shader write replies carry base: pass it on. "
+                        "Recover a lost reply with the same request_id; for lost_to_human and lease rules "
                         "see get_guide(name=\"workflow-schema\")."
                     ),
                 },
