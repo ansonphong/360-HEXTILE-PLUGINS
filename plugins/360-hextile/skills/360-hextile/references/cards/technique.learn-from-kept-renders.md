@@ -103,8 +103,9 @@ model and its settings, and so is a remark like "nice settings" or "too much".
   render id with context: "0.66 strength at guidance 10 as a finish (drp4hs8e)".
   Note `kept YYYY-MM-DD`, `favourited YYYY-MM-DD`, `rejected YYYY-MM-DD` or
   `said YYYY-MM-DD`.
-- Keep it small: one line per model, merged. A newer verdict on the same setting
-  replaces the older one; the whole file must stay under 4 KB.
+- Keep it small: merged per model, keeping distinct use cases apart (a finish and a
+  restyle are separate notes). A newer verdict replaces an older one only for the same
+  setting and use case; the whole file must stay under 4 KB.
 - Read when relevant: before a pass, read the notes for that model
   (`get_agent_preferences`, or the preferences that arrive with
   `get_live_context(view="focus")`). A note records the job, the setting and the

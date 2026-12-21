@@ -122,7 +122,8 @@ pitch 90}`, `fov 90`, before choosing any dose:
 ## The pole loop
 
 1. Judge both poles on the 0–3 scale. Severity 1: leave it.
-2. Severity 2 swirl: De-Pinch that pole, using radius at or below 0.4 when the
+2. Use De-Pinch when a compressed cap needs to spread (a painted dot or swirl is
+   paint, not compression: Spot it instead), using radius at or below 0.4 when the
    horizon must stay untouched. On LatentLabs A4 south alone, 0.8 / curve 3 /
    radius 0.6 improved the swirl and the horizon looked level.
 3. Compare the pole **and** the `around` row for horizon height with the

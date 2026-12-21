@@ -98,10 +98,10 @@ how to set one in `diffusion.lora`.
 
 ## Failure signs and the cheapest fix
 
-- **Soft, airbrushed, dreamy edges:** guidance is too low. Medium at 0.60 /
+- **Soft, airbrushed, dreamy edges:** Medium at 0.60 /
   guidance 5 looked soft; the tested crisp finish was 0.66 / guidance 10.
 - **The picture rewrites itself (arches in the sky, a new house, new blocks):**
-  strength is too high. 0.75 / guidance 5 rewrote much of the scene; the tested
+  0.75 / guidance 5 rewrote much of the scene; the tested
   crisp finish was 0.66 / guidance 10. On Large, take strength down a step for
   a finish.
 - **Too many invented details (red domes, sculptures, arcs in the sky):** Large
