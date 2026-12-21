@@ -28,8 +28,11 @@ style words first, the same words the later passes will carry as Style Prompts.
   right now: each entry's `path`, `base_model`, `trigger_word`,
   `recommended_resolution` and `resolution_presets`. Never assume a LoRA from
   memory; the set differs per install.
-- The base model family named by the LoRA (`base_model` is one of `sdxl`, `sd15`,
-  `flux_schnell`, `qwen_image`), with its weights installed (`has_weights`).
+- The LoRA file itself (`has_weights: true`; the list also shows LoRAs that are not
+  downloaded yet, 360 Redmond included) and the base model it names (`base_model` is one of
+  `sdxl`, `sd15`, `flux_schnell`, `qwen_image`). `has_weights` says nothing about the base
+  model: check it with `list_installed_models {"pipeline_id": "<base_model>"}` (a row with
+  `category: "model"` must be installed); the memory advice does not check it.
 - GPU memory. `get_seed_memory_advice` with `lora_path`, `width`, `height` (a
   listed preset) returns the GPU status and the app's own `risk` (`normal`,
   `caution`, `high`, `unknown`) separately. It is advice, not a guarantee.

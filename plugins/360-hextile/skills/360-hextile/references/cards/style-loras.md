@@ -28,9 +28,14 @@ to fight the prompt.
 
 - The LoRA installed for the pass's model. Read what this machine has:
   - `list_installed_models {"pipeline_id": "<sdxl|sd15|sd21|sd35|z_image|flux2_klein>"}`:
-    rows with `category: "lora"` are the library LoRAs, each with `id`, `trigger_word`,
-    `recommended_lora_strength`, `description` and `license_id`.
-  - Files the person added by hand do not appear there. Read them with
+    rows with `category: "lora"` are the installed library LoRAs, each with `id`,
+    `trigger_word`, `recommended_lora_strength`, `description` and `license_id`. Rows with
+    `equirect_verified: true` or the tag `360` are 360 LoRAs (seeds, `hextile.lora360`), not
+    style LoRAs: leave them out of a style pass.
+  - The whole library for a model, installed or not:
+    `call_hextile_api {"method": "GET", "path": "/api/models/<model>", "query": {"category": "lora"}}`;
+    each row has `is_installed`.
+  - Files the person added by hand appear in neither. Read them with
     `call_hextile_api {"method": "GET", "path": "/api/lora/", "query": {"pipeline": "<model>"}}`:
     each has a `path` relative to that model's LoRA folder.
   - Never pick a LoRA from memory; the set differs per install.
@@ -49,19 +54,26 @@ Set on the pass, inside `diffusion`:
 ```
 
 `model_path` takes the library `id`, a path relative to that model's LoRA folder, or a
-folder holding one `.safetensors`. Up to 32 entries; in practice one, at most two.
-`combine_mode` `normalized` scales several LoRAs so their strengths add up to one;
-`additive` (the default) stacks them as given.
+folder holding one `.safetensors`. In practice one LoRA, at most two.
+`combine_mode` `normalized` scales several LoRAs so their strengths add up to one (the
+strengths must add up to more than zero); `additive` (the default) stacks them as given.
 
 Check a config with `validate_config` before running it.
 
 ## Download and repair
 
-- A library LoRA that is not installed: `install_model {"pipeline_id", "model_id": <id>, "bundle": false}`.
-  This needs the host's approval and the person's yes, like any download.
-- Watch it with `get_model_download_queue`; stop it with `cancel_model_download`.
-- A LoRA that fails to load (missing or broken file): `repair_model {"pipeline_id", "model_id"}`
-  downloads it again. A refusal names its cause; act on it, do not repeat the same call.
+All three need the host's approval; a download also needs the person's yes.
+
+- A library LoRA that is not installed:
+  `install_model {"pipeline_id": "sdxl", "model_id": "<id from the library list>", "bundle": false}`.
+- Watch it with `get_model_download_queue`. To stop it, pass the queue row's entry id:
+  `cancel_model_download {"pipeline_id", "model_id", "expected_queue_entry_id"}`; it may keep
+  draining for a moment, so read the queue again.
+- A library LoRA whose files are missing or broken:
+  `repair_model {"pipeline_id", "model_id"}` queues those files again. It only knows library
+  ids: a file the person added by hand has no repair (404), and a LoRA whose files are fine
+  but still fails to load has nothing to repair; report that instead.
+- A refusal names its cause; act on it, do not repeat the same call.
 - "Model queue action outcome unknown" means the reply was lost: read the queue before
   any repeat.
 
@@ -84,6 +96,6 @@ Check a config with `validate_config` before running it.
 
 ## Related
 
-Model cards (`hextile.edit.sdxl`, `hextile.edit.sd15`, `hextile.edit.sd21`, `hextile.edit.sd35`,
-`hextile.edit.zimage`, `hextile.edit.flux2klein`) list which LoRAs were tested on each, at
-what strength, and what they did.
+The model cards (`hextile.edit.sdxl`, `hextile.edit.sd21`, `hextile.edit.flux2klein`, and the
+other models' cards as they are written) list which LoRAs were tested on each, at what
+strength, and what they did.
