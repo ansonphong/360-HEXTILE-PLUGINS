@@ -95,3 +95,5 @@ first with `list_runs`.
 A grade is a new render, so undo is simply using the input, which is
 unchanged. Keep the input path or render id and version next to the new
 `run_id` so you can return to it.
+
+See `technique.finish-with-post-process` for the 33 effects, safe ranges and measured finishes.

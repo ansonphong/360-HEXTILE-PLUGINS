@@ -8,7 +8,9 @@ synopsis: Stretches the pinched area at one pole of a saved render (north or sou
 It works on one pole: `north` (straight up) or `south` (straight down). It
 spreads the picture near that pole so a swirl or knot where all the edges meet
 is pulled open. It does not repaint or invent anything; it moves existing
-pixels. The size stays the same (6400x3200 in, 6400x3200 out in the trial).
+pixels. It only ever spreads pole rows outward: it magnifies whatever is
+painted at the pole and can never shrink it. The size stays the same (6400x3200
+in, 6400x3200 out in the trial).
 
 The result is saved straight away as a new version whose parent is the version
 you named, and it becomes the current version. The parent file is not changed.
@@ -21,9 +23,15 @@ There is no job, no progress and no cancel.
   repairs rather than restyles, on a picture the person asked it to make or
   finish, and then says what it did. On any other picture, ask first.
 - Not on a pole that already looks fine. In the trial the sky straight up had
-  no visible pinch, and De-Pinch north did harm (see When it goes wrong).
+  no visible pinch, and De-Pinch north did harm (see When it goes wrong). Judge
+  the pole on the 0–3 scale below first; a severity 1 pole is often best left
+  alone.
 - Not on a loose image file: the desktop De-Pinch tool promotes a file into a
-  new render; the MCP apply needs a saved render.
+  new render; the MCP apply needs a saved render. A seed file becomes a saved
+  render with `run_workflow upres-still {"input": {"source": "file", "path":
+  "<seed png>"}}`; De-Pinch, Spot and tile edits all accept that render. Its
+  template is `Hextile_20_2K`, which refuses `template_overrides` on a tile
+  `try_edit` (422 "cannot be adjusted").
 
 ## Needs
 
@@ -52,14 +60,75 @@ node_id, width, height}`. `node_id` is the new current version.
 ## Controls
 
 - `pole`: `north` or `south`; default `north`.
-- `strength`: 0 to 1, required. The trial used 0.45 (the recipe's example).
-- `curve`: 1 or more, required. The trial used 4.5. How it shapes the falloff
-  was not tested beyond that one value.
-- `radius`: above 0 up to 1; default 1. The trial used the default. The recipe
-  example uses 0.6. A smaller radius was not tested; see below for what radius
-  1 did.
+- `strength`: 0 to 1, required. The trial used 0.45 (the recipe's example);
+  at radius 0.4 that dose barely changed a swirl or a sev-3 knot. 0.8 at
+  curve 3 and radius 0.6 opened a severity 2 swirl.
+- `curve`: 1 or more, required. The early trial used 4.5; the measured dose
+  that worked on a sev-2 swirl used 3.
+- `radius`: above 0 up to 1; default 1. It is a share of the **whole image
+  height** from that pole: 0.5 is the horizon, 1 reaches the far pole. Keep it
+  at or under 0.6 to leave the horizon still. Radius 1 moved the horizon in the
+  earlier trial; 0.4 was too small to open a swirl.
 - `output_format`: `png` (default) or `jpg`. A sibling `.jpg` was also written
   for each trial version.
+
+## Judging the pole: the 0–3 scale
+
+Look straight up and straight down at `{yaw 0, pitch -90}` and `{yaw 0,
+pitch 90}`, `fov 90`, before choosing any dose:
+
+- **0 clean**: no fault. Flux D3b north, night sky; C3 render `ye81p94t` had
+  both poles clean.
+- **1 faint**: a faint ring or swirl you notice only looking for it (Flux south
+  clouds; LatentLabs A4 north rings on `9xp2xstx`; Redmond D1 south). Leave it.
+- **2 clear swirl**: a clear swirl with a small knot at the centre (LatentLabs
+  A4 south on `9xp2xstx`; Redmond C1 south black dot in a swirl on `ch4vvdyk`).
+- **3 dark knot**: a dark knot with streaks, or a painted shape where
+  everything meets (Redmond C1 north dark dot + radial shards, `ch4vvdyk` /
+  `8rmnn2qt`; Redmond D1 north black star).
+- **Stretched, not pinched**: long streaks pointing at the pole with no knot
+  (B1 render `aash2x8b` south: a water disc with masts and reflections running
+  radially into a point). Radial streaks converge because longitude is never
+  touched, so De-Pinch does not remove them.
+
+## What it can and cannot do (measured)
+
+- **Severity 2 swirl, good dose:** LatentLabs A4 south (`9xp2xstx`, sev 2).
+  Strength 0.45 / curve 4.5 / radius 0.4 (`befb9f1d8895`) almost no change.
+  Strength 0.8 / curve 3 / radius 0.6 (`40d0eb7b52a3`, branched from the same
+  parent) opened the swirl into broad smooth shapes, thinned the knot, and the
+  horizon stayed level in the panorama. Sev 2 → 1; kept.
+- **Severity 3 dark knot, too little:** Redmond C1 north (`8rmnn2qt`, sev 3).
+  Strength 0.45 / curve 4.5 / radius 0.4 (`9278e511c609`): the horizon was
+  unchanged in `around`, streaks were pushed outward, and the dark dot stayed
+  (slightly larger). Sev 3 → 2. De-Pinch moves pixels and cannot remove a
+  painted dot.
+- **Radial streaks, no help:** B1 `aash2x8b` south, strength 0.5 / curve 2.5 /
+  radius 0.3 (`17d6a5a44094`): disc grew, radial streaks unchanged, buildings
+  at pitch 40 bent into a little-planet curve. Undone with `set_render_version`.
+- **Spot or tile at the exact pole kept a dark centre** on C1 north: Spot fov
+  60 strength 0.6 kept the disc (2 variations, discarded); fov 40 strength
+  0.85 grew it into a big soft dark blob (discarded); a tile `try_edit` at
+  pitch -90 picked a face beside the pole and added shapes (discarded). One
+  earlier Spot at the same pole with "even pale grey sky" added to the prompt
+  (`e1918312cc75`, variation 1) shrank the black dot to a soft dark haze, so a
+  pointed prompt can help, but a Spot at the pole often keeps a dark centre.
+- **A 12-tile pass dissolved it:** T3 `drp4hs8e` (SD 3.5, 0.66, guidance 10,
+  on the same upscale) turned the north black dot into a soft smudge (sev 3 →
+  1); the south dot stayed as a graphic eye and reads as design.
+- **Clone Spot** (copy grey sky onto the dot) is the likely tool for a painted
+  dot that must go, but it needs the person's explicit yes; not run.
+
+## The pole loop
+
+1. Judge both poles on the 0–3 scale. Severity 1: leave it.
+2. Severity 2 swirl: De-Pinch that pole at 0.8 / curve 3 / radius 0.6.
+3. Look again at the pole **and** the `around` row for horizon height.
+   If the horizon moved, undo with `set_render_version`.
+4. Severity 3 or a painted knot/dot: De-Pinch only moves it. Hand the pole to
+   a tile pass with a sky tile prompt (T3 `drp4hs8e` is the measured example),
+   or Clone Spot with the person's yes.
+5. Then do the other pole. Keep radius at or under 0.6.
 
 ## Cost
 

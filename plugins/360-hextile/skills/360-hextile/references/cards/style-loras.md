@@ -97,6 +97,6 @@ All three need the host's approval; a download also needs the person's yes.
 
 ## Related
 
-The model cards (`hextile.edit.sdxl`, `hextile.edit.sd21`, `hextile.edit.flux2klein`, and the
-other models' cards as they are written) list which LoRAs were tested on each, at what
-strength, and what they did.
+The model cards (`hextile.edit.sdxl`, `hextile.edit.sd21`, `hextile.edit.flux2klein`,
+`hextile.edit.sd35`, `hextile.edit.sd15`, `hextile.edit.zimage`) list which LoRAs were tested
+on each, at what strength, and what they did.

@@ -36,6 +36,27 @@ afterwards it left the knot as it was. If you cannot see a pinch, it will make o
 **Nothing** is often right. Soft cloud overhead or plain sand underfoot needs no
 repair, and each repair is a chance to add something worse.
 
+## Judging a pole before repairing
+
+The 0–3 severity scale and the pole loop are in `hextile.edit.depinch`; look
+straight up and down (yaw 0, pitch ±90, fov 90):
+
+- 0 clean, 1 a faint ring or swirl you notice only looking for it (leave it),
+  2 a clear swirl with a small knot, 3 a dark knot with streaks or a painted
+  shape where everything meets.
+- A severity 2 swirl: De-Pinch that pole at strength 0.8, curve 3, radius 0.6,
+  then look at the pole and the `around` row; undo with `set_render_version` if
+  the horizon moved. That dose opened a sev-2 swirl to sev 1 with the horizon
+  level.
+- A painted dot or sev-3 knot: De-Pinch moves pixels and cannot remove a
+  painted dot (on C1 the dark dot stayed and grew slightly). Hand the pole to a
+  12-tile pass with a sky tile prompt (T3 `drp4hs8e` dissolved the north dot to
+  a soft smudge, sev 3 → 1) or Clone Spot with the person's yes. Spot or tile
+  at the exact pole often keep the dark centre.
+- Radius is a share of the whole image height from that pole (0.5 = horizon,
+  1 = far pole): keep it at or under 0.6. Radius 0.4 barely changed a swirl;
+  radius 1 moved the horizon in the earlier trial. Then check the other pole.
+
 ## When to do it
 
 After the last pass that covers the whole sphere, because that pass will repaint the

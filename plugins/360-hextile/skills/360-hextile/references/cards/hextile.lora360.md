@@ -136,13 +136,15 @@ tested here. One earlier Qwen load ran system RAM low enough that it was stopped
 
 ## Takes and gives
 
-Takes: a prompt. Gives: image files after a job. A workflow (upscale, tile pass) can take a
-variation's `path` directly as its input file. Render edits (a Spot, De-Pinch) need a render:
+Takes: a prompt. Gives: image files after a job. Render edits (a Spot, De-Pinch) need a render:
 import the variation with the app's own Import call,
 `call_hextile_api {"method": "POST", "path": "/api/renders/promote-source", "body": {"batch_id": "<seed batch_id>", "image_id": "<variation id>"}}`,
-which returns `render_id`. Look at both poles and the seam before choosing a repair. Each finished variation in
-`get_seed_job` is `{index, id, path, seed}`: an absolute PNG path and the seed
-that made it. Indexes can have gaps when a variation fails.
+which returns `render_id`. Each finished variation in `get_seed_job` is
+`{index, id, path, seed}`: an absolute PNG path and the seed that made it.
+Indexes can have gaps when a variation fails.
+
+After `upres-still` brings a seed in, look straight up and down and judge both
+poles 0-3 before any pass; see `hextile.edit.depinch`.
 
 ## Calls
 
