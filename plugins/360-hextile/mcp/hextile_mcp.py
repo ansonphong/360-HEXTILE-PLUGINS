@@ -2565,11 +2565,22 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "list_installed_models",
-        "Use to see which model weights are installed for a pipeline. pipeline_id is required.",
+        "Use to see which model weights are installed for a pipeline. pipeline_id is required. "
+        "For style LoRAs pass category=\"lora\"; add include_not_installed=true for the whole library "
+        "(each row has is_installed, tags, trigger_word, style_prompt). Card: get_guide(name=\"style-loras\").",
         {
             "pipeline_id": {
                 "type": "string",
                 "description": "Pipeline id (e.g. sdxl).",
+            },
+            "category": {
+                "type": "string",
+                "enum": ["model", "lora", "ip_adapter"],
+                "description": "Only rows of this category.",
+            },
+            "include_not_installed": {
+                "type": "boolean",
+                "description": "Also list library rows that are not downloaded yet. Default false.",
             },
         },
         required=["pipeline_id"],
@@ -7588,7 +7599,14 @@ class HextileMcpServer:
                 status_code=None,
                 kind="other",
             )
-        return self.client.list_installed_models(pipeline_id)
+        category = args.get("category")
+        if category is not None and category not in ("model", "lora", "ip_adapter"):
+            raise HextileClientError("category must be model, lora or ip_adapter", kind="other")
+        include = args.get("include_not_installed", False)
+        if type(include) is not bool:
+            raise HextileClientError("include_not_installed must be a boolean", kind="other")
+        return self.client.list_installed_models(
+            pipeline_id, category=category, include_not_installed=include)
 
     def _model_args(self, args: dict[str, Any], allowed: set[str]) -> tuple[str, str]:
         unexpected = set(args) - allowed

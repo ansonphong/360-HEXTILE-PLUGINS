@@ -9437,15 +9437,17 @@ class Client:
 
     # ── models ──────────────────────────────────────────────────────────
 
-    def list_installed_models(self, pipeline_id: Optional[str] = None) -> Any:
-        """GET /api/models/{pipeline_id}?installed_only=true, or catalog/status."""
+    def list_installed_models(self, pipeline_id: Optional[str] = None, *,
+                              category: Optional[str] = None,
+                              include_not_installed: bool = False) -> Any:
+        """GET /api/models/{pipeline_id}?installed_only=..&category=.., or catalog/status."""
         pid = str(pipeline_id).strip() if pipeline_id else ""
         if pid:
             quoted = urllib.parse.quote(pid, safe="")
-            return self.get_json(
-                f"/api/models/{quoted}",
-                params={"installed_only": "true"},
-            )
+            params = {"installed_only": "false" if include_not_installed else "true"}
+            if category:
+                params["category"] = category
+            return self.get_json(f"/api/models/{quoted}", params=params)
         status = self.get_json("/api/models/catalog/status")
         note = "Pass pipeline_id to list installed weights for that pipeline."
         if isinstance(status, dict):
