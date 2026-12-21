@@ -147,8 +147,8 @@ Timeline ops: `timeline_new`, `timeline_duplicate`, `timeline_rename`,
 `timeline_return_length`, `timeline_import` (with optional `parts`), and
 `item_duplicate`. Key ops, addressed to `["timelines/<id>.json"]` (`key_first`
 also accepts `["timelines"]` for the playing view): `key_first`, `key_add`,
-`key_update`, `key_move`, `key_delete`, `key_ease`, `key_stop`, `row_key`,
-`row_ease`, `row_stop`, `row_distribute`, `keys_mute`, `return_keys` and
+`key_update`, `key_move`, `key_delete`, `key_ease`, `key_handles`, `key_stop`,
+`row_key`, `row_ease`, `row_handles`, `row_stop`, `row_distribute`, `keys_mute`, `return_keys` and
 `curve_read_insert`. Source and driver ops: `value_set`, `own_value`,
 `return_value`, `source_choose` (`keyframe`, `fixed`, `expression` or
 `{"mapping": id}`), `hold_steady`, `return_driver`, `driver_edit`,

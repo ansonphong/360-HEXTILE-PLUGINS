@@ -1140,6 +1140,9 @@ _SHADER_GESTURE_EDITS = [
     _gesture_item("key_ease", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
         "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
         "ease": _GESTURE_EASE})),
+    _gesture_item("key_handles", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "handles": {"type": "string", "enum": ["auto", "aligned", "free", "flat"]}})),
     _gesture_item("key_stop", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
         "channel": _CHANNEL_ADDRESS, "key_id": {"type": "string", "minLength": 1, "maxLength": 128},
         "stop": _GESTURE_NULLABLE_TIME})),
@@ -1148,6 +1151,9 @@ _SHADER_GESTURE_EDITS = [
         "value": {}, "values": {"type": "object"}, "ease": _GESTURE_EASE}, ("value", "values", "ease"))),
     _gesture_item("row_ease", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
         "row": {"type": "string", "minLength": 1, "maxLength": 512}, "time": _GESTURE_TIME, "ease": _GESTURE_EASE})),
+    _gesture_item("row_handles", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
+        "row": {"type": "string", "minLength": 1, "maxLength": 512}, "time": _GESTURE_TIME,
+        "handles": {"type": "string", "enum": ["auto", "aligned", "free", "flat"]}})),
     _gesture_item("row_stop", _GESTURE_TIMELINE_ADDRESS, _shader_closed({
         "row": {"type": "string", "minLength": 1, "maxLength": 512}, "time": _GESTURE_TIME,
         "stop": _GESTURE_NULLABLE_TIME})),

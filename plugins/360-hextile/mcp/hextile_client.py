@@ -355,7 +355,7 @@ _SHADER_GESTURE_OPS = frozenset({
     "timeline_select", "timeline_on", "timeline_length", "timeline_return_length",
     "scene_range_set", "selected_range_set", "selected_range_i", "selected_range_o",
     "selected_range_clear", "key_first", "key_add", "key_update", "key_move",
-    "key_delete", "key_ease", "key_stop", "row_key", "row_ease", "row_stop",
+    "key_delete", "key_ease", "key_handles", "key_stop", "row_key", "row_ease", "row_handles", "row_stop",
     "row_distribute", "value_set", "own_value", "return_value", "keys_mute",
     "return_keys", "source_choose", "hold_steady", "return_driver", "driver_edit",
     "curve_read_insert", "timeline_audio", "item_duplicate", "curve_apply", "curves_paste",
