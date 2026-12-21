@@ -241,6 +241,7 @@ TOOL_NAMES = (
     "try_edit",
     "finish_edit",
     "set_render_version",
+    "preview_template_masks",
 )
 
 # OPEN-4 annotations (read-only vs mutating).
@@ -301,6 +302,7 @@ _READ_ONLY = frozenset(
         "list_reframe_shots",
         "read_reframe_shot",
         "look_at_render",
+        "preview_template_masks",
         "list_render_offsets",
         "list_render_mirrors",
         "list_render_depinches",
@@ -2218,7 +2220,11 @@ TOOLS: list[dict[str, Any]] = [
         "Use to change the settings of the document open in the studio, live. Pass config_partial (only "
         "the fields to change) and doc_generation from get_live_context. Does not queue GPU work. "
         "Pipeline and identity keys, confirm, dry_run, workflow_id, document and queue are refused. Needs "
-        "MCP enabled.",
+        "MCP enabled. To try tile template settings, set hextile.template_overrides to null or a partial set "
+        "of overlap, fov_margin, blur_radius, blend_blur_radius, overlap_opacity and blend_clip (a null key "
+        "is the template's saved value); a root change does not reach passes, so to change a pass send the "
+        "complete passes list with the doc_generation you read, and when changing a pass's template send "
+        "template and template_id together with template_overrides null.",
         {
             "config_partial": {
                 "type": "object",
@@ -2315,7 +2321,7 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "validate_config",
-        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed). Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
+        "Use to check a workflow plus overrides without rendering. Same arguments as run_workflow (workflow_id or document, overrides); it merges and validates but never queues; dry-run also returns estimate (seconds or null when not known yet, passes, load_seconds, describe_seconds, timed) and template_settings per pass (template, can_adjust, saved, in_effect). Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {
             "workflow_id": {"type": "string"},
             "origin": {"type": "string", "default": "builtin"},
@@ -2601,11 +2607,22 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "list_installed_models",
-        "Use to see which model weights are installed for a pipeline. pipeline_id is required.",
+        "Use to see which model weights are installed for a pipeline. pipeline_id is required. "
+        "For style LoRAs pass category=\"lora\"; add include_not_installed=true for the whole library "
+        "(each row has is_installed, tags, trigger_word, strength). Card: get_guide(name=\"style-loras\").",
         {
             "pipeline_id": {
                 "type": "string",
                 "description": "Pipeline id (e.g. sdxl).",
+            },
+            "category": {
+                "type": "string",
+                "enum": ["model", "lora", "ip_adapter"],
+                "description": "Only rows of this category.",
+            },
+            "include_not_installed": {
+                "type": "boolean",
+                "description": "Also list library rows that are not downloaded yet. Default false.",
             },
         },
         required=["pipeline_id"],
@@ -4776,6 +4793,24 @@ _LOOK_VIEW = {"oneOf": [
 ], "description": "panorama, around, or {yaw, pitch, fov}. " + _ANGLES + "."}
 _EDIT_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,64}$",
             "description": "An id you choose for this edit; use it again to poll, keep or discard."}
+_TEMPLATE_OVERRIDES = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "overlap": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 0.45}, {"type": "null"}],
+                    "description": "Tile territory expansion (0 = natural face size)."},
+        "fov_margin": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 60}, {"type": "null"}],
+                       "description": "Extra field of view around each face, in degrees."},
+        "blur_radius": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 1024}, {"type": "null"}],
+                        "description": "Inpaint mask blur in pixels."},
+        "blend_blur_radius": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 1024}, {"type": "null"}],
+                              "description": "Blend mask blur in pixels."},
+        "overlap_opacity": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+                            "description": "Neighbour darkening in the overlap zone."},
+        "blend_clip": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}],
+                       "description": "Blend silhouette cutoff."},
+    },
+}
 _AGENT_EDIT_TOOLS = [
     _tool_def(
         "look_at_render",
@@ -4795,8 +4830,11 @@ _AGENT_EDIT_TOOLS = [
         "Use to try a Spot or Tile fix on a render's current version without changing it. Pass render_id, "
         "edit_id, target, prompt, expected_current (the version id from your last look) and optional "
         "variations (1-4); with only render_id and edit_id it checks "
-        "progress. Returns the place before and each variation after, or progress. Uses the GPU; a busy GPU "
-        "answers busy. Next: finish_edit keep or discard. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
+        "progress. Returns the place before and each variation after, or progress. A tile target takes "
+        "template_overrides for partial tile template settings (keys left out keep the render's values in "
+        "effect, a null key returns to the template's saved value; Spot targets refuse it). Uses the GPU; a "
+        "busy GPU answers busy. Next: finish_edit keep or discard. Cards: get_guide() lists them; process: "
+        "get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID, "edit_id": _EDIT_ID,
          "target": {"oneOf": [
              {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch", "fov"],
@@ -4807,9 +4845,18 @@ _AGENT_EDIT_TOOLS = [
              {"type": "object", "additionalProperties": False, "required": ["kind", "yaw", "pitch"],
               "properties": {"kind": {"const": "tile"},
                              "yaw": {"type": "number", "minimum": -360, "maximum": 360},
-                             "pitch": {"type": "number", "minimum": -90, "maximum": 90}}},
-         ], "description": "A spot {kind, yaw, pitch, fov}, or a tile {kind, yaw, pitch} (the app picks "
-                           "the template face there). " + _ANGLES + ". Send with prompt."},
+                             "pitch": {"type": "number", "minimum": -90, "maximum": 90},
+                             "template_overrides": {
+                                 "oneOf": [_TEMPLATE_OVERRIDES, {"type": "null"}],
+                                 "description": "Optional partial tile template settings for this tile: keys "
+                                                "left out keep the render's values in effect; a null key returns "
+                                                "to the template's saved value. Spot targets refuse it.",
+                             }}},
+         ], "description": "A spot {kind, yaw, pitch, fov}, or a tile {kind, yaw, pitch, template_overrides} "
+                           "(the app picks the template face there; template_overrides is a partial set of "
+                           "tile template settings, keys left out keep the render's values in effect and a null "
+                           "key returns to the template's saved value, Spot targets refuse it). " + _ANGLES
+                           + ". Send with prompt."},
          "prompt": {"type": "string", "minLength": 1, "maxLength": 4000,
                     "description": "What belongs in this place. Send with target."},
          "variations": {"type": "integer", "minimum": 1, "maximum": 4, "default": 1},
@@ -4842,6 +4889,25 @@ _AGENT_EDIT_TOOLS = [
         {"render_id": _REFRAME_RENDER_ID, "node_id": {"type": "string", "minLength": 1},
          "expected_current": {"type": "string", "minLength": 1}},
         required=["render_id", "node_id", "expected_current"],
+    ),
+    _tool_def(
+        "preview_template_masks",
+        "Use before a render or tile try_edit with template_overrides: see every tile's mask on one sheet "
+        "with the settings you propose, and compare with the saved ones (call once without "
+        "template_overrides). Returns the sheet (tile numbers top left; red outline = mask reaches the tile "
+        "edge, which leaves a hard cut line) and per tile edge_max and coverage. Draws nothing to disk, no "
+        "GPU. Built-in and procedural templates only. Card: get_guide(name=\"technique.tile-blending\").",
+        {"template": {"type": "string", "minLength": 1, "description": "Template name, e.g. Goldberg_GP_2_1_72."},
+         "template_id": {"type": "string", "minLength": 1, "description": "Template id; either this or template."},
+         "template_overrides": {"oneOf": [_TEMPLATE_OVERRIDES, {"type": "null"}],
+                                "description": "Proposed tile settings; keys left out keep the template's "
+                                               "saved values. Omit to see the saved masks."},
+         "kind": {"type": "string", "enum": ["inpaint", "blend"], "default": "inpaint",
+                  "description": "inpaint: where each tile repaints; blend: how tiles are joined."},
+         "tiles": {"type": "array", "minItems": 1, "maxItems": 256,
+                   "items": {"type": "integer", "minimum": 0}, "description": "Tile numbers; default all."},
+         "tile_size": {"type": "integer", "minimum": 64, "maximum": 256, "default": 128,
+                       "description": "Pixels per tile on the sheet."}},
     ),
 ]
 TOOLS.extend(_PALETTE_TOOLS)
@@ -5336,6 +5402,8 @@ _CLOSED_ARGUMENT_KEYS = {
                            "expected_current"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
     "set_render_version": frozenset({"render_id", "node_id", "expected_current"}),
+    "preview_template_masks": frozenset({"template", "template_id", "template_overrides", "kind", "tiles",
+                                         "tile_size"}),
     "inspect_sequence_upscale": frozenset({"source_id"}),
     "upscale_sequence": frozenset({"source_id", "request_id", "project", "scope_witness", "scale_factor", "name"}),
     "get_sequence_upscale_request": frozenset({"request_id"}),
@@ -5476,6 +5544,7 @@ class HextileMcpServer:
             "try_edit": self._try_edit,
             "finish_edit": self._finish_edit,
             "set_render_version": self._set_render_version,
+            "preview_template_masks": self._preview_template_masks,
             "retry_run": self._retry_run,
             "queue_render_pass": self._queue_render_pass,
             "list_queued_passes": self._list_queued_passes,
@@ -5679,17 +5748,17 @@ class HextileMcpServer:
                         "version": SERVER_VERSION,
                     },
                     "instructions": (
-                        "On a bare greeting or \"what can you do\": get_guide(name=\"welcome\"); "
+                        "On a bare \"Hi\" or \"what can you do\": show the get_guide(name=\"welcome\") menu; "
                         "given any task, just do it. "
                         "Orient with get_live_context(view=\"focus\"). An unnamed target means "
                         "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
                         "Ask only when nothing is open or two things fit equally. Before an action that cannot be undone "
-                        "(delete, overwrite, long render), name the target in one line, then proceed as asked. The "
+                        "(delete, overwrite, long render), name the target in one line, then proceed. The "
                         "focus reply carries the user's saved agent preferences: follow them unless they now say otherwise. "
                         "Save a preference at once on always, never or from now on; confirm in one line. "
                         "When a choice repeats you may ask once, not during a repair; save only on a clear yes, "
                         "dont_ask on a clear no (rules: save_agent_preferences). "
-                        "Pictures: one definite style, in several prompt.styles, same words each pass. "
+                        "Pictures: one definite style, in several prompt.styles, same words each pass, plus a fitting LoRA (style-loras). "
                         "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader: "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and can batch edits; "
@@ -5701,8 +5770,8 @@ class HextileMcpServer:
                         "Shaders or the 1.4 library update, follow get_guide(name=\"recipes-detail\") \"Migrate all my "
                         "Shaders\"; never hold the library folder open. A 403 \"No document is open\" or connected:false "
                         "means nothing is open: do not poll; ask the user to open a document or the Shader "
-                        "Workshop, then try once. Shader write replies carry base: pass it on instead "
-                        "of re-reading. Recover a lost reply with the same request_id; for lost_to_human and lease rules "
+                        "Workshop, then try once. Shader write replies carry base: pass it on. "
+                        "Recover a lost reply with the same request_id; for lost_to_human and lease rules "
                         "see get_guide(name=\"workflow-schema\")."
                     ),
                 },
@@ -7446,6 +7515,30 @@ class HextileMcpServer:
             text += " A person changed these drafts; look again."
         return text
 
+    def _preview_template_masks(self, args: dict[str, Any]) -> Any:
+        if not (args.get("template") or args.get("template_id")):
+            raise HextileClientError("Pass template or template_id", status_code=422, kind="other")
+        body = {key: args[key] for key in ("template", "template_id", "template_overrides", "kind", "tiles",
+                                           "tile_size") if args.get(key) is not None}
+        reply = self.client.preview_template_masks(body)
+        try:
+            png = base64.b64decode(reply["image"], validate=True)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HextileClientError("Invalid mask sheet from APP", kind="other") from exc
+        tiles = reply.get("tiles") or []
+        touching = reply.get("touching_edge") or []
+        lines = [
+            f"{reply.get('kind')} masks, {len(tiles)} tiles, {reply.get('columns')} per row.",
+            f"Touching the edge (edge_max > 0.05): {', '.join(map(str, touching)) if touching else 'none'}.",
+            f"Saved settings: {json.dumps(reply.get('saved'))}",
+            "In effect: " + ("the saved settings" if reply.get("in_effect") is None
+                             else json.dumps(reply.get("in_effect"))),
+            "Tile edge_max/coverage: " + ", ".join(
+                f"{t.get('index')}: {t.get('edge_max')}/{t.get('coverage')}" for t in tiles),
+        ]
+        return [_McpImage(png, "image/png", "Mask sheet, tile numbers top left; red outline touches the edge."),
+                "\n".join(lines)]
+
     def _set_render_version(self, args: dict[str, Any]) -> Any:
         try:
             self.client.set_render_version(args["render_id"], args["node_id"], args["expected_current"])
@@ -7587,7 +7680,32 @@ class HextileMcpServer:
                 status_code=None,
                 kind="other",
             )
-        return self.client.list_installed_models(pipeline_id)
+        category = args.get("category")
+        if category is not None and category not in ("model", "lora", "ip_adapter"):
+            raise HextileClientError("category must be model, lora or ip_adapter", kind="other")
+        include = args.get("include_not_installed", False)
+        if type(include) is not bool:
+            raise HextileClientError("include_not_installed must be a boolean", kind="other")
+        rows = self.client.list_installed_models(
+            pipeline_id, category=category, include_not_installed=include)
+        if category == "lora" and isinstance(rows, list):
+            # Full rows carry preview data (~35 KB each); routing needs only these.
+            keep = ("id", "display_name", "description", "tags", "trigger_word",
+                    "is_installed", "size_gb", "equirect_verified", "license_id", "commercial_use")
+            rows = [dict({k: r.get(k) for k in keep}, strength=self._lora_strength(r))
+                    if isinstance(r, dict) else r for r in rows]
+        return rows
+
+    @staticmethod
+    def _lora_strength(row: dict[str, Any]) -> Any:
+        """The author's strength from recommended_settings, else recommended_lora_strength."""
+        rs = row.get("recommended_settings")
+        models = (((rs or {}).get("diffusion") or {}).get("lora") or {}).get("models") if isinstance(rs, dict) else None
+        if isinstance(models, list):
+            for m in models:
+                if isinstance(m, dict) and m.get("model_path") == row.get("id") and m.get("strength") is not None:
+                    return m["strength"]
+        return row.get("recommended_lora_strength")
 
     def _model_args(self, args: dict[str, Any], allowed: set[str]) -> tuple[str, str]:
         unexpected = set(args) - allowed

@@ -28,6 +28,7 @@ from hextile_mcp import (  # noqa: E402
     HextileMcpServer,
     _MUTATING,
     _READ_ONLY,
+    load_guide,
 )
 
 _DISCOVERY = (
@@ -641,3 +642,65 @@ def test_explicit_parameter_pages_require_a_paging_capable_app() -> None:
     server, _client, _calls = _server({("GET", path): (200, json.dumps(too_large).encode())})
     result = server.call_tool("get_shader_parameters", {"limit": 1})
     assert result["isError"] and json.loads(result["content"][0]["text"])["status_code"] == 413
+
+
+def test_tile_edit_schema_and_dispatch_carry_template_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    tool = _tool("try_edit")
+    spot, tile = tool["inputSchema"]["properties"]["target"]["oneOf"]
+    assert "template_overrides" not in spot["properties"]
+    assert tile["required"] == ["kind", "yaw", "pitch"]
+    overrides, nullable = tile["properties"]["template_overrides"]["oneOf"]
+    assert nullable == {"type": "null"}
+    assert overrides["additionalProperties"] is False
+    limits = {
+        "overlap": ("number", 0, 0.45),
+        "fov_margin": ("number", 0, 60),
+        "blur_radius": ("integer", 0, 1024),
+        "blend_blur_radius": ("integer", 0, 1024),
+        "overlap_opacity": ("number", 0, 1),
+        "blend_clip": ("number", 0, 1),
+    }
+    assert set(overrides["properties"]) == set(limits)
+    for key, (kind, low, high) in limits.items():
+        assert overrides["properties"][key]["oneOf"] == [
+            {"type": kind, "minimum": low, "maximum": high}, {"type": "null"},
+        ]
+    assert "template_overrides" in tool["description"]
+    assert "template_overrides" in tool["inputSchema"]["properties"]["target"]["description"]
+
+    server, client, _calls = _server({})
+    seen: dict[str, Any] = {}
+
+    def fake_try_edit(body: dict[str, Any]) -> dict[str, Any]:
+        seen.update(body)
+        return {"status": "rendering", "edit_id": "fix-1", "done": 0, "total": 1}
+
+    monkeypatch.setattr(client, "try_edit", fake_try_edit)
+    target = {"kind": "tile", "yaw": 40, "pitch": 0,
+              "template_overrides": {"blur_radius": 16, "overlap": None}}
+    result = server.call_tool("try_edit", {
+        "render_id": "r1", "edit_id": "fix-1", "target": target, "prompt": "sharper stone",
+        "expected_current": "v1",
+    })
+    assert result["isError"] is False
+    assert seen["target"] == target
+    assert seen["wait_s"] == 25
+
+
+def test_template_settings_tool_text_and_guides() -> None:
+    apply_tool = _tool("apply_config_delta")
+    validate_tool = _tool("validate_config")
+    for phrase in ("hextile.template_overrides", "passes", "doc_generation"):
+        assert phrase in apply_tool["description"]
+    assert "template_settings per pass" in validate_tool["description"]
+    schema = load_guide("workflow-schema")["markdown"]
+    for term in ("Template settings", "hextile.template_overrides", "overlap", "fov_margin",
+                 "blur_radius", "blend_blur_radius", "overlap_opacity", "blend_clip",
+                 "template_settings", "can_adjust", "in_effect", "Spot targets refuse it"):
+        assert term in schema, term
+    recipes = load_guide("recipes")["markdown"]
+    for phrase in ("- Softer", "- More overlap", "- More context", "- Reset", "- Two passes"):
+        assert phrase in recipes, phrase
+    detail = load_guide("recipes-detail")["markdown"]
+    for phrase in ("hextile.template_overrides", "template_settings", "try_edit", "Two passes"):
+        assert phrase in detail, phrase

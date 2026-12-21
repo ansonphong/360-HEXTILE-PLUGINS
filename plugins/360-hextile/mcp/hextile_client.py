@@ -8914,6 +8914,12 @@ class Client:
         eid = urllib.parse.quote(edit_id, safe="")
         return self.post_json(f"/api/agent-edits/{eid}/finish", body, timeout=LONG_OPERATION_TIMEOUT_S)
 
+    def preview_template_masks(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/templates/mask-sheet → base64 PNG sheet of tile masks plus per-tile stats."""
+        return self.request_json("POST", "/api/templates/mask-sheet", body,
+                                 timeout=LONG_OPERATION_TIMEOUT_S, max_bytes=16 * 1024 * 1024,
+                                 too_large_code="mask_sheet_too_large")
+
     def set_render_version(self, render_id: str, node_id: str, expected_current: str) -> Any:
         """PATCH /api/renders/{render_id}/head with the expected-head check."""
         rid = urllib.parse.quote(render_id, safe="")
@@ -9454,15 +9460,17 @@ class Client:
 
     # ── models ──────────────────────────────────────────────────────────
 
-    def list_installed_models(self, pipeline_id: Optional[str] = None) -> Any:
-        """GET /api/models/{pipeline_id}?installed_only=true, or catalog/status."""
+    def list_installed_models(self, pipeline_id: Optional[str] = None, *,
+                              category: Optional[str] = None,
+                              include_not_installed: bool = False) -> Any:
+        """GET /api/models/{pipeline_id}?installed_only=..&category=.., or catalog/status."""
         pid = str(pipeline_id).strip() if pipeline_id else ""
         if pid:
             quoted = urllib.parse.quote(pid, safe="")
-            return self.get_json(
-                f"/api/models/{quoted}",
-                params={"installed_only": "true"},
-            )
+            params = {"installed_only": "false" if include_not_installed else "true"}
+            if category:
+                params["category"] = category
+            return self.get_json(f"/api/models/{quoted}", params=params)
         status = self.get_json("/api/models/catalog/status")
         note = "Pass pipeline_id to list installed weights for that pipeline."
         if isinstance(status, dict):

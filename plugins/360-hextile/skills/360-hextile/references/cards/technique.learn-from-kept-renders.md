@@ -88,6 +88,34 @@ Favourites are evidence about one person's taste, gathered over time. They are
 conventions, not a recipe. Say what you borrowed and why, so the person can
 correct it, and let each new kept render update what you believe.
 
+## Notes per model from what the person keeps and rejects
+
+Treat a keep or rejection as evidence about that image. If the person
+identifies the setting and use case they want remembered, record that context
+and the render ID. Apply it as a starting point when the next request matches.
+A render the person keeps, favourites or rejects is a deliberate verdict on a
+model and its settings, and so is a remark like "nice settings" or "too much".
+
+- When: the person keeps, favourites or rejects a render you made, or says what
+  they think of one. Rely on what they did or said, not on what you think of the picture.
+- Where: `save_agent_preferences`, key `model_notes.<pipeline>` (for example
+  `model_notes.sd35`), value one line recording the job, the setting and the
+  render id with context: "0.66 strength at guidance 10 as a finish (drp4hs8e)".
+  Note `kept YYYY-MM-DD`, `favourited YYYY-MM-DD`, `rejected YYYY-MM-DD` or
+  `said YYYY-MM-DD`.
+- Keep it small: merged per model, keeping distinct use cases apart (a finish and a
+  restyle are separate notes). A newer verdict replaces an older one only for the same
+  setting and use case; the whole file must stay under 4 KB.
+- Read when relevant: before a pass, read the notes for that model
+  (`get_agent_preferences`, or the preferences that arrive with
+  `get_live_context(view="focus")`). A note records the job, the setting and the
+  render id with context; it is a starting point when the next job matches, not
+  an override.
+
+A note stays the person's. A pattern moves from notes into a card only through a
+reviewed edit to that card, with the render ids as evidence, never straight from
+one person's file.
+
 ## Boundaries
 
 Reading a render changes nothing. Never edit, overwrite or delete the person's

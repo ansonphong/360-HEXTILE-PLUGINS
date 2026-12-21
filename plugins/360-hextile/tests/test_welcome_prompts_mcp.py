@@ -67,4 +67,5 @@ def test_guides_answer_with_the_app_closed(tmp_path: Path, monkeypatch: pytest.M
 
 def test_welcome_card_is_served_and_listed() -> None:
     assert load_guide("welcome")["kind"] == "technique"
+    assert "Pick one, or just tell me what you want to make." in load_guide("welcome")["markdown"]
     assert "welcome" in load_guide()["cards"]

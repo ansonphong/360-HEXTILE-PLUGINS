@@ -1,46 +1,40 @@
 # welcome
 kind: technique
-synopsis: For a bare greeting or "what can you do": turn this into a short personal welcome from what is open now, with three or four example requests. Not needed when the person already brings a task.
+synopsis: For a bare greeting ("Hi", "Hi 360 Hextile", "hello") or "what can you do": reply with a one-line hello and the short menu below. Not needed when the person already brings a task.
 
 ## The idea
 
-Someone has just connected and does not know what to ask for. Give them a warm hello and a
-few things they could say next, in words they would really use. The best welcome is about
-*their* work, so look once with `get_live_context()` (`view` `"focus"`). It also carries
-their saved preferences: if you know their taste, let one starter show it.
+Someone has just connected and does not know what to ask for. Give them a warm one-line
+hello and the menu: a list of starting points, not a manual. Show it as written, one line per
+item, no tool names, no settings. Everything else on this card is for you to draw from and
+stays one question away. Looking is all a welcome does: nothing is rendered or changed until
+they choose.
 
-Keep what they see small: a greeting of a line or two, three or four starters, one line
-that offers more. No tool names, no feature list, no settings. Everything below is for you
-to draw from and stays one question away. Looking is all a welcome does: nothing is
-rendered or changed until they choose.
+> Hi! I'm connected to 360 Hextile. Here's what we can do together:
+>
+> 1. **Make a 360 picture**: describe a place and get a finished panorama to look around in.
+> 2. **Try styles**: see one scene in several very different looks, then finish the one you like.
+> 3. **Restyle a render**: turn a picture you have into a new style, keeping the place.
+> 4. **Fix a spot**: point at a smear or a twisted ceiling or floor and get a repaired draft.
+> 5. **Finish and enlarge**: add detail and take a render up to 8K, keeping the composition.
+> 6. **Post Process**: grade colour and tone, or add kaleidoscope, mirror and warp effects.
+> 7. **Shaders**: make or change a moving Shader, then save a still or a video.
+> 8. **Batch**: run one look over a whole folder of images.
+>
+> Pick one, or just tell me what you want to make.
 
 ## What fits what is open
 
-- **A Shader**: lead with it by name. One small change, one bolder one, one new Shader, perhaps
-  one way to get a still or a video out.
-- **The Shader Workshop with no Shader in it**: ideas for a new one.
-- **A render**: lead with that picture. Look it over for weak places, finish it, take its
-  style to a new place, or turn it into another medium.
-- **Nothing open**: making something from nothing is the best first experience. Offer a
-  picture, a choice of styles and a Shader.
-
-Anything else that is open (a sequence, a Fractal scene) can lead the same way. If you
-cannot tell, treat it as nothing open rather than guessing.
-
-One way it could look, with nothing open:
-
-> Hello! I can make 360 pictures and moving Shaders with you in 360 Hextile. You could say:
->
-> - "Make me a quiet flooded forest at dusk to look around in."
-> - "Show me the same valley in four very different styles."
-> - "Make a Shader that flies through glowing clouds."
->
-> Or tell me a mood and I'll suggest something. Ask for more examples any time.
+If the app answers, one `get_live_context()` (`view` `"focus"`) may add a single line above
+the menu about what is open: "I see the Shader 'Nebula' is open: want to change it?" or "Your
+render 'Misty Valley' is open: I can look it over for weak places." Its saved preferences may
+colour that line. Nothing open, or you cannot tell: show the menu alone. Do not hold the menu
+back waiting for the app.
 
 ## Things people can say
 
-Examples, not a menu: people may ask for anything, in any words. Change the subjects so
-they suit the person.
+More examples, for when they ask: people may ask for anything, in any words. Change the
+subjects so they suit the person.
 
 **Make a picture from nothing**
 - "I want something beautiful to look around in." Then, when they like the plan: "Go do it."
@@ -93,7 +87,7 @@ Bring these up when they matter, one at a time, not all in the welcome.
 
 ## If the app does not answer
 
-Say the one step that fixes it, then offer to carry on. The starters can still be shown.
+Say the one step that fixes it, then offer to carry on. The menu can still be shown.
 
 - Nothing answers (the endpoint record is missing or unverified, or it cannot be reached): "Is
   360 Hextile open? If not, open it and tell me when it's up." If it is already open, a restart
@@ -107,7 +101,9 @@ Do not keep trying; wait for them.
 
 ## After they choose
 
-The welcome is over: do the thing. For pictures read the `make-360` guide, for styles
-`technique.style-variations`, for one repair `spot`, for Shaders the `recipes` guide and the
-`shader-cookbook` guide for ideas. If they ask for more, give the examples for the area
-they are curious about, not the whole list.
+The welcome is over: do the thing. Make a 360: the `make-360` guide. Try styles:
+`technique.style-variations`. Restyle: `example.restyle`. Fix a spot: `spot`. Finish and
+enlarge: `tile-pass` for detail, `upscale` for size. Post Process: `post-process` and the
+`hextile.edit.*` effect cards. Shaders: the `recipes` guide, and `shader-cookbook` for ideas.
+Batch: `preflight_batch` then `start_batch` (see `recipes-detail`). If they ask for more, give
+the examples for the area they are curious about, not the whole list.

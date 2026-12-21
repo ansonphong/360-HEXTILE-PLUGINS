@@ -36,6 +36,28 @@ afterwards it left the knot as it was. If you cannot see a pinch, it will make o
 **Nothing** is often right. Soft cloud overhead or plain sand underfoot needs no
 repair, and each repair is a chance to add something worse.
 
+## Judging a pole before repairing
+
+The 0–3 severity scale and the pole loop are in `hextile.edit.depinch`; look
+straight up and down (yaw 0, pitch ±90, fov 90):
+
+- 0 clean, 1 a faint ring or swirl you notice only looking for it (leave it),
+  2 a clear swirl with a small knot, 3 a dark knot with streaks or a painted
+  shape where everything meets.
+- Use De-Pinch when a compressed cap needs to spread. Use radius at or below
+  0.4 when the horizon must stay untouched. On LatentLabs A4 south alone,
+  0.8 / 3 / 0.6 improved the swirl and the horizon looked level. Compare the
+  pole and the horizon with the parent before keeping a result.
+- For one painted dot that needs repair, a targeted Spot is a candidate. On
+  C1 north, pitch -90, fov 90, strength 0.75, the original style words plus
+  "even pale grey sky" removed the dot and left a soft haze in kept variation
+  `e1918312cc75`. The narrower Spot trials left a dark centre. T3 `drp4hs8e`
+  softened the dot when a whole-sphere pass was useful. Clone Spot remains
+  untested and requires the person's yes.
+- Radius is a share of the whole image height from that pole (0.5 = horizon,
+  1 = far pole). Radius 1 moved the horizon in the earlier trial. Then check
+  the other pole.
+
 ## When to do it
 
 After the last pass that covers the whole sphere, because that pass will repaint the
@@ -45,3 +67,5 @@ finish as the rest.
 If the person will only ever crop a flat picture from the horizon, the poles may not
 matter at all. If it is for a dome, overhead matters most. Ask yourself where the
 viewer will look.
+
+See also `technique.tile-blending`.

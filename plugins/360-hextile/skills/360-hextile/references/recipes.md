@@ -198,7 +198,7 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - List / read → `list_workflows {}`; `get_workflow {"origin":"builtin","id":"quick-scout"}`.
 - Validate → `validate_config {"workflow_id":"quick-scout","origin":"builtin","overrides":{"prompt":{"global":"a neon city"},"input":{"path":"<abs seed image>","source":"file"}}}`. quick-scout without an input image validates `ok:true` but warns `run_workflow` would refuse; give it an input image or a seed (`generate_seed`).
 - Style Prompt → add `"styles":[{"text":"gouache poster"},{"text":"flat shapes"},{"text":"teal and coral palette"}]` inside `overrides.prompt`; commit to one look (`technique.commit-to-a-style`). Read the returned `warnings`: an unknown setting is named there (`get_guide` `workflow-schema`).
-- "Make it in this style" → `get_guide(name="technique.commit-to-a-style")`: turn the words into two to four `prompt.styles`, for a new picture put the style into the seed; on a picture they have, a 12-tile pass brings it in everywhere and a Spot in one place, whichever they asked for. Only as many passes as they asked for, same words in each. No style named → `technique.style-variations`. Settings per model → `hextile.edit.flux2klein`, `hextile.edit.sdxl`, `hextile.edit.sd21`.
+- "Make it in this style" → `get_guide(name="technique.commit-to-a-style")`: turn the words into two to four `prompt.styles`, for a new picture put the style into the seed; on a picture they have, a 12-tile pass brings it in everywhere and a Spot in one place, whichever they asked for. Only as many passes as they asked for, same words in each. No style named → `technique.style-variations`. Settings per model → `hextile.edit.flux2klein`, `hextile.edit.sdxl`, `hextile.edit.sd21`, `hextile.edit.sd35`, `hextile.edit.sd15`, `hextile.edit.zimage`.
 - Run → `run_workflow {..same..}`, then `get_status {"run_id":..,"wait_s":25}`.
 - Seed image → `list_360_loras`, `generate_seed`, `get_seed_job`.
 - Import a video as a play-only Sequence → `create_video_sequence {"path":..,"name"?,"source_format"?}`.
@@ -206,6 +206,17 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Working copy status → `get_sequence_working_copy {"job_id":"wc_.."}` until `completed`, then use its `sequence_id`.
 - Stop a working copy → `cancel_sequence_working_copy {"job_id":"wc_.."}`.
 - Upscale, layers, Fractal, library, settings, docs: recipes-detail.
+
+## Tile template settings
+
+Template settings are `hextile.template_overrides` (null or six keys); `validate_config` returns `template_settings` per pass (`template`, `can_adjust`, `saved`, `in_effect`).
+
+- Softer → `hextile.template_overrides` `blur_radius` (inpaint mask, 0–1024 px) or `blend_blur_radius` (blend mask, 0–1024 px): live `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"blur_radius":24,"blend_blur_radius":24}}},"doc_generation":"<from get_live_context>"}`.
+- More overlap → `hextile.template_overrides` `overlap` 0–0.45 (add `overlap_opacity` 0–1 to darken the shared zone): live `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"overlap":0.3,"overlap_opacity":0.4}}},"doc_generation":"<from get_live_context>"}`.
+- More context → `hextile.template_overrides` `fov_margin` 0–60 degrees (more around each tile, less detail per pixel): live `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"fov_margin":20}}},"doc_generation":"<from get_live_context>"}`.
+- Reset → `"template_overrides": null` restores the template's saved settings; a `null` key resets only that key.
+- Look first → `preview_template_masks {"template":"Dodecahedron","template_overrides":{"overlap":0.3}}` shows every tile's mask on one sheet; tiles in `touching_edge` give hard cut lines (card: technique.tile-blending).
+- Two passes with different settings → send the complete `passes` list with the `doc_generation` you read (a root change does not reach passes): `apply_config_delta {"config_partial":{"passes":[{"name":"Pass 1","hextile":{"template":"Dodecahedron","template_id":"tpl_4BC9D3DN","template_overrides":{"overlap":0.3}}},{"name":"Pass 2","hextile":{"template":"Dodecahedron","template_id":"tpl_4BC9D3DN","template_overrides":{"fov_margin":20}}}]},"doc_generation":"<from get_live_context>"}` (full example: recipes-detail).
 
 ## Fix a render (Spot and Tiles)
 

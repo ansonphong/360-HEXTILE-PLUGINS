@@ -24,29 +24,129 @@ style words first, the same words the later passes will carry as Style Prompts.
 
 ## Needs
 
-- An installed 360 LoRA. `list_360_loras` reads what is installed on this machine
-  right now: each entry's `path`, `base_model`, `trigger_word`,
+- An installed 360 LoRA. `list_360_loras` lists the 360 LoRAs this app knows on this
+  machine right now, downloaded or not: each entry's `path`, `base_model`, `trigger_word`,
   `recommended_resolution` and `resolution_presets`. Never assume a LoRA from
   memory; the set differs per install.
-- The base model family named by the LoRA (`base_model` is one of `sdxl`, `sd15`,
-  `flux_schnell`, `qwen_image`), with its weights installed (`has_weights`).
+- The LoRA file itself (`has_weights: true`; the list also shows LoRAs that are not
+  downloaded yet, 360 Redmond included) and the base model it names (`base_model` is one of
+  `sdxl`, `sd15`, `flux_schnell`, `qwen_image`). `has_weights` says nothing about the base
+  model. SDXL, SD 1.5 and Flux seeds need one exact base model: `sdxl-base-1.0`,
+  `sd15-base` or `flux1-schnell` (Qwen, ALPHA, can fall back to its own download without
+  `qwen-image-bf16`). Check that row is installed with
+  `list_installed_models {"pipeline_id": "<base_model>"}`; another model of the same family
+  does not count. The memory advice checks it only when `cpu_offload` is set.
 - GPU memory. `get_seed_memory_advice` with `lora_path`, `width`, `height` (a
   listed preset) returns the GPU status and the app's own `risk` (`normal`,
   `caution`, `high`, `unknown`) separately. It is advice, not a guarantee.
 - System memory too. The Qwen 360 LoRA at 2048 x 1024 took free RAM from 25 GB to nothing
-  while loading, on a 24 GB card, and was stopped. SDXL is the light choice; offer Qwen only
-  where far more than 25 GB of RAM is free.
+  while loading, on a 24 GB card, and was stopped. SDXL is the light choice.
+- Each entry carries `release_channel`. `alpha` (both Qwen 360 LoRAs today) means offered
+  but not recommended yet: do not pick it by default; use it only when the person asks, and
+  only where far more than 25 GB of RAM is free. 360 Redmond (`360-redmond`, listed first)
+  is the default.
 - No separate approval: the person's request for a picture is the approval to make
   a seed, so the chosen options are stated, not re-confirmed.
 - Refusals name the cause: a licence gate (402), the seed source switched off in
   settings (403 `create_source_disabled`), no usable GPU (503), a preset the LoRA
   does not list (422).
 
+## Which 360 LoRA
+
+Tested on an RTX 4090 (24 GB) with 4 scenes each (a Japanese village, a white town on sea
+cliffs, an alien canyon with two moons, a floating island city), every seed in its own
+style. Judged in the panorama and with the seam rolled to the middle. Each LoRA has a
+character; pick by what the picture needs, then let later passes add what it lacks.
+
+### 360 Redmond (SDXL), the default
+
+`sdxl/View360.safetensors`, trigger `360`, 1600x800 (also 1280x640, 1024x512). 58-73 s for 2
+from cold, about 20 s a picture warm.
+- Strong at: taking a style and a subject together. Sumi-e with gold leaf, a mid-century
+  travel picture, Russian constructivist and ukiyo-e all came through whole, with the scene.
+  Seams were clean on every seed.
+- Weak at: real camera geometry. It paints a flat, scroll-like world: the horizon is a band,
+  the sky and ground close to the poles are often a dark painted band or a swirl, which
+  closes into a hole or a knot in a headset (render `ch4vvdyk`). Check both poles after
+  import.
+- Strong style words can take over the subject: "ukiyo-e" turned a floating city into Fuji,
+  pagodas and wave patterns.
+- Words that name an object or a setting are painted: "folding screen" drew panel lines,
+  "poster" drew a paper border and fake small print. Name the look, not the object
+  ("flat screenprinted shapes", not "poster").
+
+### 360 Panorama (SDXL)
+
+`sdxl/civitai-360-panorama-sdxl/sanbaro_V2.safetensors`, trigger `equirectangular 360`,
+1600x800 only. 23-78 s for 2.
+- Strong at: true camera geometry. Terraces, buildings and ground read as real 3D space
+  around the viewer, with a true horizon. Seams were clean.
+- Weak at: style. It takes the palette and little else (oil, chalk on black paper and
+  batik came back as photographs in those colours; a linocut gave a carved line web over the
+  sky in one of two). It reinterprets subjects freely (a floating city became a mountaintop
+  building).
+- Use it as a geometry base: seed here, then carry the style in with Style Prompts on a
+  later pass.
+
+### Flux LoRA v3 (FLUX.1 Schnell)
+
+`flux_schnell/equirectangular_flux_lora_v3_000003072.safetensors`, trigger
+`equirectangular 360 degree panorama`, 1408x704 recommended (also 1024x512). From cold at 1408x704:
+114 s for 1, 135-147 s for 2.
+- Strong at: craft and subjects. The best-made scenes of all four: superb geometry, light,
+  water and clouds, complex subjects placed well. Poles were clean in the one seed checked
+  (render `ye81p94t`); check yours.
+- Weak at: style; it drifts to photoreal (claymation and bioluminescent held, film stock,
+  golden hour and airbrush mostly did not). It adds things not asked for (a person, a toy
+  car) and takes setting words literally ("photographed in a studio" built a tabletop set).
+- A line at the back seam is common at every size tried. Of 9 pictures, 6 had a clear line
+  (all 4 at 1600x800, which is not a listed size, and 2 of 5 at 1408x704), 1 a faint sky colour
+  step with scenery built mirror-symmetric around the seam, and 2 were seamless. Use
+  1408x704, roll the seam to the middle and look; repair only a line you can see.
+- Memory: heavy. Free system RAM fell from about 22 GB to 9-12 GB while loading; with other
+  work running it reached 4 GB. It filled a 24 GB card while it ran (24.1 GB in use, from 5 GB
+  idle). Once, after an SDXL Spot, the app kept SDXL in VRAM and a 2-picture Flux job took 780 s
+  instead of about 124 s: make Flux seeds before edit passes.
+
+### LatentLabs360 (SD 1.5)
+
+`sd15/latentlabs360_v01.safetensors`, no trigger, 1024x512 (also 768x384). 22-50 s for 2.
+- Strong at: bold graphic and abstract looks: Art Nouveau, op art and mosaic came through
+  strongly, seams clean. The fastest and lightest here (not yet tried on a small GPU).
+- Weak at: subjects. It dropped the village, the town and the floating city; small scenes
+  become pattern. Some styles fail (a pointillist prompt gave a mottled, oversaturated
+  picture with no dots).
+- Use it for a pattern or texture world, or as a fast style seed for SD 1.5 passes.
+
+### Qwen 360 LoRAs (ALPHA)
+
+Qwen 360 Diffusion (`qwen_image/qwen-360-diffusion-2512-int8-bf16-v2.safetensors`) and Qwen
+Panorama 360 (`qwen_image/fisheye_v3-qwen-image_000002500.safetensors`): both ALPHA and not
+tested here. One earlier Qwen load ran system RAM low enough that it was stopped.
+
+### Choosing
+
+- A styled scene with a subject: Redmond. Look at the poles; repair what you see (see
+  `technique.poles-and-seam`).
+- Real space and geometry first, style later: Panorama, then the style in later passes.
+- The best-made scene, photoreal or close to it: Flux v3. Look at the back seam.
+- A graphic pattern world: LatentLabs.
+- When a look should hold through the whole picture, reuse the seed's style words as Style
+  Prompts in later passes and the Post Process effects finish.
+
 ## Takes and gives
 
 Takes: a prompt. Gives: image files after a job. Each finished variation in
-`get_seed_job` is `{index, id, path, seed}`: an absolute PNG path and the seed
-that made it. Indexes can have gaps when a variation fails.
+`get_seed_job` is `{index, id, path, seed}`: an absolute PNG path, its seed;
+indexes can have gaps on failure. For a seed variation,
+use
+`call_hextile_api {"method": "POST", "path": "/api/renders/promote-source", "body": {"batch_id": "<seed batch_id>", "image_id": "<variation id>"}}`
+to get a saved render for Spot or De-Pinch. For a workflow that takes a file,
+use the variation's `path`. Upscale when you need more pixels. Its
+`Hextile_20_2K` template rejects tile `try_edit` overrides.
+
+Check poles and seam when choosing a repair or checking a finished sphere
+(`technique.poles-and-seam`).
 
 ## Calls
 
@@ -82,10 +182,11 @@ that made it. Indexes can have gaps when a variation fails.
 
 ## Cost
 
-Observed once: SDXL with the 360 Redmond LoRA, 1600x800, n 2, 25 steps, guidance
-7.5, on an RTX 4090 with about 14 GB free. Created to completed in 84.5 s. Roughly
-the first 45 s was model loading; after that each variation took about 20 s. Two
-images came back, seeds 852473562 and 852473563.
+On an RTX 4090, n 2, the model loading first unless it was warm (then each picture is
+quick): Redmond 58-73 s and Panorama 23-78 s at 1600x800 (31 s warm); Flux v3 135-147 s at
+1408x704 (114 s for 1); LatentLabs 22-50 s at 1024x512. VRAM idle was 5 GB; Flux filled the 24 GB card.
+A model left warm by an edit or tile pass shares the card: a 2-picture Flux job took 780 s
+after an SDXL Spot, against 124 s. Make seeds first, edits after.
 
 ## When it goes wrong
 
@@ -93,8 +194,8 @@ images came back, seeds 852473562 and 852473563.
   `interrupted` are also terminal and may still hold finished variations. Only
   `completed` means every requested index arrived; name any missing index.
 - An `error` object carries `code`, `message` and `retryable_low_vram`.
-- Content: in the one case above the prompt asked for "a lighthouse" and the seed
-  painted two lighthouse towers on the headland; count-words are loose.
+- Content: asking for "a lighthouse" painted two towers on the
+  headland; count-words are loose.
 
 ## Stopping and recovering
 

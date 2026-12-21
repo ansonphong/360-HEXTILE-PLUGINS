@@ -138,6 +138,8 @@ views straight up and straight down are where tile trouble shows first.
 
 Look at close views of plain areas, not only the panorama. Small ghosts hide there.
 
+See also `technique.tile-blending`.
+
 ## Setting the template
 
 The template is set by two fields under `hextile` that must agree:

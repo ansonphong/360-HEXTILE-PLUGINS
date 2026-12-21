@@ -85,6 +85,23 @@ The one-shot Shader library update converts each Shader's current saved state, p
 
 - Read the frame preview → `shader_request_preview`, `shader_get_preview`, `shader_release_preview` (schema only). GPU Doctor → `request_shader_doctor {"request_id":U,"origin":"user","shader_id":"<id>","project_context_witness":W,"studio_surface_id":"<sid>"}` (flat, no `shader` object) then `get_shader_doctor`.
 
+## Tile template settings
+
+`hextile.template_overrides` is null or a partial set of six keys; a missing or null key keeps the template's saved value: `overlap` 0–0.45, `fov_margin` 0–60 degrees, `blur_radius` 0–1024 px, `blend_blur_radius` 0–1024 px, `overlap_opacity` 0–1, `blend_clip` 0–1. A root change does not reach passes: to change a pass, send the complete `passes` list with the `doc_generation` you read. When you change a pass's template, change `template` and `template_id` together and set its `template_overrides` to null.
+
+1. Check a workflow with `validate_config` (or `run_workflow` with `dry_run:true`), then read `template_settings` per pass: `template`, `can_adjust`, `saved` and `in_effect`. For example `validate_config {"workflow_id":"painters-pass","origin":"builtin","overrides":{"hextile":{"template_overrides":{"overlap":0.3,"fov_margin":15}}}}`.
+2. Apply live: read `get_live_context` for `doc_generation`, then `apply_config_delta {"config_partial":{"hextile":{"template_overrides":{"blur_radius":24,"blend_blur_radius":24}}},"doc_generation":"<from get_live_context>"}`. Reset with `"template_overrides": null`, or a null key for one setting.
+3. Two passes with different settings: start from the `passes` list you read and keep every field, changing each pass's `hextile.template_overrides`; then send the whole list with `doc_generation` (arrays replace wholesale). An abbreviated example:
+
+```json
+{"config_partial": {"passes": [
+  {"name": "Pass 1", "hextile": {"template": "Dodecahedron", "template_id": "tpl_4BC9D3DN", "template_overrides": {"overlap": 0.3, "fov_margin": 15}}},
+  {"name": "Pass 2", "hextile": {"template": "Dodecahedron", "template_id": "tpl_4BC9D3DN", "template_overrides": {"blur_radius": 32, "blend_blur_radius": 32}}}
+]}, "doc_generation": "<from get_live_context>"}
+```
+
+4. One tile: `try_edit` with a tile target carries a partial `template_overrides`, for example `{"kind":"tile","yaw":40,"pitch":0,"template_overrides":{"blur_radius":16}}`; keys left out keep the render's values in effect, a null key returns to the template's saved value, the result is echoed in `target`, and Spot targets refuse it.
+
 ## Queue a render pass
 
 1. Use `list_runs {}` to find the saved render. Call `queue_render_pass` with the exact `render_id`, `scope` (`current_pass` runs only the active pass; `all_passes` runs every pass), the full `HextileConfig` object as `config`, and the active pass index. The APP validates the snapshot before storing it; nothing renders yet.

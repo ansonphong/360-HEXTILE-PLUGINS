@@ -105,8 +105,16 @@ reduced size, so it is faithful in content but cannot show softness at full size
 - **Size dropped after a keep.** In trial 1.5 the render's pass was 6400x3200 but
   its config output said 2048x1024; the kept Spot version came out 2048 x 1024
   (`t15-spot100`). In trial 1.4c, where the config output was 6400x3200, a kept Spot
-  stayed 6400 x 3200 (`k1-boat-spot-1`). Two cases, one each way: read the
-  `Panorama:` line after every keep and compare with the version before.
+  stayed 6400 x 3200 (`k1-boat-spot-1`). Why: Spot sizes its result from the
+  version's recorded size, or from Output (`output_width` / `output_height`) when
+  Output is larger. In trial 1.5 the pass's picture was 6400 wide but its record
+  said 2048, Output's value, so the keep came out 2048. The app's "Same as
+  Input" sets Output to the picture's own size. Before a Spot edit, compare
+  Output with the `Panorama:` size. If Output is smaller and the person did not
+  ask for a smaller picture, set Output to the picture's size first (what "Same
+  as Input" does), so the picture keeps its size. Change Output to any other
+  size only when the person asks for one. Read the
+  `Panorama:` line after every keep and compare it with the version before.
 - The new object lands off the aim point: in `t15-spot100` the building sat near the
   bottom of the changed area. Check the subject is whole and not clipped by the edge.
 - `head_moved` on start: `expected_current` was not the current version (trial:
@@ -151,3 +159,31 @@ its own file is `get_status()` `output_path` after the keep (trial 1.4c).
 One experienced user repairs place by place: about four variations, judge them, keep
 one. Spot is their tool for places that are still unclear after the tile work. This is a
 habit worth knowing, not a rule.
+
+## A detail sweep after a tile pass
+
+A tile pass at middle strength keeps the layout but melts small built things: houses,
+boats, windows and faces come out soft, bent or half-dissolved. The person rarely asks
+for each one; they want the picture to hold up when they look around. So after a pass
+that is otherwise good, inspect these places and consider one Spot covering the
+affected area, as much as the job's budget allows.
+
+- Find them: `look_at_render` with `around`, then close views (fov 30-45) wherever
+  something small and man-made, or a figure, sits. Melted roofs, windows that do not
+  line up, doubled walls and shapes that turn into pattern are the signs. Skip what
+  reads well at normal viewing size.
+- When a local defect matters at the intended viewing size, inspect it and consider
+  one Spot covering the affected area. Frame the subject and some surroundings. On
+  the U4 farmhouses, fov 40 and strength 0.55 worked, and variation 2 of 2 was kept.
+  Adjust framing, strength and variation count to the scene and budget. Keep a result
+  only if it improves the area.
+- The same advice applies to a cut spanning a tile boundary as an option to try.
+- Budget: a quick job checks the few things at eye level in front of the viewer; a
+  careful job sweeps the whole horizon; a finished piece also checks the poles.
+
+Evidence: SD 2.1 512 + Mishi Pastel LoRA pass `vpf94dc2` (Art Nouveau valley) left
+the hillside farmhouses distorted. One Spot at yaw -150, pitch 3, fov 40, strength 0.55
+(`19b956beca89` kept, variation 2 of 2): clean roofs, chimneys and windows, no visible edge.
+The two-variation U4 Spot took about 40 s. Its prompt named the hillside houses and
+reused the Art Nouveau Style Prompts. The person called it a good technique and asked
+that agents do this sweep as part of their review.

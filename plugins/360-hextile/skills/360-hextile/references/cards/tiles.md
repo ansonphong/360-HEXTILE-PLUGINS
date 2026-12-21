@@ -125,3 +125,5 @@ current before, with the kept one as `expected_current`.
 One experienced user works tile by tile: about four variations per tile, judge them, keep one,
 move on; Spot then handles places that are still unclear. A convention worth
 knowing, not a rule.
+
+See also `technique.tile-blending`.
