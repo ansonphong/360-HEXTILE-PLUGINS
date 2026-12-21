@@ -1,5 +1,5 @@
 # hextile.edit.flux2klein
-kind: model
+kind: tool
 synopsis: FLUX.2 Klein as a tile-pass model: the boldest hand for line, shape and colour. 12 tiles at 0.70 redraws in the style, 72 tiles at 0.60 adds crisp detail; the 12-then-72 chain is the restyle recipe.
 
 ## What it is good at
@@ -10,8 +10,14 @@ Prompts harder than SDXL does. It is quick: 12 tiles took 43 to 93 s at
 
 Reach for it when a picture has a good composition and a graphic or illustrated
 style that should look more certain, or when a new style should be painted over
-a photographic source. Reach for SDXL (`hextile.edit.sdxl`) when the layout has
-to stay put and only deepen.
+a photographic source.
+
+Pick another model when the layout must stay put and only deepen: SDXL
+(`hextile.edit.sdxl`) holds layout at 12 tiles 0.65 to 0.75. For crisp
+high-guidance finishing use SD 3.5 (`hextile.edit.sd35`); for soft brushwork
+finish SD 2.1 (`hextile.edit.sd21`); for loud line work SD 1.5
+(`hextile.edit.sd15`); for a clean known-style restyle without a LoRA
+Z-Image (`hextile.edit.zimage`).
 
 ## Settings
 
@@ -26,19 +32,36 @@ Strength is not linear: the app maps strength `s` to starting noise
 `1 - (1 - s)^2`, so 0.25 -> 0.44, 0.35 -> 0.58, 0.45 -> 0.70, 0.6 -> 0.84,
 0.7 -> 0.91, 1.0 -> 1.0. Its default is 0.7. Older notes and runs (0.42 meaning
 about 85 % noise) predate this curve: an old 0.42 reads roughly as a new 0.6, an
-old 0.5 as a new 0.7.
+old 0.5 as a new 0.7. Templates: 12 tiles is `Dodecahedron` /
+`tpl_4BC9D3DN`; 72 is `Goldberg_GP_2_1_72` / `tpl_B7JK77R8`. Change `template`
+and `template_id` together (`tile-pass`).
 
-| Job | Tiles | Strength | What it did |
-|---|---|---|---|
-| Redraw in the style | 12 | 0.70 | new linework, layout kept; the grid restyle |
-| Light style pass | 72 | 0.60 | same shapes, crisper facets, pools, steps and domes |
-| Heavy style pass | 72 | 0.75 | rebuilt the mountains finer, added rivers |
-| Only sharpen | 72 | 0.40 | hardly changed; usually too little to be worth the time |
-| Too far | 12 | 0.85 | tile outlines showed and a full rewrite happened |
+## Strength by tiles
 
-Templates: 12 tiles is `Dodecahedron` / `tpl_4BC9D3DN`; 72 is
-`Goldberg_GP_2_1_72` / `tpl_B7JK77R8`. Change `template` and `template_id`
-together (`tile-pass`).
+All grid renders: 8 steps, guidance 1, flow_euler, seed 4242, Post Process off.
+
+| Render | Tiles | Strength | Guidance | What it did |
+|---|---|---|---|---|
+| `ybckk5cq` | 12 | 0.70 | 1 | clean restyle from photo to painted 1970s SF: island, towers, waterfalls kept, stars added; 94 s |
+| `mwq67r6p` | 12 | 0.85 | 1 | full rewrite in strong 70s SF style; hard rectangular sky block at back and straight line at zenith; 67 s |
+| `g7kgqfzg` | 12 | 0.85 | 1 | K2 + overlap 0.15, fov 25: rectangular block gone, horizon smooth; still a full rewrite; 66 s |
+| `jjnkmk7e` | 72 | 0.60 | 1 | on K1: large gain, crisp illustrated detail (pools, steps, waterfalls, domes), clean sky; 190 s |
+| `jkgjkx9g` | 12 | 0.70 | 1 | K1 settings + light-fantasy LoRA 0.8: close to K1, softer, warmer greens, more glow; 70 s |
+
+Earlier runs: 72 tiles at 0.75 rebuilt mountains finer and added rivers; 72 tiles at 0.40 barely
+changed and is usually too little to be worth the time.
+
+## Recipes
+
+- **Restyle a photograph:** 12 tiles at 0.70, 8 steps, guidance 1, flow_euler (`ybckk5cq`).
+  Choose it when the layout is good and a new style should be painted over it cleanly.
+- **Restyle then add detail:** 12 tiles at 0.70, then 72 tiles at 0.60 with the same prompts
+  (`ybckk5cq` to `jjnkmk7e`). Choose it when crisp illustrated detail on structures matters.
+- **Full rewrite:** 12 tiles at 0.85 with overlap 0.15 and fov_margin 25 (`g7kgqfzg`). Choose it
+  only when a full new picture is wanted; tile-outline blocks are cured, the rewrite is not.
+- **Subtle mood lift:** K1 settings plus `light-fantasy-flux2-klein` LoRA 0.8 with trigger
+  "light_fantasy" first (`jkgjkx9g`). Choose it for softer, warmer greens; it is a subtle mood
+  LoRA, not a style changer.
 
 ## Prompts
 
@@ -77,17 +100,18 @@ Only two Klein LoRAs are installed: a light fantasy style LoRA
 (`flux2-klein-360-erp-outpaint-v1`). LoRAs are a minor note on this model.
 
 Tested: `light-fantasy-flux2-klein` at 0.8 with trigger "light_fantasy" as the
-first Style Prompt on the K1 settings. It came out very close to K1: a little
-softer, warmer greens, more glow. A subtle mood LoRA, not a style changer.
+first Style Prompt on the K1 settings (`jkgjkx9g`). It came out very close to
+K1: a little softer, warmer greens, more glow. A subtle mood LoRA, not a style
+changer.
 
 ## Failure signs and the cheapest fix
 
 - **Tile outlines, a hard rectangular sky block or a straight line at the
   zenith at high strength:** use Dynamic Templates. Same K2 settings with
-  `template_overrides` overlap 0.15 and fov_margin 25 removed the rectangular
-  block at the back and smoothed the horizon. The zenith line stayed: it was a
-  painted ring edge, content not a join. These settings cure tile-outline steps
-  at high Klein strength, but they do not stop the rewrite.
+  `template_overrides` overlap 0.15 and fov_margin 25 (`g7kgqfzg`) removed the
+  rectangular block at the back and smoothed the horizon. The zenith line
+  stayed: it was a painted ring edge, content not a join. These settings cure
+  tile-outline steps at high Klein strength, but they do not stop the rewrite.
 - **A full rewrite at 0.85:** lower the strength; 12 tiles at 0.70 already
   restyles and keeps the layout.
 - **Tile-shaped arcs in a flat sky at 72 tiles:** the style is new to the
@@ -120,8 +144,8 @@ the entry to the 12-then-72 recipe. Smaller-card memory was not measured.
 - 72 tiles at 0.70 or higher on the new curve on more scenes.
 - 0.55 to 0.65 at 12 tiles (between light clean-up and restyle).
 - The 360 outpaint LoRA in a tile pass.
-- A Post Process finish on Klein: F1 was measured on K3 and was overdone for a
-  night sky (see Cost and Combines with on the other cards and `post-process`).
+- A Post Process finish on Klein: F1 (`gs6wg099`) was measured on K3 and was
+  overdone for a night sky (see Combines with and `post-process`).
 - Tile seams at full size for 12-tile runs.
 
 ## Combines with
@@ -130,8 +154,7 @@ the entry to the 12-then-72 recipe. Smaller-card memory was not measured.
   restyles the picture cleanly; K3 (72 tiles at 0.60, same prompts, saved 72
   tile template) adds a large gain, unlike SDXL's 72-tile finish: crisp
   illustrated detail on the island (pools, steps, waterfalls, domes) and a clean
-  sky. 12 tiles at 0.70 then 72 tiles at 0.60 is the Klein restyle-then-detail
-  recipe. `technique.multipass` is the card for chains.
+  sky. `technique.multipass` is the card for chains.
 - **Upscale then pass:** the grid fed a 4x upscale of the Flux seed
   (`sdvjcrq5`, 1408x704 to 5632x2816) into Klein. Upscale adds no detail; the
   pass does.

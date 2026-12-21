@@ -1,5 +1,5 @@
 # hextile.edit.sd21
-kind: model
+kind: tool
 synopsis: Stable Diffusion 2.1 as a style finishing pass: many tiles at 0.45 to 0.65 over a picture already in the style. 512 and 768 px tiles are both full options; why middle strength gives patchy tiles on a photo-like picture.
 
 ## What it is good at
@@ -11,6 +11,12 @@ settled and the picture wants a richer hand.
 It reads about 77 tokens and drops the rest, so keep Style Prompts short and directional prompts
 shorter. Negative prompts work strongly. Style words by medium and handling do more than artist
 names. Its tiles are 768 px or 512 px and suit many small tiles: 42, 72 or 92.
+
+Pick another model when the picture needs loud line work or a bold graphic restyle: SD 1.5
+(`hextile.edit.sd15`) is the model for loud line work, while SD 2.1 with a soft style LoRA is for
+a quiet finish. To change the composition or draw clean objects, use SDXL (`hextile.edit.sdxl`)
+or Klein (`hextile.edit.flux2klein`). For a clean restyle from a known style, Z-Image
+(`hextile.edit.zimage`) at 12 tiles; for crisp hard-edged finish, SD 3.5 (`hextile.edit.sd35`).
 
 ## Settings
 
@@ -25,19 +31,39 @@ cards (less memory, faster); 768 px tiles for detail. Side by side on the same s
 a lesser option: it was faster and more graphic, with more small invention, while 768 gave finer
 texture inside shapes.
 
-Over a picture already in the style, 72 tiles:
+## Strength by tiles
 
-- **0.45**: same shapes, deeper colour, softer and smoother surfaces.
-- **0.55**: the grid setting: style deepens everywhere and the layout holds.
-- **0.65**: lines turn into flowing strokes, clouds and ground are repainted, the layout still holds;
-  the person kept this one as a favourite.
-- On three earlier worlds at 0.55, ink gained fine needles and dry strokes, cut paper gained layers
-  and kept layout better than 12 tiles of Klein or SDXL, and a night photograph held its light but
-  grew grassy branches and a dark blue shape in the mist: the weakest of the three. Prefer it for
-  made things, not photographs.
+All measured renders: 36 steps, guidance 9, seed 4242, Post Process off, lock 0.
 
-Guidance 16 instead of 9 gave the same ink picture with slightly harder lines, so it is a small
-seasoning, not the way to more style.
+| Render | Tiles | Strength | Guidance | What it did |
+|---|---|---|---|---|
+| `863ycjen` | 72 | 0.55 | 9 | 768 px on ukiyo-e upscale: fine carved lines, pagodas kept, style deepened; pale face in a cloud; 157 s |
+| `b7jf09hg` | 72 | 0.55 | 9 | 512 px: as good, more graphic, crisper outlines, inventing more small things, no ghost face; 140 s |
+| `v4r7ckgx` | 92 | 0.65 | 9 | 768 px, Goldberg_GP_3_0: most intricate; cloud face grew into a large sleeping face and figures appeared; 219 s |
+| `vpf94dc2` | 12 | 0.55 | 9 | 512 px + mishi pastel LoRA 0.6 on Art Nouveau upscale: calm pastel lithograph, village back; 69 s |
+| `jq9m0jyq` | 12 | 0.55 | 9 | same as U4 with blur_radius 400: melted farmhouses became a coherent village; 48 s |
+
+Over a picture already in the style at 72 tiles, 0.45 gave same shapes, deeper colour and softer
+surfaces; 0.65 turned lines into flowing strokes and repainted clouds and ground while the layout
+still held (a favourite). On three earlier worlds at 0.55, made things gained layers; a night
+photograph grew grassy branches and a dark blue shape, the weakest case. Prefer it for made
+things, not photographs. Guidance 16 instead of 9 gave slightly harder lines: a small seasoning,
+not the way to more style.
+
+## Recipes
+
+- **Style finish on many tiles:** 72 tiles at 0.55, 36 steps, guidance 9, 768 px (`863ycjen`) or
+  512 px (`b7jf09hg`), same Style Prompts as the style pass, word for word. Choose it when the
+  composition is settled and the picture wants a richer hand.
+- **Maximum ornament:** 92 tiles at 0.65, 768 px, `Goldberg_GP_3_0` (`v4r7ckgx`). Choose it for
+  dense carved patterns; add "face, people" to the negative, or stay at 0.55 when clouds are big
+  and plain.
+- **Quiet pastel finish:** 12 tiles at 0.55, 512 px + `civitai-mishi-pastel-sd21` at 0.6 with sky
+  and ground prompts (`vpf94dc2`). Choose it for a calm soft lithograph.
+- **Keep a village coherent:** the 12-tile pastel pass with `blur_radius` 400 (`jq9m0jyq`).
+  Choose it when small buildings melt on a 12-tile pass.
+- **Fix one melted building:** Spot on `vpf94dc2` at yaw -150, pitch 3, fov 40, strength 0.55, 2
+  variations (`19b956beca89` kept). Choose it when only a few houses look distorted.
 
 ## Prompts
 
@@ -53,24 +79,20 @@ seasoning, not the way to more style.
 ## Look for
 
 Compare neighbouring tiles in the plain areas, sky first: thickness of paint, sharpness and colour.
-Then small objects (windows, boats, masts), which this model redraws loosely. On the grid 768 px
-pass (`863ycjen`): fine carved texture lines in trees and waves, pagodas kept, style deepened
-everywhere, but a pale face painted into a cloud at the bottom right. The 512 px pass
-(`b7jf09hg`) was as good and more graphic, with crisper outlines and cleaner red architecture,
-but invented more small things per area (boats, birds, small peaks) and had no ghost face. The
-92-tile 768 px pass at 0.65 (`v4r7ckgx`) was the most intricate of all, with dense carved
-patterns in hills, water and trees and a ship; its cost was that the cloud face grew into a large
-sleeping face and small figures appeared.
+Then small objects (windows, boats, masts), which this model redraws loosely. The 512 px pass was
+as good as 768 px and more graphic, with crisper outlines and cleaner red architecture, but
+invented more small things per area and had no ghost face. At 92 tiles and 0.65 the cloud face
+grew into a large sleeping face and small figures appeared.
 
 ## Style LoRAs
 
 Two SD 2.1 library LoRAs are installed: mishi pastel (`civitai-mishi-pastel-sd21`)
 and a coloringbook LoRA.
 
-- **mishi pastel at 0.6** on the 512 px model, 12 tiles at 0.55, on the Art Nouveau valley upscale
-  with sky and ground prompts: the calmest and most coherent Art Nouveau pass, a soft pastel
-  lithograph with village houses back on the shore and clean water bands. SD 2.1 with a soft style
-  LoRA beats SD 1.5 for a quiet finish; SD 1.5 is for loud line work.
+- **mishi pastel at 0.6** on the 512 px model, 12 tiles at 0.55 (`vpf94dc2`): the calmest and
+  most coherent Art Nouveau pass, a soft pastel lithograph with village houses back on the shore
+  and clean water bands. SD 2.1 with a soft style LoRA beats SD 1.5 for a quiet finish; SD 1.5 is
+  for loud line work.
 - The coloringbook LoRA has not been tested in a render.
 - See `style-loras` for setting a LoRA in `diffusion.lora`.
 
@@ -87,18 +109,14 @@ and a coloringbook LoRA.
      12-tile SDXL or Klein pass strong enough to change the medium.
   2. Then finish with SD 2.1 and the same Style Prompts, word for word.
 - **A ghost face or small figures in clouds or hills:** add "face, people" to
-  the negative, stay near 0.55 instead of 0.65, or lower the tile count. At 92
-  tiles and 0.65 the cloud face grew. A Spot on the one place is also cheaper
-  than another pass.
-- **Melted small buildings after the pass:** a tile pass at 0.55 leaves small buildings melted;
-  finish with a Spot per building, fov 30-45, strength 0.5-0.6, the object named first and the
-  run's Style Prompts after it, 2 variations. This is the detail sweep in `spot`. On the pastel
-  pass (`vpf94dc2`) one Spot at yaw -150, pitch 3, fov 40, strength 0.55, 2 variations, about
-  40 s gave crisp roofs, chimneys and windows; variation 2 (version `19b956beca89`) was kept and
-  blended with no visible edge.
-- **Small buildings melted at 12 tiles with big plain areas:** a wider inpaint mask helped: the
-  same pastel pass with `blur_radius` 400 (`jq9m0jyq`) turned melted farmhouses into a coherent
-  red-roofed village in 48 s against 69 s. See `technique.tile-blending`.
+  the negative, stay near 0.55 instead of 0.65, or lower the tile count. A Spot
+  on the one place is also cheaper than another pass.
+- **Melted small buildings after the pass:** finish with a Spot per building, fov 30-45, strength
+  0.5-0.6, the object named first and the run's Style Prompts after it, 2 variations. On
+  `vpf94dc2` one Spot at the houses gave crisp roofs, chimneys and windows; variation 2
+  (`19b956beca89`) was kept and blended with no visible edge. This is the detail sweep in `spot`.
+- **Small buildings melted at 12 tiles with big plain areas:** `blur_radius` 400 turned melted
+  farmhouses into a coherent village (`jq9m0jyq`). See `technique.tile-blending`.
 - **Empty sky inventing faces:** name the sky plainly in the negative or keep
   strength at or below 0.55 when clouds are big and plain.
 
@@ -137,9 +155,9 @@ difference between 512 and 768 was not measured side by side.
   Spot at the houses, keep `19b956beca89`). Also see `spot`.
 - **Tile pass then Post Process effects:** F3 `33502w8m` on `vpf94dc2` after
   the Spot keep: vibrance -0.1 + film grain 0.10 size 2 colour 0, 15 s. Barely
-  visible (mean difference 1.4, fine noise 2.20 to 2.42); a light touch that
-  suits a soft lithograph, though a bigger grain size or intensity near 0.2
-  would be needed to read as paper.
+  visible (mean difference 1.4, fine noise 2.20 to 2.42) but a light touch that
+  suits a soft lithograph; a bigger grain size or intensity near 0.2 would be
+  needed to read as paper.
 - **Dynamic Templates:** a wider inpaint mask (`blur_radius` 400) helped the
   pastel pass draw whole buildings. See `technique.tile-blending`.
 - **By hand:** a Spot is `try_edit` with a spot target, then `finish_edit` to
@@ -154,15 +172,11 @@ difference between 512 and 768 was not measured side by side.
 steps, guidance 9, Post Process off, lock 0, styles "ukiyo-e woodblock print",
 "flat colour, bold outlines", "indigo, cream and vermilion palette", global
 "calm evening", sky "plain dark evening sky", ground "curling waves". U1 used
-`sd21-base-768` with 768 px tiles, 157 s: fine carved texture lines in trees and
-waves, pagodas kept, style deepened everywhere, with one pale face painted into
-a cloud. U2 used `sd21-base-512` with 512 px tiles, 140 s: as good and more
-graphic, crisper outlines, cleaner red architecture, more small invention and
-no ghost face.
+`sd21-base-768` with 768 px tiles, 157 s; U2 used `sd21-base-512` with 512 px
+tiles, 140 s.
 
 **U4 `vpf94dc2`** on the Art Nouveau upscale: `sd21-base-512`, 12 tiles at
 0.55, 36 steps, guidance 9, mishi pastel LoRA at 0.6, same sky and ground
-prompts as the SD 1.5 pass, 69 s: a calm pastel lithograph, then the Spot fix
-above.
+prompts as the SD 1.5 pass, 69 s: a calm pastel lithograph, then the Spot fix.
 
 Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.

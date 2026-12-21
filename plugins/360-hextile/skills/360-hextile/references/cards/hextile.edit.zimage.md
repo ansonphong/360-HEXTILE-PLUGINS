@@ -1,5 +1,5 @@
 # hextile.edit.zimage
-kind: model
+kind: tool
 synopsis: Z-Image Turbo as a tile-pass model: 9 steps, guidance 0, scheduler flow_euler. 12 tiles at 0.45 knows styles deeply and stays clean; 72 tiles at 0.30 is a soft unifier, not a detail pass. Style LoRAs cannot run on a 24 GB card.
 
 ## What it is good at
@@ -10,9 +10,13 @@ at a middle strength, where it restyles cleanly and keeps the layout. At many ti
 strength it softens the picture into a gentler wash rather than adding detail.
 
 Reach for Z-Image when the style is well known and the person wants a clean restyle at 12 tiles.
-Reach for SDXL (`hextile.edit.sdxl`) or Klein (`hextile.edit.flux2klein`) when many tiles should
-add crisp detail. Its main limit on a 24 GB card is LoRAs: style LoRAs cannot run there at all
-(see Style LoRAs).
+Its main limit on a 24 GB card is LoRAs: style LoRAs cannot run there at all (see Style LoRAs).
+
+Pick another model when many tiles should add crisp detail: SDXL (`hextile.edit.sdxl`) or FLUX.2
+Klein (`hextile.edit.flux2klein`) do that. For loud line work use SD 1.5 (`hextile.edit.sd15`);
+for painterly surface finish SD 2.1 (`hextile.edit.sd21`); for crisp hard-edged finish SD 3.5
+(`hextile.edit.sd35`). When a style LoRA must run on a 24 GB card, choose a model whose LoRAs
+load there.
 
 ## Settings
 
@@ -25,16 +29,31 @@ Strength is mapped through the app's noise curve at 9 steps: 0.2 -> 0.30 noise, 
 and 0.4 -> 0.64, 0.45 and 0.5 -> 0.75, 0.6 -> 0.83, 0.7 -> 0.90. Nearby strengths can land on the
 same step, so moving between them may change nothing.
 
-| Job | Tiles | Strength | What it did |
-|---|---|---|---|
-| Restyle, keep layout | 12 | 0.45 | clean ukiyo-e surface, layout and style rich, one invented figure |
-| Wider mask clean | 12 | 0.45, `blur_radius` 400 | same restyle with the invented woman and ghost faces gone |
-| Light clean | 12 | 0.6 | clean in an earlier run, no pink cast |
-| Soft unifier | 72 | 0.30 | layout kept, edges softened to gouache, faint tile blur |
-| Earlier 72-tile run | 72 | 0.45 | coherent, but a pink cast |
-
 Templates: 12 tiles is `Dodecahedron` / `tpl_4BC9D3DN`; 72 is `Goldberg_GP_2_1_72` /
 `tpl_B7JK77R8`. Change `template` and `template_id` together (`tile-pass`).
+
+## Strength by tiles
+
+All measured renders: 9 steps, guidance 0, flow_euler, seed 4242, Post Process off, no LoRA.
+
+| Render | Tiles | Strength | Guidance | What it did |
+|---|---|---|---|---|
+| `zrmm8p2s` | 12 | 0.45 | 0 | clean ukiyo-e restyle, layout and style rich, no pink cast; invented a woman in kimono; 114 s |
+| `9gvtbhse` | 12 | 0.45 | 0 | same with `blur_radius` 400: invented woman and cloud ghost faces gone, rest unchanged; time not recorded |
+| `3edjs080` | 72 | 0.30 | 0 | layout kept, woodblock edges softened to a gentler gouache wash, faint tile blur, pagoda half-dissolved at yaw 90; 284 s |
+
+Earlier runs: 72 tiles at 0.45 showed a pink cast; a 12-tile run at 0.6 was clean (no render id
+recorded). On this seed, 12 tiles at 0.45 and 72 tiles at 0.30 showed no pink cast, so the cast is
+not a Z-Image trait on every input.
+
+## Recipes
+
+- **Clean style restyle:** 12 tiles at 0.45, 9 steps, guidance 0, flow_euler, no LoRA
+  (`zrmm8p2s`). Choose it when the style is well known and the layout should stay.
+- **Restyle without invented figures:** the same pass with `blur_radius` 400 (`9gvtbhse`). Choose
+  it when an invented person or ghost face appears; the rest stays unchanged.
+- **Soft unifier:** 72 tiles at 0.30 (`3edjs080`). Choose it when a gentler gouache wash is
+  wanted; it is not a detail pass.
 
 ## Prompts
 
@@ -57,10 +76,6 @@ edges into a gentler gouache wash; side views showed faint tile blur and a pagod
 into cloud at yaw 90. It is a soft unifier, not a detail pass. The wider-mask run (`9gvtbhse`)
 removed the invented woman and cloud ghost faces with the rest unchanged.
 
-Earlier runs at 72 tiles and 0.45 showed a pink cast; on this seed both 12 tiles at 0.45 and 72
-tiles at 0.30 showed none, so the cast is not a Z-Image trait on every input. A 12-tile run at
-0.6 was clean.
-
 ## Style LoRAs
 
 Nineteen Z-Image style LoRAs are installed in the library (80s airbrush, analog, children's
@@ -74,8 +89,9 @@ painting, thick oil, film grain, lineart anime, pixel art, 3D render, detail sli
   loader"; Q8 refused the same way ("cannot bind to the gguf_q8 loader").
 - The bf16 model `z-image-turbo-bf16` accepts a LoRA but needs 29.5 GB by the
   app's estimate, against 17.9 GB free of 24.0 GB on a 24 GB card, without
-  `cpu_offload`; the load failed with VRAM exhausted. One earlier bf16 attempt
-  also failed a model-switch VRAM check after freeing SD 2.1.
+  `cpu_offload`; the load failed with VRAM exhausted (`m32ff2b8`). One earlier
+  bf16 attempt (`1qpfsjf7`) also failed a model-switch VRAM check after freeing
+  SD 2.1.
 - This is a real limit a person with a 24 GB card can hit, not a bad setting.
   Do not promise a Z-Image style LoRA there.
 
@@ -122,6 +138,7 @@ needs far more and is not for a 24 GB card.
 - Tile seams at full size.
 - A Spot pass on Z-Image itself; `Spot` is the general next tool.
 - Post Process effects besides F4 on Z-Image.
+- A warm aged-paper finish (F4 `6rra7arv` cooled at 5800); temperature above 6500 is untested.
 
 ## Combines with
 

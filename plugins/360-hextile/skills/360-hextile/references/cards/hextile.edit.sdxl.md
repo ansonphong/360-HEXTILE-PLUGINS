@@ -1,40 +1,63 @@
 # hextile.edit.sdxl
-kind: model
+kind: tool
 synopsis: SDXL Base as a tile-pass model: the steady one. 12 tiles at 0.50 is a light clean-up, 0.65 to 0.75 restyles and keeps the layout, 0.85 rewrites; Style Prompts, negative prompts and style LoRAs work.
 
 ## What it is good at
 
 SDXL respects what is there. It rounds and enriches forms, follows directional prompts and keeps
-mountains, rivers and horizon where they were. It is also the model family of two 360 LoRA seeds
+the layout. It is also the model family of two 360 LoRA seeds
 (360 Redmond and 360 Panorama), so a seed and its first pass speak the same language.
 
-Reach for it when the composition is right and should survive. Reach for FLUX.2 Klein
-(`hextile.edit.flux2klein`) when the picture should be redrawn with a bolder line. Use
-`sdxl-base-1.0`, not `sdxl-inpaint-0.1`: on the same scene the Inpaint model came out muddy.
-Differential diffusion already blends tile edges, so an inpaint model is not needed for that.
+Reach for it when the composition is right and should survive. Use `sdxl-base-1.0`, not
+`sdxl-inpaint-0.1`: on the same scene the Inpaint model came out muddy. Differential diffusion
+already blends tile edges, so an inpaint model is not needed for that.
+
+Pick another model when the picture should be redrawn with a bolder line or needs crisp
+illustrated detail at many tiles: FLUX.2 Klein (`hextile.edit.flux2klein`) redraws cleanly at 12
+tiles 0.70 and adds crisp detail at 72 tiles 0.60 (`jjnkmk7e`), while SDXL's 72-tile finish
+barely changed (`s2getarf`). For crisp hard-edged finish use SD 3.5 (`hextile.edit.sd35`); for
+quiet painterly surface use SD 2.1 (`hextile.edit.sd21`); for loud line work use SD 1.5
+(`hextile.edit.sd15`).
 
 ## Settings
 
 `"pipeline": "sdxl"`, `"diffusion": {"model": "sdxl-base-1.0", "num_inference_steps": 24,
 "guidance_scale": 7.5, "strength": ...}`. The phase 3 grid used seed 4242, 24 steps, guidance 7.5,
-input 6400x3200, output 8192x4096, Style lock 0 and Post Process effects off to judge diffusion alone.
+input 6400x3200, output 8192x4096, Style lock 0 and Post Process effects off.
 
 Templates: 12 tiles is `Dodecahedron` / `tpl_4BC9D3DN`; 72 is `Goldberg_GP_2_1_72` /
 `tpl_B7JK77R8`; 42 is `Chamfered_Dodecahedron` / `tpl_PS3QNB0N`. Change `template` and
 `template_id` together (`tile-pass`).
 
-On 12 tiles the strength band is:
+## Strength by tiles
 
-| Job | Tiles | Strength | What it did |
-|---|---|---|---|
-| Light clean-up | 12 | 0.50 | almost identical to the input; a very light clean-up (Phong: 0.5 barely changes) |
-| Real change, layout kept | 12 | 0.65 to 0.75 | bold shapes, new small details, same layout and style |
-| Rewrite | 12 | 0.85 | paints a new structure into the picture; too much for 12 tiles |
-| Smooth | 72 | 0.30 | softer than the input |
-| Finishing touch | 72 | 0.35 | little change: crisper texture, a small figure cleaned |
+All grid renders: 24 steps, seed 4242, output 8192x4096, Post Process off, lock 0.
 
-At 72 tiles and 0.45 on an earlier coast picture, detail was gained but small buildings and figures
-were redrawn; at 0.30 the picture mostly softened.
+| Render | Tiles | Strength | Guidance | What it did |
+|---|---|---|---|---|
+| `j9bpy3z5` | 42 | 0.50 | 7.5 | almost identical to the input: a very light clean-up (Phong: 0.5 barely changes); 230 s |
+| `d1kp4fse` | 12 | 0.75 | 7.5 | saved template: bolder flat shapes, new small details (deck chairs, figures), layout kept; 70 s |
+| `gjhd3qfd` | 12 | 0.75 | 7.5 | overlap 0.10, fov 20: layout close to S2, smoother water, a few zenith cuts; 64 s |
+| `yhygnv8j` | 12 | 0.75 | 7.5 | overlap 0.15, fov 25: cleaner joins but repainted a different picture (buildings redrawn, new bird); 67 s |
+| `za8dt2wa` | 12 | 0.70 | 7.5 | overlap 0.10, fov 20, papercut LoRA 0.8: best SDXL result, layered cut-paper depth; 111 s |
+| `ey5fwjn4` | 12 | 0.85 | 7.5 | overlap 0.15, fov 25: rewrites, a whole second town painted into the sky; 68 s |
+| `s2getarf` | 72 | 0.35 | 7.5 | on S4: hardly changed, a little crisper paper texture, one small figure cleaned; 293 s |
+| `yx04ygcn` | 12 | 0.65 | 7.5 | overlap 0.10, fov 20, ukiyo-e LoRA 0.8: strongest woodblock character, invented a ribbon arch; 150 s |
+
+## Recipes
+
+- **Light clean-up:** 12 or 42 tiles at 0.50, guidance 7.5 (`j9bpy3z5`). Choose it when the
+  picture is right and only needs a gentle tidy; expect little change.
+- **Deepen, layout kept:** 12 tiles at 0.75, overlap 0.10, fov 20 (`gjhd3qfd`; saved template
+  `d1kp4fse`). Choose it when the composition must survive and the style already fits.
+- **Cut-paper restyle:** 12 tiles at 0.70, overlap 0.10, fov 20, papercut-sdxl LoRA 0.8 with
+  "papercut" first (`za8dt2wa`). Choose it when the picture already leans papercut; leave its
+  paper texture unfinished.
+- **Woodblock restyle:** 12 tiles at 0.65, overlap 0.10, fov 20, civitai-ukiyoe-art-sdxl 0.8
+  with "Ukiyo-e Art" first (`yx04ygcn`). Choose it for carved woodblock character; lower to 0.55
+  or LoRA 0.6 if it invents subjects.
+- **Finishing detail pass:** 72 tiles at 0.35 on the 12-tile result, same styles and LoRA
+  (`s2getarf`). Choose it only when fine detail matters: it took 293 s for a slight gain.
 
 ## Prompts
 
@@ -52,10 +75,9 @@ were redrawn; at 0.30 the picture mostly softened.
 
 A straight cut where a large flat shape (a sun, a moon, a roof) crosses from one tile to the next:
 at 12 tiles the tiles are big and the cut is long. A Spot across it fixes that. Count lighthouses,
-windows and figures against the input; small additions are normal at 0.60 to 0.75 (birds, deck
-chairs, figures, a faint pagoda). On the grid at 0.75 the ground prompt turned a bay at the nadir
-into a swimming pool with a painted polygon mosaic, and the zenith became a busy leaf collage with
-a few straight cuts. At 0.85 a whole second town appeared painted into the sky.
+windows and figures against the input; small additions are normal at 0.60 to 0.75. At 0.75 the
+ground prompt turned a bay at the nadir into a swimming pool, and the zenith became a busy leaf
+collage with a few straight cuts. At 0.85 a whole second town appeared in the sky.
 
 ## Style LoRAs
 
@@ -63,18 +85,13 @@ a few straight cuts. At 0.85 a whole second town appeared painted into the sky.
 cel-shaded and low poly; civitai-watercolor; midnight-gouache; ukiyoe-art; graphic-novel; papercut;
 cloudify; better-landscapes; detail-tweaker-xl; film photography). Two were tested on the grid:
 
-- **papercut-sdxl at 0.8** (trigger "papercut" as the first Style Prompt), 12
-  tiles at 0.70, overlap 0.10, fov 20: the best SDXL result. Layered cut-paper
-  depth, cleaner shapes, palette and layout kept, sky clean. The LoRA fits a
-  look the picture already had. Its paper texture and soft shadows are the
-  finish; grain or grading would fight them, so leave this one unfinished on
-  purpose.
-- **civitai-ukiyoe-art-sdxl at 0.8** (trigger "Ukiyo-e Art" first), 12 tiles at
-  0.65, overlap 0.10, fov 20: the strongest woodblock character of all, with
-  carved wave crests, patterned textile, pine trees and a red seal stamp. It
-  also invented a large patterned ribbon arch (a koi or dragon body) across the
-  foreground: at 0.65 the LoRA pushes subjects. Drop the pass to 0.55 or the
-  LoRA to 0.6 to keep the layout.
+- **papercut-sdxl at 0.8** (trigger "papercut" first), 12 tiles at 0.70, overlap 0.10, fov 20:
+  the best SDXL result; layered cut-paper depth, cleaner shapes, palette and layout kept. Its
+  paper texture and soft shadows are the finish; grain or grading would fight them.
+- **civitai-ukiyoe-art-sdxl at 0.8** (trigger "Ukiyo-e Art" first), 12 tiles at 0.65, overlap
+  0.10, fov 20: strongest woodblock character, carved wave crests, patterned textile, pine trees
+  and a red seal stamp. It also invented a large patterned ribbon arch across the foreground: at
+  0.65 the LoRA pushes subjects. Drop the pass to 0.55 or the LoRA to 0.6 to keep the layout.
 
 Set LoRAs per pass in `diffusion.lora`; see `style-loras`.
 
@@ -97,19 +114,17 @@ Set LoRAs per pass in `diffusion.lora`; see `style-loras`.
 - **A LoRA invents a subject or takes over:** lower the LoRA strength first
   (0.8 to 0.6), then the pass strength.
 - **Muddy output:** check the model is `sdxl-base-1.0`, not the Inpaint model.
-- **Post Process effects changed the colour unexpectedly:** they run after
-  diffusion in the same pass and change tone; send
+- **Post Process effects changed the colour unexpectedly:** send
   `"post_process": {"enabled": false}` to judge diffusion alone. Temperature
-  below 6500 cools the picture; to warm it, go above 6500.
+  below 6500 cools; above 6500 warms.
 
 ## Cost
 
 On an RTX 4090, 12 tiles at 6400x3200 took 64 to 70 s on the grid (111 s with
-the papercut LoRA load, 150 s for the ukiyo-e LoRA run); earlier 12-tile runs
-were about 64 to 77 s, longer when other work shared the card. On the grid
-(6400x3200 input, 8192x4096 output), the 42-tile 0.50 run took 230 s with a
-VRAM peak near 24 GB; 72 tiles took 293 s. Earlier 72-tile runs were 233 to
-340 s.
+the papercut LoRA load, 150 s for the ukiyo-e LoRA run), about 64 to 77 s in
+earlier runs. On the grid (6400x3200 input, 8192x4096 output), the 42-tile
+0.50 run took 230 s with a VRAM peak near 24 GB; 72 tiles took 293 s (earlier
+72-tile runs 233 to 340 s).
 
 For a smaller card, prefer 12 tiles and a smaller output size: the 42-tile run
 filled most of a 24 GB card. How much smaller cards save was not measured.
@@ -134,16 +149,12 @@ filled most of a 24 GB card. How much smaller cards save was not measured.
   style). Seed, upscale, then pass; `hextile.lora360` covers seeds.
 - **Upscale then pass:** the grid fed a 4x upscale, 1600x800 to 6400x3200 in
   12.4 s, then wrote 8192x4096. Upscale adds no detail; the tile pass does.
-- **Pass then pass (S4 to S5):** 12 tiles at 0.70 with the papercut LoRA, then
-  72 tiles at 0.35 with the same styles and LoRA on the saved 72 tile template.
-  It hardly changed the picture: a little crisper paper texture, one small
-  figure cleaned. On SDXL a 72-tile finish at 0.35 is worth its 5 minutes only
-  when fine detail matters.
+- **Pass then pass (S4 to S5):** `s2getarf` on `za8dt2wa` (finishing recipe).
 - **Tile pass then Spot detail sweep:** for melted small pieces or one wrong
   place; see `spot` and `technique.multipass`.
 - **Tile pass then Post Process effects:** F1-F4 were tested on other models
-  (see the worked examples in the other model cards); on SDXL the papercut
-  result was left unfinished on purpose.
+  (see the other model cards); on SDXL the papercut result was left unfinished
+  on purpose.
 - **By hand:** run the first pass through `run_workflow` with its tile template
   and overrides, then feed the `output_path` into the next pass; for two passes
   in one run, give the `passes` list each pass's own diffusion strength and

@@ -1,5 +1,5 @@
 # hextile.edit.sd35
-kind: model
+kind: tool
 synopsis: SD 3.5 as a tile-pass model: high guidance for detail. 12 tiles at 0.66 and guidance 10 is a crisp finishing pass on Medium; 0.75 rewrites, low guidance is mushy, Large is richer but invents more at 2.2x the time.
 
 ## What it is good at
@@ -14,29 +14,55 @@ shape: it is richer but invents more. Reach for SD 3.5 Large Turbo for flat
 graphic styles on a budget: it keeps clean flat shapes and the layout with
 fewer inventions than Large, and less fine texture.
 
+Pick another model when the pass should change the style, soften the surface or
+work fast: SDXL (`hextile.edit.sdxl`) deepens and keeps layout at 12 tiles 0.65
+to 0.75, FLUX.2 Klein (`hextile.edit.flux2klein`) restyles boldly at 0.70, SD
+2.1 (`hextile.edit.sd21`) gives painterly brushwork finish, and SD 1.5
+(`hextile.edit.sd15`) loud line work. SD 3.5 is for crisp, hard-edged finishing.
+
 ## Settings
 
 `"pipeline": "sd35"`, `"diffusion": {"model": "sd35-medium", "num_inference_steps": 32,
 "guidance_scale": 10, "strength": ...}`. The phase 3 grid used seed 4242, 32
 steps for Medium and Large, 4 steps and guidance 1 for Large Turbo, Post
-Process effects off and Style lock 0.
+Process effects off and Style lock 0. The 12-tile template is `Dodecahedron` /
+`tpl_4BC9D3DN`; change `template` and `template_id` together (`tile-pass`).
 
-| Model | Steps | Guidance | 12-tile strength | What it did | 12-tile time |
+## Strength by tiles
+
+All measured renders: seed 4242, Post Process off, lock 0.
+
+| Render | Model | Tiles | Strength | Guidance | What it did |
 |---|---|---|---|---|---|
-| `sd35-medium` | 32 | 10 | 0.66 | crisp, harder facet edges, more contrast, halftone dots readable; layout kept with small additions | 157 s |
-| `sd35-medium` | 32 | 5 | 0.60 | layout kept, but edges went soft and airbrushed: mushy | 193 s |
-| `sd35-medium` | 32 | 5 | 0.75 | rewrites much of the picture and still soft | 171 s |
-| `sd35-large` | 32 | 10 | 0.66 | richest detail, but invents more at the same strength | 351 s |
-| `sd35-large-turbo` | 4 | 1 | 0.66 | clean, crisp flat shapes, layout kept, fewer inventions, less fine texture | 146 s |
-
-The 12-tile template is `Dodecahedron` / `tpl_4BC9D3DN`. Change `template` and
-`template_id` together (`tile-pass`).
+| `vzj2ydtb` | `sd35-medium` | 12 | 0.60 | 5 | layout kept, but edges went soft and airbrushed: mushy; 32 steps, 193 s |
+| `xg3thb98` | `sd35-medium` | 12 | 0.75 | 5 | rewrites much of the picture (arches in the sky, a house, new blocks) and still soft; 32 steps, 171 s |
+| `drp4hs8e` | `sd35-medium` | 12 | 0.66 | 10 | crisp, harder facet edges, more contrast, halftone dots readable; layout kept with small additions; 32 steps, 157 s |
+| `5pzb6dc9` | `sd35-medium` | 12 | 0.66 | 10 | T3 settings + `blur_radius` 400: almost the same picture, 191 s |
+| `racp4b68` | `sd35-large` | 12 | 0.66 | 10 | richest detail, but invents more (red domes, sculptures, faint giant arcs in the sky); 32 steps, 351 s |
+| `311nefvq` | `sd35-large-turbo` | 12 | 0.66 | 1 | clean, crisp flat shapes, layout kept, fewer inventions, less fine texture; 4 steps, 146 s |
 
 Phong's settings, which the grid confirms: high guidance (10) for detail; low
 guidance is mushy and dreamy; 0.66 at guidance 10 is a good finishing pass;
 0.75 rewrites, not a finish. Every pass has a different effect, so choose by
 what the person wants (dreamy or detail, finish or rewrite), not one setting
 for all.
+
+## Recipes
+
+- **Crisp finishing pass:** 12 tiles at 0.66, guidance 10, 32 steps,
+  `sd35-medium` (`drp4hs8e`). Choose it when the picture already has a style and
+  wants harder edges, contrast and readable print texture.
+- **Richer detail:** 12 tiles at 0.66, guidance 10, 32 steps, `sd35-large`
+  (`racp4b68`). Choose it when detail matters more than keeping every shape;
+  take strength down a step for a finish.
+- **Flat graphic on a budget:** 12 tiles at 0.66, 4 steps, guidance 1,
+  `sd35-large-turbo` (`311nefvq`). Choose it for flat graphic styles; it is the
+  cheap way to Large's look.
+- **Deliberate dreamy pass:** 12 tiles at 0.60, guidance 5, `sd35-medium`
+  (`vzj2ydtb`). Choose it only when a soft, airbrushed look is the goal, not for
+  detail.
+- **Poster finish:** T3 plus `levels` 0.04-0.96 and `film_grain` 0.08 size 1
+  (`0cmzwste`). Choose it for firmer poster contrast and print grain.
 
 ## Prompts
 
@@ -48,8 +74,8 @@ for all.
 - Keep the prompt small and specific; this grid had no negative-prompt trial
   recorded.
 - A wider inpaint mask (`blur_radius` 400) on the T3 settings gave almost the
-  same picture (191 s against 157 s): at a finishing strength SD 3.5 does not
-  need it. See `technique.tile-blending`.
+  same picture (`5pzb6dc9`): at a finishing strength SD 3.5 does not need it.
+  See `technique.tile-blending`.
 
 ## Look for
 
@@ -59,7 +85,8 @@ and readable halftone dots. Compare small additions against the input: on the
 grid at 0.66 the layout kept and gained an arch and distant blocks; with Large
 at the same strength came red domes, sculptures and faint giant arcs in the sky.
 Large Turbo stayed closer to the layout, with clean flat shapes and less fine
-texture.
+texture. Guidance 10 with a high strength can dissolve a painted pole dot (see
+Failure signs).
 
 ## Style LoRAs
 
@@ -84,8 +111,9 @@ how to set one in `diffusion.lora`.
   model load, with fewer inventions.
 - **A soft smudge or a black dot at a pole:** a 12-tile pass at 0.66 guidance 10
   dissolved the north black dot on the constructivist upscale to a soft smudge
-  (severity 3 to 1); the south dot stayed as a graphic eye. De-Pinch only moves
-  a painted dot and cannot remove it; see `technique.poles-and-seam`.
+  (severity 3 to 1); the south dot stayed as a graphic eye (`drp4hs8e`).
+  De-Pinch only moves a painted dot and cannot remove it; see
+  `technique.poles-and-seam`.
 - **Post Process effects changing tone:** send `"post_process": {"enabled":
   false}` to judge diffusion alone. Temperature below 6500 cools the picture;
   above 6500 warms it.
