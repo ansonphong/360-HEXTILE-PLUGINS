@@ -105,8 +105,13 @@ reduced size, so it is faithful in content but cannot show softness at full size
 - **Size dropped after a keep.** In trial 1.5 the render's pass was 6400x3200 but
   its config output said 2048x1024; the kept Spot version came out 2048 x 1024
   (`t15-spot100`). In trial 1.4c, where the config output was 6400x3200, a kept Spot
-  stayed 6400 x 3200 (`k1-boat-spot-1`). Two cases, one each way: read the
-  `Panorama:` line after every keep and compare with the version before.
+  stayed 6400 x 3200 (`k1-boat-spot-1`). The cause: the kept version is sized
+  by the render's Output setting (`output_width` / `output_height`), not by the
+  picture in front of you. The app's "Same as Input" sets Output to the
+  picture's own size. Before a Spot edit, compare Output with the `Panorama:`
+  size. If they differ and the person did not ask for a new size, set Output to
+  the picture's size first. Read the `Panorama:` line after every keep and
+  compare it with the version before.
 - The new object lands off the aim point: in `t15-spot100` the building sat near the
   bottom of the changed area. Check the subject is whole and not clipped by the edge.
 - `head_moved` on start: `expected_current` was not the current version (trial:
