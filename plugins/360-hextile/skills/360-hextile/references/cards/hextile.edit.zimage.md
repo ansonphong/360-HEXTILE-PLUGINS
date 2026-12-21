@@ -1,0 +1,162 @@
+# hextile.edit.zimage
+kind: model
+synopsis: Z-Image Turbo as a tile-pass model: 9 steps, guidance 0, scheduler flow_euler. 12 tiles at 0.45 knows styles deeply and stays clean; 72 tiles at 0.30 is a soft unifier, not a detail pass. Style LoRAs cannot run on a 24 GB card.
+
+## What it is good at
+
+Z-Image already knows many styles deeply from its prompt words: on a ukiyo-e prompt it painted
+Great-Wave crests, textile pattern and carved hills without a LoRA. It works best with few tiles
+at a middle strength, where it restyles cleanly and keeps the layout. At many tiles and low
+strength it softens the picture into a gentler wash rather than adding detail.
+
+Reach for Z-Image when the style is well known and the person wants a clean restyle at 12 tiles.
+Reach for SDXL (`hextile.edit.sdxl`) or Klein (`hextile.edit.flux2klein`) when many tiles should
+add crisp detail. Its main limit on a 24 GB card is LoRAs: style LoRAs cannot run there at all
+(see Style LoRAs).
+
+## Settings
+
+`"pipeline": "z_image"`, `"diffusion": {"model": "z-image-turbo-gguf",
+"num_inference_steps": 9, "guidance_scale": 0, "scheduler": "flow_euler",
+"strength": ...}`. Q4 is the default GGUF. Always set `diffusion.scheduler`
+`flow_euler`: the SDXL workflows carry `euler`, which Z-Image refuses.
+
+Strength is mapped through the app's noise curve at 9 steps: 0.2 -> 0.30 noise, 0.3 -> 0.50, 0.35
+and 0.4 -> 0.64, 0.45 and 0.5 -> 0.75, 0.6 -> 0.83, 0.7 -> 0.90. Nearby strengths can land on the
+same step, so moving between them may change nothing.
+
+| Job | Tiles | Strength | What it did |
+|---|---|---|---|
+| Restyle, keep layout | 12 | 0.45 | clean ukiyo-e surface, layout and style rich, one invented figure |
+| Wider mask clean | 12 | 0.45, `blur_radius` 400 | same restyle with the invented woman and ghost faces gone |
+| Light clean | 12 | 0.6 | clean in an earlier run, no pink cast |
+| Soft unifier | 72 | 0.30 | layout kept, edges softened to gouache, faint tile blur |
+| Earlier 72-tile run | 72 | 0.45 | coherent, but a pink cast |
+
+Templates: 12 tiles is `Dodecahedron` / `tpl_4BC9D3DN`; 72 is `Goldberg_GP_2_1_72` /
+`tpl_B7JK77R8`. Change `template` and `template_id` together (`tile-pass`).
+
+## Prompts
+
+- Z-Image hears style words strongly: "ukiyo-e woodblock print", "flat colour, bold outlines",
+  "indigo, cream and vermilion palette" produced carved waves, patterned textile and pine without
+  a LoRA.
+- Directional prompts work: the grid used global "calm evening", sky "plain dark evening sky"
+  and ground "curling waves".
+- It invents subjects when a style suggests them: the ukiyo-e prompt at 12 tiles 0.45 added a
+  woman in kimono (bijin-ga) at the front. A wider inpaint mask (`blur_radius` 400) removed the
+  invented woman and ghost faces in the clouds and left the rest unchanged. A Spot is another route.
+- Keep strength low on many tiles, or the picture softens instead of gaining detail.
+
+## Look for
+
+At 12 tiles 0.45 the ukiyo-e pass (`zrmm8p2s`) kept the layout and painted a rich surface:
+Great-Wave crests, textile pattern, carved hills, no pink cast, with an invented woman in kimono
+at the front. The 72-tile 0.30 pass (`3edjs080`) kept the layout but softened the woodblock
+edges into a gentler gouache wash; side views showed faint tile blur and a pagoda half-dissolved
+into cloud at yaw 90. It is a soft unifier, not a detail pass. The wider-mask run (`9gvtbhse`)
+removed the invented woman and cloud ghost faces with the rest unchanged.
+
+Earlier runs at 72 tiles and 0.45 showed a pink cast; on this seed both 12 tiles at 0.45 and 72
+tiles at 0.30 showed none, so the cast is not a Z-Image trait on every input. A 12-tile run at
+0.6 was clean.
+
+## Style LoRAs
+
+Nineteen Z-Image style LoRAs are installed in the library (80s airbrush, analog, children's
+drawings, cinematic film still, ukiyo-e x2, pen art, watercolor x3, voidpainter ink, classic
+painting, thick oil, film grain, lineart anime, pixel art, 3D render, detail slider, realism).
+
+**None of them can run on a 24 GB card today.** Say so plainly:
+
+- The default GGUF loaders refuse LoRAs: with `z-image-turbo-gguf` (Q4) the app
+  returned HTTP 422 `lora_incompatible`, "LoRA cannot bind to the gguf_q4
+  loader"; Q8 refused the same way ("cannot bind to the gguf_q8 loader").
+- The bf16 model `z-image-turbo-bf16` accepts a LoRA but needs 29.5 GB by the
+  app's estimate, against 17.9 GB free of 24.0 GB on a 24 GB card, without
+  `cpu_offload`; the load failed with VRAM exhausted. One earlier bf16 attempt
+  also failed a model-switch VRAM check after freeing SD 2.1.
+- This is a real limit a person with a 24 GB card can hit, not a bad setting.
+  Do not promise a Z-Image style LoRA there.
+
+`style-loras` covers the general LoRA setting; on Z-Image it needs a larger
+card or a supported loader before it can be used.
+
+## Failure signs and the cheapest fix
+
+- **Style LoRA request on a 24 GB card:** explain the limit above. Do not retry
+  the same GGUF call; it will refuse again with `lora_incompatible`.
+- **A pink cast:** seen in an earlier 72-tile run at 0.45, not on this seed at
+  12 tiles 0.45 or 72 tiles 0.30. Lower the strength on many tiles, or use 12
+  tiles at 0.45; test on the person's own input.
+- **An invented figure or ghost faces:** `blur_radius` 400 removed both on the ukiyo-e seed
+  (`9gvtbhse`), or spot the place (`spot`). See `technique.tile-blending`.
+- **Windows, roofs or buildings redrawn, or a statue on a lighthouse:** 12 tiles at 0.6 in an
+  earlier run redrew houses and added a statue; 12 tiles at 0.45 was cleaner. A Spot fixes one place.
+- **The picture looks soft or washed out after many tiles:** 0.30 at 72 tiles
+  is a soft unifier, not a detail pass; use 12 tiles at 0.45.
+- **Refusal on the scheduler:** set `diffusion.scheduler` `flow_euler`.
+- **Post Process effects white balance went the wrong way:** in this app a
+  temperature below 6500 shifts toward blue, so `white_balance` temperature 5800
+  cooled the picture (R -14, B +10) when it was meant to warm toward aged
+  paper. To warm, go above 6500. Send `"post_process": {"enabled": false}` to
+  judge diffusion alone.
+
+## Cost
+
+On the RTX 4090: 12 tiles about 120 s with the model load (`zrmm8p2s`: 114 s);
+72 tiles 284 s (`3edjs080`), and earlier runs about 6.2 s a tile. Card memory
+was about 11.3 GB in an earlier run. The `blur_radius` 400 run's time was not
+recorded.
+
+For a smaller card, the 12-tile pass is the lighter route; the model fits in
+about 11.3 GB, but cards smaller than 24 GB were not measured. The bf16 model
+needs far more and is not for a 24 GB card.
+
+## Not yet measured
+
+- Any Z-Image style LoRA actually rendering: none could run on the 24 GB card.
+- The `blur_radius` 400 pass time.
+- Strengths between 0.30 and 0.45 on 72 tiles, and 0.6 on this seed.
+- Memory and speed on cards smaller than 24 GB.
+- Tile seams at full size.
+- A Spot pass on Z-Image itself; `Spot` is the general next tool.
+- Post Process effects besides F4 on Z-Image.
+
+## Combines with
+
+- **Upscale then pass:** the grid worked on the upscaled 4x Redmond ukiyo-e seed
+  (`5rqhtt34`, 6400x3200). Upscale adds no detail; the tile pass does.
+- **Tile pass then Post Process effects:** F4 `6rra7arv` on `zrmm8p2s`:
+  `white_balance` temperature 5800 + `film_grain` 0.10 size 2, 11 s. It was
+  meant to warm toward aged paper but cooled instead (R -14, B +10); in this
+  app temperature below 6500 shifts toward blue, so to warm, go above 6500.
+  `post-process` lists the effects and ranges; Post Process effects are set as
+  `post_process.hooks` in `post-process-still` overrides or a pass's own
+  `post_process`.
+- **Tile pass then Spot detail sweep:** `spot`; the invented woman or a
+  half-dissolved pagoda is a candidate, but no Z-Image Spot has been recorded
+  yet.
+- **Dynamic Templates:** `blur_radius` 400 on the Z2 settings gave the cleaner
+  restyle (`9gvtbhse`). See `technique.tile-blending`.
+- **Other models in chains:** `technique.multipass` is the card for chains
+  (for example SDXL or Klein for detailed structure, then Post Process
+  effects).
+- **By hand:** run the tile pass through `run_workflow` with the 12-tile
+  Dodecahedron template and overrides; then run `post-process-still` with the
+  hooks on the `post_render` event, whole image. A second pass takes the first
+  pass's `output_path` as its input.
+
+## Worked example
+
+**Z2 `zrmm8p2s`** on the upscaled 4x Redmond ukiyo-e seed (`5rqhtt34`,
+6400x3200): pipeline z_image, model z-image-turbo-gguf (Q4), 9 steps, guidance
+0, scheduler flow_euler, 12 tiles (Dodecahedron), strength 0.45, no LoRA, same
+seed and styles as the SD 2.1 U1 pass ("ukiyo-e woodblock print", "flat colour,
+bold outlines", "indigo, cream and vermilion palette", global "calm evening"),
+114 s. Look:
+Z-Image already knows ukiyo-e deeply without a LoRA: Great-Wave crests, textile
+pattern, carved hills, no pink cast. It invented a subject: a woman in kimono
+(bijin-ga) at the front.
+
+Read the person's saved notes for this model first (get_agent_preferences); they outrank this card.
