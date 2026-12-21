@@ -91,27 +91,28 @@ from cold, about 20 s a picture warm.
 ### Flux LoRA v3 (FLUX.1 Schnell)
 
 `flux_schnell/equirectangular_flux_lora_v3_000003072.safetensors`, trigger
-`equirectangular 360 degree panorama`, 1408x704 recommended (also 1024x512). 114-135 s for 2
-from cold at 1600x800.
+`equirectangular 360 degree panorama`, 1408x704 recommended (also 1024x512). From cold at 1408x704:
+114 s for 1, 135-147 s for 2.
 - Strong at: craft and subjects. The best-made scenes of all four: superb geometry, light,
-  water and clouds, complex subjects placed well, clean poles (render `ye81p94t`).
+  water and clouds, complex subjects placed well. Poles were clean in the one seed checked
+  (render `ye81p94t`); check yours.
 - Weak at: style; it drifts to photoreal (claymation and bioluminescent held, film stock,
   golden hour and airbrush mostly did not). It adds things not asked for (a person, a toy
   car) and takes setting words literally ("photographed in a studio" built a tabletop set).
-- The seam at the back follows the size. At 1600x800 (not a listed size) all 4 seeds showed a
-  line at the back. At its listed 1408x704 the same prompt came back seamless in one of two;
-  the other had a faint colour step in the sky and a cliff built mirror-symmetric around the
-  seam. Use 1408x704, and still roll the seam to the middle and look.
+- A line at the back seam is common at every size tried: 7 of 9 pictures (both of two jobs at
+  1600x800, which is not a listed size, and 3 of 5 at 1408x704). Others came back seamless, or
+  with only a faint sky colour step and scenery built mirror-symmetric around the seam. Use
+  1408x704, roll the seam to the middle and look; repair only a line you can see.
 - Memory: heavy. Free system RAM fell from about 22 GB to 9-12 GB while loading; with other
-  work running it reached 4 GB. It fills a 24 GB card while it runs (24.1 GB in use, from 5 GB idle); 147 s for 2 at 1408x704 from cold. If an SDXL edit or tile pass ran just before,
-  the app keeps SDXL in VRAM and a Flux seed ran about 6 times slower (780 s instead of
-  124 s): make Flux seeds before edit passes.
+  work running it reached 4 GB. It filled a 24 GB card while it ran (24.1 GB in use, from 5 GB
+  idle). Once, after an SDXL Spot, the app kept SDXL in VRAM and the Flux seed took 780 s
+  instead of about 124 s: make Flux seeds before edit passes.
 
 ### LatentLabs360 (SD 1.5)
 
 `sd15/latentlabs360_v01.safetensors`, no trigger, 1024x512 (also 768x384). 22-50 s for 2.
 - Strong at: bold graphic and abstract looks: Art Nouveau, op art and mosaic came through
-  strongly, seams clean. The fastest and lightest; the choice for a small GPU.
+  strongly, seams clean. The fastest and lightest here (not yet tried on a small GPU).
 - Weak at: subjects. It dropped the village, the town and the floating city; small scenes
   become pattern. Some styles fail (a pointillist prompt gave a mottled, oversaturated
   picture with no dots).
@@ -119,24 +120,27 @@ from cold at 1600x800.
 
 ### Qwen 360 LoRAs (ALPHA)
 
-Not tested here; marked ALPHA. They need far more system memory than the others.
+Qwen 360 Diffusion (`qwen_image/qwen-360-diffusion-2512-int8-bf16-v2.safetensors`) and Qwen
+Panorama 360 (`qwen_image/fisheye_v3-qwen-image_000002500.safetensors`): both ALPHA and not
+tested here. One earlier Qwen load ran system RAM low enough that it was stopped.
 
 ### Choosing
 
-- A styled scene with a subject: Redmond. Then repair the poles (see
+- A styled scene with a subject: Redmond. Look at the poles; repair what you see (see
   `technique.poles-and-seam`).
-- Real space and geometry first, style later: Panorama, then Style Prompts in passes.
-- The best-made scene, photoreal or close to it: Flux v3, then repair the seam at the back.
-- A graphic pattern world, or a small GPU: LatentLabs.
-- The same Style Prompt words used in the seed prompt carry into every later pass and the
-  Post Process effects finish; start the seed prompt with them.
+- Real space and geometry first, style later: Panorama, then the style in later passes.
+- The best-made scene, photoreal or close to it: Flux v3. Look at the back seam.
+- A graphic pattern world: LatentLabs.
+- When a look should hold through the whole picture, reuse the seed's style words as Style
+  Prompts in later passes and the Post Process effects finish.
 
 ## Takes and gives
 
-Takes: a prompt. Gives: image files after a job. To work on one in Hextile (a Spot, a tile pass,
-De-Pinch), import it as a render with the app's own Import call:
-`call_hextile_api {"method": "POST", "path": "/api/renders/promote-source", "body": {"batch_id", "image_id": <variation id>}}`
-returns `render_id`. Then look at both poles and the seam before anything else. Each finished variation in
+Takes: a prompt. Gives: image files after a job. A workflow (upscale, tile pass) can take a
+variation's `path` directly as its input file. Render edits (a Spot, De-Pinch) need a render:
+import the variation with the app's own Import call,
+`call_hextile_api {"method": "POST", "path": "/api/renders/promote-source", "body": {"batch_id": "<seed batch_id>", "image_id": "<variation id>"}}`,
+which returns `render_id`. Look at both poles and the seam before choosing a repair. Each finished variation in
 `get_seed_job` is `{index, id, path, seed}`: an absolute PNG path and the seed
 that made it. Indexes can have gaps when a variation fails.
 
@@ -174,9 +178,9 @@ that made it. Indexes can have gaps when a variation fails.
 
 ## Cost
 
-On an RTX 4090, n 2, cold start (the model loads first, then each picture is quick):
-Redmond 58-73 s and Panorama 23-78 s at 1600x800; Flux v3 114-147 s (1408x704 or
-1600x800); LatentLabs 22-50 s at 1024x512. VRAM idle was 5 GB; Flux filled the 24 GB card.
+On an RTX 4090, n 2, the model loading first unless it was warm (then each picture is
+quick): Redmond 58-73 s and Panorama 23-78 s at 1600x800 (31 s warm); Flux v3 135-147 s at
+1408x704 (114 s for 1); LatentLabs 22-50 s at 1024x512. VRAM idle was 5 GB; Flux filled the 24 GB card.
 A model left warm by an edit or tile pass shares the card: one Flux seed took 780 s after an
 SDXL Spot. Make seeds first, edits after.
 
