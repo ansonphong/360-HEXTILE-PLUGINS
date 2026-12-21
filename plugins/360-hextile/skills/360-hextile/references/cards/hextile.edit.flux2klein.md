@@ -13,7 +13,9 @@ style that should look more certain, or when a new style should be painted over
 a photographic source.
 
 Pick another model when the layout must stay put and only deepen: SDXL
-(`hextile.edit.sdxl`) holds layout at 12 tiles 0.65 to 0.75. For crisp
+(`hextile.edit.sdxl`) kept the broad layout at 12 tiles 0.75 on the travel scene
+with the saved template or `overlap: 0.10, fov_margin: 20`; wider framing or a
+strong LoRA can change subjects. For crisp
 high-guidance finishing use SD 3.5 (`hextile.edit.sd35`); for soft brushwork
 finish SD 2.1 (`hextile.edit.sd21`); for loud line work SD 1.5
 (`hextile.edit.sd15`); for a clean known-style restyle without a LoRA
@@ -44,7 +46,7 @@ All grid renders: 8 steps, guidance 1, flow_euler, seed 4242, Post Process off.
 |---|---|---|---|---|
 | `ybckk5cq` | 12 | 0.70 | 1 | clean restyle from photo to painted 1970s SF: island, towers, waterfalls kept, stars added; 94 s |
 | `mwq67r6p` | 12 | 0.85 | 1 | full rewrite in strong 70s SF style; hard rectangular sky block at back and straight line at zenith; 67 s |
-| `g7kgqfzg` | 12 | 0.85 | 1 | K2 + overlap 0.15, fov 25: rectangular block gone, horizon smooth; still a full rewrite; 66 s |
+| `g7kgqfzg` | 12 | 0.85 | 1 | K2 + overlap 0.15, fov_margin 25: rectangular block gone, horizon smooth; still a full rewrite; 66 s |
 | `jjnkmk7e` | 72 | 0.60 | 1 | on K1: large gain, crisp illustrated detail (pools, steps, waterfalls, domes), clean sky; 190 s |
 | `jkgjkx9g` | 12 | 0.70 | 1 | K1 settings + light-fantasy LoRA 0.8: close to K1, softer, warmer greens, more glow; 70 s |
 
@@ -57,8 +59,9 @@ changed and is usually too little to be worth the time.
   Choose it when the layout is good and a new style should be painted over it cleanly.
 - **Restyle then add detail:** 12 tiles at 0.70, then 72 tiles at 0.60 with the same prompts
   (`ybckk5cq` to `jjnkmk7e`). Choose it when crisp illustrated detail on structures matters.
-- **Full rewrite:** 12 tiles at 0.85 with overlap 0.15 and fov_margin 25 (`g7kgqfzg`). Choose it
-  only when a full new picture is wanted; tile-outline blocks are cured, the rewrite is not.
+- **Full rewrite:** 12 tiles at 0.85 with `overlap: 0.15, fov_margin: 25` (`g7kgqfzg`). Choose it
+  only when a full new picture is wanted; check whether a mark follows a tile boundary. On K2b
+  the rear block was removed; the painted ring edge stayed and the rewrite was not stopped.
 - **Subtle mood lift:** K1 settings plus `light-fantasy-flux2-klein` LoRA 0.8 with trigger
   "light_fantasy" first (`jkgjkx9g`). Choose it for softer, warmer greens; it is a subtle mood
   LoRA, not a style changer.
@@ -107,16 +110,14 @@ changer.
 ## Failure signs and the cheapest fix
 
 - **Tile outlines, a hard rectangular sky block or a straight line at the
-  zenith at high strength:** use Dynamic Templates. Same K2 settings with
-  `template_overrides` overlap 0.15 and fov_margin 25 (`g7kgqfzg`) removed the
-  rectangular block at the back and smoothed the horizon. The zenith line
-  stayed: it was a painted ring edge, content not a join. These settings cure
-  tile-outline steps at high Klein strength, but they do not stop the rewrite.
+  zenith at high strength:** check whether the mark follows a tile boundary. On
+  K2b, `overlap: 0.15, fov_margin: 25` removed the rear block. The painted ring
+  edge stayed.
 - **A full rewrite at 0.85:** lower the strength; 12 tiles at 0.70 already
   restyles and keeps the layout.
-- **Tile-shaped arcs in a flat sky at 72 tiles:** the style is new to the
-  picture. Change the style with 12 tiles at 0.70 first, then refine with 72 at
-  0.60. Also see `technique.more-tiles-less-strength`.
+- **Tile-shaped arcs in a flat sky at 72 tiles:** if a new style is taking
+  unevenly across small tiles, try a 12-tile restyle first, then refine with 72
+  at 0.60. Also see `technique.more-tiles-less-strength`.
 - **Global words appearing everywhere:** move the subject word to one
   direction, keep light and style in the global prompt
   (`technique.prompts-for-tile-passes`).
@@ -133,7 +134,7 @@ changer.
 On the RTX 4090: 12 tiles at 6400x3200 took 43 to 93 s in earlier runs and 94 s
 on the 5632x2816 grid, with a VRAM peak sampled between about 12 and 24 GB
 during the K1 pass. 72 tiles took 190 s on the grid; earlier 72-tile runs took
-153 to 263 s (about 2.1 to 2.7 s a tile). K2 67 s, K2b 66 s, K4 70 s.
+153 to 263 s. K2 67 s, K2b 66 s, K4 70 s.
 
 For a smaller card, use 12 tiles first: it is the quicker and lighter pass and
 the entry to the 12-then-72 recipe. Smaller-card memory was not measured.
@@ -144,8 +145,7 @@ the entry to the 12-then-72 recipe. Smaller-card memory was not measured.
 - 72 tiles at 0.70 or higher on the new curve on more scenes.
 - 0.55 to 0.65 at 12 tiles (between light clean-up and restyle).
 - The 360 outpaint LoRA in a tile pass.
-- A Post Process finish on Klein: F1 (`gs6wg099`) was measured on K3 and was
-  overdone for a night sky (see Combines with and `post-process`).
+- A lighter Post Process finish was not tested.
 - Tile seams at full size for 12-tile runs.
 
 ## Combines with
@@ -156,16 +156,16 @@ the entry to the 12-then-72 recipe. Smaller-card memory was not measured.
   illustrated detail on the island (pools, steps, waterfalls, domes) and a clean
   sky. `technique.multipass` is the card for chains.
 - **Upscale then pass:** the grid fed a 4x upscale of the Flux seed
-  (`sdvjcrq5`, 1408x704 to 5632x2816) into Klein. Upscale adds no detail; the
-  pass does.
+  (`sdvjcrq5`, 1408x704 to 5632x2816) into Klein. The tested 4× upscale supplied
+  the larger input canvas; the diffusion pass then changed the surface or
+  structure.
 - **Tile pass then Spot detail sweep:** for one wrong object or a melted small
   piece (`spot`).
 - **Tile pass then Post Process effects:** F1 `gs6wg099` ran on K3: split
   toning (shadow 190 sat 0.25, highlight 35 sat 0.2, intensity 0.4) + halation
-  0.25 + film grain 0.12 size 1.5, 28 s. It was overdone: luma 107 to 126, G/B
-  +25/+21, deep space lifted from near-black to navy and lost depth; grain did
-  not show. On a night or space picture keep shadow saturation at or below 0.1
-  or skip split toning. See `post-process`.
+  0.25 + film grain 0.12 size 1.5, 28 s. On F1, the combined grade lifted the
+  blacks (luma 107 to 126, G/B +25/+21; deep space lost depth). Try a weaker
+  shadow tint, around 0.1 or less, or skip it and compare. See `post-process`.
 - **By hand:** run K1 through `run_workflow` with the 12-tile template, then feed
   its `output_path` into a second pass with `Goldberg_GP_2_1_72` /
   `tpl_B7JK77R8` and strength 0.60; or send both in one `passes` list with each
@@ -186,4 +186,4 @@ clean sky. Styles: "airbrushed 1970s science fiction illustration", "smooth
 airbrush gradients, chrome highlights", "peach, violet and teal palette";
 global "dawn light above the clouds"; tiles include sky, city, back and ground.
 
-Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). Start from them when the job matches.

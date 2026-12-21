@@ -1,26 +1,26 @@
 # technique.finish-with-post-process
 kind: technique
-synopsis: Finishing a 360 still with whole-image Post Process effects: how to run them on a new render, all 33 effects with ranges and defaults, which suit which styles, measured safe doses, and when to leave a picture alone.
+synopsis: Finishing a 360 still with whole-image Post Process effects: how to run them on a new render, the 33 effects (live GET /api/post-process/hooks), which suit which styles, measured finishes, and when to leave a picture alone.
 
 ## What it does
 
-Post Process effects run over the whole finished picture at once, after diffusion: colour, tone, grain and texture. They repaint nothing and make a **new render**, not a draft: undo is simply keeping on using the old render. Grading as a draft on the same render (adjusting effects live and accepting or rejecting them on one version) is **not possible yet**; every grade is a new render.
+Post Process effects run over the whole finished picture at once, after diffusion: colour, tone, grain and texture. They repaint nothing and make a **new render**, not a draft: undo is simply keeping on using the old render. `post-process-still` saves a new render. Compare it with the original before choosing which to use.
 
 ## How to run a finish
 
 `run_workflow` with builtin `post-process-still` (`edit`, `execution_mode: "whole_image"`), overrides:
 
 ```json
-{"input": {"source": "file", "path": "<saved render or file>"},
+{"input": {"source": "file", "path": "<absolute image-file path>"},
  "post_process": {"enabled": true, "execution_mode": "whole_image",
    "hooks": [{"hook_id": "film_grain", "enabled": true, "events": ["post_render"],
               "intensity": 0.08, "size": 1.0}]}}
 ```
 
-- `hooks` replaces the whole list in the template, so send every effect you want; each needs `"enabled": true` and `"events": ["post_render"]` or it will not run on a whole-image pass.
-- Effects can also be set in a pass's own `post_process` in a tile workflow (for a pass's post-render finish). Geometric effects (mirror, kaleidoscope, offset, Möbius warp, De-Pinch) have their own apply tools.
-- The list below is from `call_hextile_api {"method":"GET","path":"/api/post-process/hooks"}`; each line is `param default (min–max)`, or `param default (choices)`. Every hook also has `enabled` and `events`; parameters not listed keep their defaults.
-- **24 effects run whole-image (`post_render`) as listed first.** The last 9 are **tile-stage only** (`pre_tile`/`post_tile`): whole-image refuses tile events, so run them in a tile pass's own `post_process` with `"events": ["post_tile"]` on a template pass. All 33 are reachable; nothing needs a special tool.
+- `hooks` replaces the whole list in the template, so send every effect you want; each needs `"enabled": true` and a supported event from the hook's list.
+- Effects can also be set in a pass's own `post_process` in a tile workflow. For whole-image finishes, use hooks that support `post_render`. For tile-stage effects, use each hook's supported tile event in that pass's `post_process`. Geometric effects (mirror, kaleidoscope, offset, Möbius warp, De-Pinch) have their own apply tools.
+- **`GET /api/post-process/hooks` is the live source** for current effect IDs, parameter names, defaults, ranges and supported events. The list below is from `call_hextile_api {"method":"GET","path":"/api/post-process/hooks"}`; each line is `param default (min–max)`, or `param default (choices)`. Every hook also has `enabled` and `events`; parameters not listed keep their defaults.
+- **24 effects support `post_render` and are listed first.** The last 9 are **tile-stage only** (`pre_tile`/`post_tile`). Use the events each hook lists (post_render for whole-image; pre_tile/post_tile per hook). Whole-image refuses tile events, so run tile-stage effects in a tile pass's own `post_process` on a template pass. All 33 are reachable; nothing needs a special tool.
 
 ### Whole-image effects (post_render)
 
@@ -47,7 +47,7 @@ Post Process effects run over the whole finished picture at once, after diffusio
 - `denoise_regrain` (Denoise + Regrain): strength 1.0 (0.0–1.0); denoise_strength 10 (0–40); grain_intensity 0.1 (0.0–0.5); grain_size 1.0 (0.5–3.0); shadow_emphasis 1.3 (0.5–2.5).
 - `frequency_separation` (Frequency Separation): cutoff_radius 5.0 (1.0–20.0); low_freq_adjust 0.0 (-1.0–1.0); high_freq_adjust 0.0 (-1.0–2.0); strength 1.0 (0.0–1.0).
 - `channel_mixer` (Channel Mixer): preset 'custom' (custom|cross_process|infrared|sepia|cool_shift|warm_shift); rr 1.0, rg 0.0, rb 0.0, gr 0.0, gg 1.0, gb 0.0, br 0.0, bg 0.0, bb 1.0 (each -1.0–2.0); intensity 1.0 (0.0–1.0).
-- `gradient_map` (Gradient Map): source 'luminance' (luminance|r|g|b|a); gradient {stops: t 0.0 '#0b1a2a' to t 1.0 '#e8d5b7'}; curve 'linear' (linear|exponential|bands); density 2.0 (0.1–8.0); bands 4 (2–16); near 0.0, far 1.0, input_black 0.0, input_white 1.0 (each 0.0–1.0); blend_mode 'soft_light' (normal|screen|multiply|overlay|soft_light); opacity 1.0 (0.0–1.0).
+- `gradient_map` (Gradient Map): preset 'duotone' (duotone|fog|deep-fog|sunset-fog|haze|aerial-perspective|underwater|night|color-bands|false-color; expanded server-side); source 'luminance' (luminance|r|g|b|a); gradient {stops: t 0.0 '#0b1a2a' alpha 1.0 to t 1.0 '#e8d5b7' alpha 1.0}; curve 'linear' (linear|exponential|bands); density 2.0 (0.1–8.0); bands 4 (2–16); near 0.0, far 1.0, input_black 0.0, input_white 1.0 (each 0.0–1.0); blend_mode 'soft_light' (normal|screen|multiply|overlay|soft_light); opacity 1.0 (0.0–1.0).
 
 ### Tile-stage effects (pre_tile / post_tile)
 
@@ -59,20 +59,20 @@ Post Process effects run over the whole finished picture at once, after diffusio
 - `unsharp_mask` (Unsharp Mask): radius 1.0 (0.1–10.0); amount 0.5 (0.0–3.0); threshold 0 (0–50).
 - `kuwahara` (Kuwahara (Painterly)): radius 5 (2–15); sharpness 8.0 (1.0–16.0); strength 0.7 (0.0–1.0).
 - `stylization` (Stylization): sigma_s 60 (10–100); sigma_r 0.45 (0.01–1.0); strength 0.7 (0.0–1.0).
-- `realesrgan_detail` (Real-ESRGAN Detail): blend 0.5 (0.0–1.0); scale_factor 4 (2|4); model 'realesrgan-x4plus' (realesrgan-x4plus|realesrgan-x4plus-anime|realesr-animevideov3).
+- `realesrgan_detail` (Real-ESRGAN Detail): blend 0.5 (0.0–1.0); scale_factor 4 (2|4); model 'realesrgan-x4plus' (realesrgan-x4plus|realesrgan-x4plus-anime|realesr-animevideov3); `enabled` defaults true on this hook.
 
 ## What the test showed
 
 Measured with full-res difference, RGB mean shift and fine-noise std in a 500 px front crop, plus `look_at_render`:
 
-- **F1 `gs6wg099` on Klein K3 (70s SF): overdone.** `split_toning` (shadow 190 sat 0.25, highlight 35 sat 0.2, intensity 0.4) + `halation` 0.25 + `film_grain` 0.12 size 1.5, 28 s. Luma 107 → 126, green/blue +25/+21: split toning's shadow saturation lifted deep space blacks to navy and the picture lost depth. The grain did not show (fine noise 12.2 → 11.7); the halation glow hid it. On night or space pictures keep `shadow_saturation` at 0.1 or below, or skip split toning.
+- **F1 `gs6wg099` on Klein K3 (70s SF): overdone.** `split_toning` (shadow 190 sat 0.25, highlight 35 sat 0.2, intensity 0.4) + `halation` 0.25 + `film_grain` 0.12 size 1.5, 28 s. Luma 107 → 126, green/blue +25/+21: split toning's shadow saturation lifted deep space blacks to navy and the picture lost depth. The grain did not show (fine noise 12.2 → 11.7); the halation glow hid it. On F1, the combined grade lifted the blacks. Try a weaker shadow tint, around 0.1 or less, or skip it and compare.
 - **F2 `0cmzwste` on SD 3.5 T3 (constructivist): good.** `levels` in 0.04–0.96 + `film_grain` 0.08 size 1, 12 s. Firmer poster contrast, print grain (fine noise 3.85 → 4.63, +20%), colour unchanged (mean |d| 5.7). Suits flat graphic and print styles.
-- **F3 `33502w8m` on U4 after the Spot keep (Art Nouveau pastel): barely visible.** `vibrance` -0.1 + `film_grain` 0.10 size 2 colour 0, 15 s. Mean |d| 1.4, noise 2.20 → 2.42. A light touch that suits a soft lithograph; to read as paper it needs a bigger grain size or intensity around 0.2.
-- **F4 `6rra7arv` on Z2 (ukiyo-e): cooled, not warmed.** `white_balance` temperature 5800 + `film_grain` 0.10 size 2, 11 s. Meant to warm toward aged paper; it cooled instead (R -14, B +10). In this app a temperature **below 6500 shifts toward blue**; to warm, go **above 6500**.
+- **F3 `33502w8m` on U4 after the Spot keep (Art Nouveau pastel): barely visible.** `vibrance` -0.1 + `film_grain` 0.10 size 2 colour 0, 15 s. Mean |d| 1.4, noise 2.20 → 2.42. On F3, grain at 0.10 and size 2 was subtle. Larger grain or an intensity near 0.2 is a candidate to test. Judge grain at the same close view before and after.
+- **F4 `6rra7arv` on Z2 (ukiyo-e): cooled, not warmed.** `white_balance` temperature 5800 + `film_grain` 0.10 size 2, 11 s. Meant to warm toward aged paper; it cooled instead (R -14, B +10). In this app a temperature **below 6500 shifts toward blue**; above 6500 is the direction to try for warmth.
 - **S4 `za8dt2wa` (SDXL papercut) was left alone on purpose.** Its paper texture and soft shadows are the finish; grain or grading would fight them.
 
 ## When to leave a picture alone
 
-Do not grade a picture just because it is finished, and do not finish every style the same way. A style that already carries its medium (papercut, woodblock, pastel lithograph) can be complete at the tile pass. Grade when the person asked for a look, when the picture wants print contrast or a grain the medium lacks, or when a measured effect is clearly visible in close views. Check the close views, not the panorama: **film grain is invisible in the panorama view**. Compare the output with the input at the same close view before saying it looks better.
+Do not grade a picture just because it is finished, and do not finish every style the same way. A style that already carries its medium (papercut, woodblock, pastel lithograph) can be complete at the tile pass. Grade when the person asked for a look, when the picture wants print contrast or a grain the medium lacks, or when a measured effect is clearly visible in close views. Subtle grain can be hard to see in a reduced view. Judge grain at the same close view before and after, and compare the output with the input before saying it looks better.
 
 See also `post-process` and `hextile.lora360`.

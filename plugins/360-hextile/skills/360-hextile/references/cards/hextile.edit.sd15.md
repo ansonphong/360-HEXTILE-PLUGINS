@@ -1,16 +1,16 @@
 # hextile.edit.sd15
 kind: tool
-synopsis: Stable Diffusion 1.5 as a style pass: 512 px tiles, 12 tiles at 0.55, 40 steps, guidance 10. Its strength is loud stylization through Style Prompts and style LoRAs from about 0.5; tile prompts stop pole figures.
+synopsis: Stable Diffusion 1.5 as a style pass: 512 px tiles, 12 tiles at 0.55, 40 steps, guidance 10. Its strength is loud stylization through Style Prompts and style LoRAs from about 0.5; name what belongs in empty directions.
 
 ## What it is good at
 
 SD 1.5 is the model for loud line work and strong graphic stylization: Art Nouveau whiplash
 lines, woodblock crests, bold illustration. It is fast and it follows a style LoRA strongly. It is
 not the model for quiet finishes or for small subjects: small towns and buildings turn into
-smears or ornament, and it paints a figure wherever a tile has no clear subject.
+smears or ornament, and it can invent a figure in an empty direction.
 
-Reach for SD 1.5 when the seed is LatentLabs360 (SD 1.5 is that seed's family), or when the
-person wants a bold style pass.
+Reach for SD 1.5 when the person wants bold linework, regardless of whether the seed came from
+LatentLabs360.
 
 Pick another model when a quiet finish is wanted: SD 2.1 (`hextile.edit.sd21`) with a soft style
 LoRA beats SD 1.5 for a quiet finish. When small subjects or clean buildings must survive, or a
@@ -25,10 +25,11 @@ crisp hard-edged finish SD 3.5 (`hextile.edit.sd35`).
 (Dodecahedron, `tpl_4BC9D3DN`), 12 tiles at 0.55, seed unrecorded, Post Process effects off and
 Style lock 0.
 
-The Dodecahedron saved values on SD 1.5 are `blur_radius` 148, `blend_blur_radius` 45, `overlap`
-0.05. On a strong restyle (0.55 and up), soften the inpaint mask first: `blur_radius` 400 was the
-cleanest sky on the same settings. On a light pass the saved values usually hold and `overlap` is
-the safer knob. See `technique.tile-blending` and `preview_template_masks`.
+Start from saved values and preview the masks when a join is visible. `blur_radius: 400` helped
+SD 1.5's sky at 0.55, SD 2.1's pastel village at 0.55, and Z-Image's invented figure and cloud
+faces at 0.45. It made little difference in the tested SD 3.5 finish at 0.66. Preview overlap and
+`fov_margin` together. Compare the content too. See `technique.tile-blending` and
+`preview_template_masks`.
 
 ## Strength by tiles
 
@@ -45,16 +46,15 @@ off, lock 0.
 | `b7aee7yq` | 12 | 0.55 | 10 | L2 + blur_radius 400: cleanest, one continuous sky, village back; 33 s |
 | `2mg14pna` | 12 then 72 | 0.55 then 0.30 | 10 | two-pass run: 72-tile second pass turned houses into ornament, added a scaly dome; 148 s |
 
-Blend sweep on L2 settings (12 tiles, 0.55): `blend_blur` 0 (`vsy1b2g9`), `blend_blur` 200
-(`c8em2d80`) and `blend_clip` 0.35 (`d0wd829f`) looked about the same as L2; `overlap_opacity`
-0.6 (`k5p5kcs0`) drew no dark band but changed the sky content.
+Blend sweep on L2 settings (12 tiles, 0.55): in this sweep, changing `blend_blur_radius`
+(`vsy1b2g9`, `c8em2d80`) or `blend_clip` 0.35 (`d0wd829f`) had little visible effect at overlap
+0.05. `overlap_opacity` 0.6 (`k5p5kcs0`) did change the sky (no dark band, more flowing lines).
 
 ## Recipes
 
 - **Bold style pass:** 12 tiles at 0.55, 40 steps, guidance 10, 512 px tiles, strong Style
-  Prompts plus sky "plain swirling clouds, empty sky" and ground "rippling lake water"
-  (`fe2ty0vc`). Choose it on a bold seed when loud line work is wanted; the tile prompts stop
-  pole figures.
+  Prompts plus directional prompts naming what belongs there (`fe2ty0vc`). Choose it when the
+  person wants bold linework.
 - **Style LoRA pass:** 12 tiles at 0.55 with `civitai-ukiyoe-japanese-sd15` at 0.5 and trigger
   `ukiyoeStyleX` first (`cwntn9z3`). Choose it for woodblock character; start around LoRA 0.5,
   since 0.8 overdrives (`mta6v89g`).
@@ -64,11 +64,8 @@ Blend sweep on L2 settings (12 tiles, 0.55): `blend_blur` 0 (`vsy1b2g9`), `blend
 ## Prompts
 
 - Style Prompts carry the style; use strong, specific style words and the same ones through every pass.
-- Tile prompts are the SD 1.5 fix for pole figures. On the Art Nouveau pass at the zenith, the
-  model grew a Mucha woman (hair, face, shoulder) and a smeared castle; adding sky "plain swirling
-  clouds, empty sky" and ground "rippling lake water" removed the woman and left only an abstract
-  swirl overhead.
-- Name what is in the empty directions. The model invents figures where a tile has no clear subject.
+- On the Art Nouveau valley, naming empty sky and lake water in their directions removed the
+  invented zenith figure. Name what belongs in that direction on the current image.
 - The LatentLabs seed takes its style words in the seed prompt; carry those same words on as Style Prompts.
 
 ## Look for
@@ -83,10 +80,10 @@ figures, the LoRA is too strong.
 
 ## Style LoRAs
 
-15 SD 1.5 library LoRAs are installed, including 1990s fantasy oil (kpartstyle), cosmic
-landscapes, gouache scenery (lkfengjing), greenaway victorian, linocut, ukiyoe, ghibli, pixel
-art, futuristicscape, add-more-details, epi-noiseoffset (contrast) and an ink look filed in the
-SD 1.5 folder.
+The SD 1.5 library includes 1990s fantasy oil (kpartstyle), cosmic landscapes, gouache scenery
+(lkfengjing), greenaway victorian, linocut, ukiyoe, ghibli, pixel art, futuristicscape,
+add-more-details, epi-noiseoffset (contrast) and an ink look filed in the SD 1.5 folder. One
+SD 1.5 LoRA was tested here. Check `list_installed_models` for this machine's inventory.
 
 Tested: `civitai-ukiyoe-japanese-sd15`, trigger `ukiyoeStyleX` as the first Style Prompt.
 
@@ -100,41 +97,47 @@ See `style-loras` for `diffusion.lora`.
 
 ## Failure signs and the cheapest fix
 
-- **A figure, face or eye appears at the zenith or in empty sky:** add the sky and ground tile
-  prompts ("plain swirling clouds, empty sky", "rippling lake water"); then a Spot if anything
-  remains.
-- **A dark knot at a pole:** if it comes from the seed's own black star shape, it is a De-Pinch or
-  sky-tile job, not a LoRA step. De-Pinch moves pixels and cannot remove a painted dot; a tile
-  pass with a sky prompt or a Spot is the candidate. See `technique.poles-and-seam`.
+- **A figure, face or eye appears at the zenith or in empty sky:** name what belongs in that
+  direction on the current image (on the Art Nouveau valley, naming empty sky and lake water
+  removed the invented zenith figure); then a Spot if anything remains.
+- **A dark knot at a pole:** if it comes from the seed's own black star shape, it is not a LoRA
+  step. For one painted dot that needs repair, a targeted Spot is a candidate; T3 `drp4hs8e`
+  softened the dot when a whole-sphere pass was useful; Clone Spot remains untested and requires
+  the person's yes. See `technique.poles-and-seam`.
 - **A hard straight cut through the sky on a strong pass:** a narrow inpaint mask caused it
   (`blur_radius` 20, `g4pvenyz`). Widen `blur_radius` to 400 (`b7aee7yq`); the sky became one
   continuous field and the village came back on the shore.
-- **Blend settings have no visible effect:** blend keys need overlap above 0.05 to act;
-  `overlap_opacity` 0.6 at overlap 0.05 changed sky content (a content change, not a seam fix).
-- **The picture is a crowded collage or grainy:** the style LoRA is too strong. Lower the LoRA
-  strength toward 0.5 before lowering the pass strength.
+- **Blend settings have no visible effect:** in this sweep, changing `blend_blur_radius` or
+  `blend_clip` had little visible effect at overlap 0.05. `overlap_opacity` did change the sky
+  (a content change, not a seam fix).
+- **The picture is a crowded collage or grainy:** on the tested ukiyo-e LoRA, lowering LoRA
+  strength from 0.8 to 0.5 made the composition more coherent (`cwntn9z3`). Check the LoRA
+  strength first before lowering the pass strength.
 - **A 72-tile second pass turns houses into ornament and adds a scaly dome:** keep SD 1.5 second
   passes at 12 tiles or use Spot work (`spot`).
-- **Small buildings melted after a 0.55 pass:** a Spot detail sweep, fov 30-45, strength 0.5-0.6,
-  the object named first and the same Style Prompts after it, 2 variations. No SD 1.5 Spot has
-  been measured yet.
+- **Small buildings melted after a 0.55 pass:** when a local defect matters at the intended
+  viewing size, inspect it and consider one Spot covering the affected area. Frame the subject
+  and some surroundings. Adjust framing, strength and variation count to the scene and budget.
+  Keep a result only if it improves the area. No SD 1.5 Spot has been measured yet.
 - **Post Process effects:** send `"post_process": {"enabled": false}` to judge diffusion alone.
   Temperature below 6500 cools; above 6500 warms.
 
 ## Cost
 
-On the RTX 4090, 12 tiles of 512 px at 4096x2048, 40 steps, guidance 10:
+On the RTX 4090, 12 tiles of 512 px, 40 steps, guidance 10:
 
-- L1 44 s; L2 51 s; L3 with the ukiyo-e LoRA 0.8: 73 s; L4 with LoRA 0.5: 51 s.
-- Dynamic Templates sweep on L2 settings: 33 to 45 s for 12 tiles.
-- L5 two passes (12 then 72 tiles): 148 s. The 4x upscale before the passes: 6 s.
+- On the 4096x2048 Art Nouveau upscale (`9xp2xstx`): L1 44 s; L2 51 s; Dynamic Templates sweep
+  on L2 settings: 33 to 45 s for 12 tiles; L5 two passes (12 then 72 tiles): 148 s. The 4x
+  upscale before the passes: 6 s.
+- On the 6400x3200 ukiyo-e upscale (`5rqhtt34`): L3 with the ukiyo-e LoRA 0.8: 73 s; L4 with
+  LoRA 0.5: 51 s.
 
 Card memory on a smaller GPU was not measured; use 512 px tiles, 12 at a time.
 
 ## Not yet measured
 
 - Card memory, and any run on a card smaller than 24 GB.
-- The other 13 installed SD 1.5 LoRAs; only the ukiyo-e LoRA was tested.
+- Style LoRAs besides the ukiyo-e LoRA. Check `list_installed_models` for this machine's inventory.
 - Guidance values other than 10, steps other than 40, and strengths other than 0.55 (plus one
   0.30 second pass).
 - 42, 72 or 92 tile templates as a single pass; 72 was only tried as the second pass of L5.
@@ -143,13 +146,14 @@ Card memory on a smaller GPU was not measured; use 512 px tiles, 12 at a time.
 
 ## Combines with
 
-- **LatentLabs360 seed, upscale, SD 1.5 style pass:** LatentLabs360 is the SD 1.5 seed
-  (`hextile.lora360`): 1024x512, no trigger, strength 1.0, fast and strong at bold graphic looks,
-  weak at small subjects (it drops villages and towns and makes them pattern). The tested path is
-  a LatentLabs seed, a 4x upscale (`9xp2xstx`, 4096x2048, 6 s) and then an SD 1.5 style pass.
+- **LatentLabs360 seed, upscale, SD 1.5 style pass:** LatentLabs360 generates a 1024×512 seed
+  and needs no trigger. The library records strength 1.0. `generate_seed` has no strength field.
+  It is fast and strong at bold graphic looks, weak at small subjects (it drops villages and
+  towns and makes them pattern). The tested path is a LatentLabs seed, a 4x upscale (`9xp2xstx`,
+  4096x2048, 6 s) and then an SD 1.5 style pass.
 - **Upscale then pass:** the grid's L1 and L2 ran on the upscaled A4 Art Nouveau seed; L3 and L4
-  ran on the upscaled D1 ukiyo-e seed (`5rqhtt34`, 6400x3200). Upscale adds no detail; the tile
-  pass does.
+  ran on the upscaled D1 ukiyo-e seed (`5rqhtt34`, 6400x3200). The tested 4× upscale supplied
+  the larger input canvas; the diffusion pass then changed the surface or structure.
 - **Two-pass chain in one run (tested, then avoided):** L5 `2mg14pna` used per-pass
   `hextile.template_overrides` and `diffusion.strength` in one `run_workflow`; 72 tiles at 0.30
   turned houses into ornament and added a scaly dome. Keep a second pass at 12 tiles or use Spot
@@ -158,7 +162,8 @@ Card memory on a smaller GPU was not measured; use 512 px tiles, 12 at a time.
 - **Tile pass then Post Process effects:** F1-F4 were measured on other models (F2 on SD 3.5, F3
   on SD 2.1, F4 on Z-Image, F1 on Klein); none on SD 1.5. `post-process` lists the effects.
 - **By hand:** use `run_workflow` with a `passes` list and each pass's own strength and
-  `hextile.template_overrides`; `validate_config` echoes what each pass will use.
+  `hextile.template_overrides`. Inspect `template_settings` during validation and confirm each
+  pass's applied values with `get_render_config` after the run.
   `apply_config_delta` writes to the document open in the studio, so prefer `passes` for an
   agent-safe two-setting run.
 
@@ -179,4 +184,4 @@ pipeline, 512 px tiles, 12 tiles, 0.55, 40 steps, guidance 10,
 coherent woodblock bay with peaks, boats, Great-Wave crests and a pine; the
 zenith kept the seed's dark fanged knot.
 
-Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). Start from them when the job matches.

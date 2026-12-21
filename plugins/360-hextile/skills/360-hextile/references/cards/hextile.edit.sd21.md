@@ -56,22 +56,24 @@ not the way to more style.
   512 px (`b7jf09hg`), same Style Prompts as the style pass, word for word. Choose it when the
   composition is settled and the picture wants a richer hand.
 - **Maximum ornament:** 92 tiles at 0.65, 768 px, `Goldberg_GP_3_0` (`v4r7ckgx`). Choose it for
-  dense carved patterns; add "face, people" to the negative, or stay at 0.55 when clouds are big
-  and plain.
+  dense carved patterns; describe the wanted sky in the positive directional prompt, and if
+  unwanted faces or people appear try the negative prompt, a gentler pass, or Spot.
 - **Quiet pastel finish:** 12 tiles at 0.55, 512 px + `civitai-mishi-pastel-sd21` at 0.6 with sky
   and ground prompts (`vpf94dc2`). Choose it for a calm soft lithograph.
 - **Keep a village coherent:** the 12-tile pastel pass with `blur_radius` 400 (`jq9m0jyq`).
   Choose it when small buildings melt on a 12-tile pass.
-- **Fix one melted building:** Spot on `vpf94dc2` at yaw -150, pitch 3, fov 40, strength 0.55, 2
-  variations (`19b956beca89` kept). Choose it when only a few houses look distorted.
+- **Fix one melted building:** when only a few houses look distorted, one Spot on `vpf94dc2` at
+  yaw -150, pitch 3, fov 40, strength 0.55 worked; variation 2 of 2 was kept (`19b956beca89`).
+  Adjust framing, strength and variation count to the scene and budget.
 
 ## Prompts
 
 - Style Prompts lead and are heard in every direction; the grid used "ukiyo-e woodblock print",
   "flat colour, bold outlines", "indigo, cream and vermilion palette", global "calm evening", sky
   "plain dark evening sky" and ground "curling waves".
-- Negative prompts work strongly. When clouds are big and plain, "face, people" in the negative is
-  the cheap guard against faces.
+- Negative prompts work strongly. Describe the wanted sky in the positive directional prompt. If
+  unwanted faces or people appear, try those words in the negative prompt, compare a gentler pass,
+  or Spot the affected area. The negative-prompt remedy was suggested and was not run on this grid.
 - Words by medium and handling do more than artist names. Keep them short: the model drops tokens
   past about 77.
 - Run the same Style Prompts, word for word, on the style pass and the SD 2.1 finish.
@@ -108,26 +110,26 @@ and a coloringbook LoRA.
   1. Put the style into the picture first: start the seed prompt with the style words, or run a
      12-tile SDXL or Klein pass strong enough to change the medium.
   2. Then finish with SD 2.1 and the same Style Prompts, word for word.
-- **A ghost face or small figures in clouds or hills:** add "face, people" to
-  the negative, stay near 0.55 instead of 0.65, or lower the tile count. A Spot
-  on the one place is also cheaper than another pass.
-- **Melted small buildings after the pass:** finish with a Spot per building, fov 30-45, strength
-  0.5-0.6, the object named first and the run's Style Prompts after it, 2 variations. On
-  `vpf94dc2` one Spot at the houses gave crisp roofs, chimneys and windows; variation 2
-  (`19b956beca89`) was kept and blended with no visible edge. This is the detail sweep in `spot`.
+- **A ghost face or small figures in clouds or hills:** describe the wanted sky
+  in the positive directional prompt. If unwanted faces or people appear, try those words in the
+  negative prompt, compare a gentler pass, or Spot the affected area. The negative-prompt remedy
+  was suggested and was not run on this grid.
+- **Melted small buildings after the pass:** when a local defect matters at the intended viewing
+  size, inspect it and consider one Spot covering the affected area. Frame the subject and some
+  surroundings. On the U4 farmhouses, fov 40 and strength 0.55 worked, and variation 2 of 2 was
+  kept (`19b956beca89`). Adjust framing, strength and variation count to the scene and budget.
+  Keep a result only if it improves the area. This is the detail sweep in `spot`.
 - **Small buildings melted at 12 tiles with big plain areas:** `blur_radius` 400 turned melted
   farmhouses into a coherent village (`jq9m0jyq`). See `technique.tile-blending`.
-- **Empty sky inventing faces:** name the sky plainly in the negative or keep
-  strength at or below 0.55 when clouds are big and plain.
 
 ## Cost
 
-On an RTX 4090, 6400x3200 input:
+On an RTX 4090, 36 steps, guidance 9:
 
-- 72 tiles at 768 px, 36 steps, 0.55: 157 s (about 2 s a tile); 512 px: 140 s.
-- 92 tiles at 768 px, 0.65: 219 s.
-- 12 tiles at 512 px with the pastel LoRA: 69 s (the tuned `blur_radius` 400
-  pass: 48 s).
+- On the 6400x3200 ukiyo-e upscale (`5rqhtt34`): 72 tiles at 768 px, 0.55: 157 s
+  (about 2 s a tile); 512 px: 140 s; 92 tiles at 768 px, 0.65: 219 s.
+- On the 4096x2048 Art Nouveau upscale (`9xp2xstx`): 12 tiles at 512 px with the pastel LoRA:
+  69 s (the tuned `blur_radius` 400 pass: 48 s).
 - Earlier 72-tile runs at 6400x3200 or 8192x4096 took 196 to 313 s, with about
   14 GB of card memory.
 
@@ -140,7 +142,7 @@ difference between 512 and 768 was not measured side by side.
 - The coloringbook LoRA.
 - Side-by-side memory of 512 and 768 px tiles on the same scenes; only time was
   compared.
-- Strength 0.45 on the grid scene; 0.45 and 0.55 come from earlier scenes.
+- Strength 0.45 on the grid scene; 0.45 was not rerun on this grid. U1 and U2 used 0.55.
 - A Post Process finish on SD 2.1 besides the one F3 run on the pastel pass.
 
 ## Combines with
@@ -150,14 +152,15 @@ difference between 512 and 768 was not measured side by side.
   the same Style Prompts. `technique.multipass` is the card for chains.
 - **Upscale then pass:** the grids worked on 4x upscales (the ukiyo-e seed
   upscale `5rqhtt34`, 6400x3200; the Art Nouveau upscale `9xp2xstx`,
-  4096x2048). Upscale adds no detail; the pass does.
+  4096x2048). The tested 4× upscale supplied the larger input canvas; the
+  diffusion pass then changed the surface or structure.
 - **Tile pass then Spot detail sweep:** the tested example above (`vpf94dc2`,
   Spot at the houses, keep `19b956beca89`). Also see `spot`.
 - **Tile pass then Post Process effects:** F3 `33502w8m` on `vpf94dc2` after
-  the Spot keep: vibrance -0.1 + film grain 0.10 size 2 colour 0, 15 s. Barely
-  visible (mean difference 1.4, fine noise 2.20 to 2.42) but a light touch that
-  suits a soft lithograph; a bigger grain size or intensity near 0.2 would be
-  needed to read as paper.
+  the Spot keep: vibrance -0.1 + film grain 0.10 size 2 colour 0, 15 s. Subtle
+  (mean difference 1.4, fine noise 2.20 to 2.42) and a light touch that suits a
+  soft lithograph; larger grain or an intensity near 0.2 is a candidate to
+  test. Judge grain at the same close view before and after.
 - **Dynamic Templates:** a wider inpaint mask (`blur_radius` 400) helped the
   pastel pass draw whole buildings. See `technique.tile-blending`.
 - **By hand:** a Spot is `try_edit` with a spot target, then `finish_edit` to
@@ -179,4 +182,4 @@ tiles, 140 s.
 0.55, 36 steps, guidance 9, mishi pastel LoRA at 0.6, same sky and ground
 prompts as the SD 1.5 pass, 69 s: a calm pastel lithograph, then the Spot fix.
 
-Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). Start from them when the job matches.

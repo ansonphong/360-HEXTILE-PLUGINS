@@ -165,26 +165,25 @@ habit worth knowing, not a rule.
 A tile pass at middle strength keeps the layout but melts small built things: houses,
 boats, windows and faces come out soft, bent or half-dissolved. The person rarely asks
 for each one; they want the picture to hold up when they look around. So after a pass
-that is otherwise good, look for these places and repair them one by one with Spot,
-as much as the job's budget allows.
+that is otherwise good, inspect these places and consider one Spot covering the
+affected area, as much as the job's budget allows.
 
 - Find them: `look_at_render` with `around`, then close views (fov 30-45) wherever
   something small and man-made, or a figure, sits. Melted roofs, windows that do not
   line up, doubled walls and shapes that turn into pattern are the signs. Skip what
   reads well at normal viewing size.
-- Fix each: a Spot centred on it, fov just wide enough to frame the object with a
-  little ground around it (30-45), strength 0.5-0.6 (reshape, keep placement), the
-  object named first in the prompt and the run's same Style Prompts after it, 2
-  variations. Keep the one that is crisp and still sits in its surroundings; discard
-  if none beats the current version.
+- When a local defect matters at the intended viewing size, inspect it and consider
+  one Spot covering the affected area. Frame the subject and some surroundings. On
+  the U4 farmhouses, fov 40 and strength 0.55 worked, and variation 2 of 2 was kept.
+  Adjust framing, strength and variation count to the scene and budget. Keep a result
+  only if it improves the area.
+- The same advice applies to a cut spanning a tile boundary as an option to try.
 - Budget: a quick job checks the few things at eye level in front of the viewer; a
-  careful job sweeps the whole horizon; a finished piece also checks the poles. Each
-  spot costs about 20 s per variation. Say how many places you fixed and which you left.
+  careful job sweeps the whole horizon; a finished piece also checks the poles.
 
 Evidence: SD 2.1 512 + Mishi Pastel LoRA pass `vpf94dc2` (Art Nouveau valley) left
-the hillside farmhouses distorted. One Spot at yaw -150, pitch 3, fov 40, strength 0.55,
-prompt "two small whitewashed farmhouses with steep terracotta roofs and dark windows
-on a terraced hillside" + the run's Art Nouveau Style Prompts, 2 variations, about 40 s.
-Variation 2 (version 19b956beca89) was kept: clean roofs, chimneys and windows, no
-visible edge. The person called it a good technique and asked that agents do this
-sweep as part of their review.
+the hillside farmhouses distorted. One Spot at yaw -150, pitch 3, fov 40, strength 0.55
+(`19b956beca89` kept, variation 2 of 2): clean roofs, chimneys and windows, no visible edge.
+The two-variation U4 Spot took about 40 s. Its prompt named the hillside houses and
+reused the Art Nouveau Style Prompts. The person called it a good technique and asked
+that agents do this sweep as part of their review.

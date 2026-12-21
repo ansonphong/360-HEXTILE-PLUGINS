@@ -43,16 +43,16 @@ SD 1.5 base, 12 tiles (Dodecahedron, saved blur_radius 148, blend_blur_radius 45
 
 - **blur_radius 20** (`g4pvenyz`): a hard straight cut through the sky along a tile edge, and a new flying figure painted in it. A narrow inpaint mask is the sure way to get a visible tile edge on a strong pass.
 - **blur_radius 400** (`b7aee7yq`): the cleanest of all. One continuous sky, no cuts, calmer clouds, and the village came back on the shore. Here (strength 0.55, a restyle) a wide inpaint blur was right. On SDXL at 0.5, doubling both blurs made arcs (`bd653151`), so check `edge_max` on the sheet before going this wide.
-- **blend_blur_radius 0 / 200** (`vsy1b2g9` / `c8em2d80`) and **blend_clip 0.35** (`d0wd829f`): almost the same picture as saved values. At overlap 0.05 the blend settings have little band to work on; they matter once overlap is raised.
+- **blend_blur_radius 0 / 200** (`vsy1b2g9` / `c8em2d80`) and **blend_clip 0.35** (`d0wd829f`): almost the same picture as saved values. At overlap 0.05 the blend settings have little band to work on.
 - **overlap_opacity 0.6** (`k5p5kcs0`): no dark band at overlap 0.05, but the sky came out repainted differently (more flowing lines). Treat it as a content change, not a seam fix, at low overlap.
 
 The same change (`blur_radius` 400, nothing else) on three more models, 12 tiles, against each model's own saved-values run:
 
-- **SD 3.5 Medium**, 0.66, guidance 10 (`5pzb6dc9` vs `drp4hs8e`): almost the same picture; SD 3.5 at a finishing strength does not need it. 191 s against 157 s.
-- **SD 2.1 512 + a pastel style LoRA**, 0.55 (`jq9m0jyq` vs `vpf94dc2`): the melted hillside farmhouses became a whole, well-formed red-roofed village; the wider inpaint mask gives each tile enough context to draw buildings. 48 s against 69 s.
-- **Z-Image Turbo**, 0.45 (`9gvtbhse` vs `zrmm8p2s`): the invented woman in kimono and the ghost faces in the clouds were gone, the rest unchanged. A wider inpaint mask made Z-Image invent less.
+- **SD 3.5 Medium**, 0.66, guidance 10 (`5pzb6dc9` vs `drp4hs8e`): almost the same picture. It made little difference in the tested SD 3.5 finish at 0.66. 191 s against 157 s.
+- **SD 2.1 512 + a pastel style LoRA**, 0.55 (`jq9m0jyq` vs `vpf94dc2`): the melted hillside farmhouses became a whole, well-formed red-roofed village. 48 s against 69 s.
+- **Z-Image Turbo**, 0.45 (`9gvtbhse` vs `zrmm8p2s`): the invented woman in kimono and the ghost faces in the clouds were gone.
 
-Rule of thumb from the two sweeps: on a strong restyle (0.55 and up), soften the inpaint mask (`blur_radius`) first; on a light pass (0.5 and under), the saved values usually hold and `overlap` is the safer knob. Blend settings come after overlap, not before.
+Start from saved values and preview the masks when a join is visible. `blur_radius: 400` helped SD 1.5's sky at 0.55, SD 2.1's pastel village at 0.55, and Z-Image's invented figure and cloud faces at 0.45. It made little difference in the tested SD 3.5 finish at 0.66. Preview overlap and `fov_margin` together. Compare the content too.
 
 ## What it costs
 

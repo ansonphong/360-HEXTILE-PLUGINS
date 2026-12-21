@@ -1,6 +1,6 @@
 # hextile.edit.sd35
 kind: tool
-synopsis: SD 3.5 as a tile-pass model: high guidance for detail. 12 tiles at 0.66 and guidance 10 is a crisp finishing pass on Medium; 0.75 rewrites, low guidance is mushy, Large is richer but invents more at 2.2x the time.
+synopsis: SD 3.5 as a tile-pass model: high guidance for detail. Medium at 0.60 / guidance 5 looked soft; 0.75 / guidance 5 rewrote much of the scene; the tested crisp finish was 0.66 / guidance 10. Large is richer but invents more at 2.2x the time.
 
 ## What it is good at
 
@@ -15,8 +15,8 @@ graphic styles on a budget: it keeps clean flat shapes and the layout with
 fewer inventions than Large, and less fine texture.
 
 Pick another model when the pass should change the style, soften the surface or
-work fast: SDXL (`hextile.edit.sdxl`) deepens and keeps layout at 12 tiles 0.65
-to 0.75, FLUX.2 Klein (`hextile.edit.flux2klein`) restyles boldly at 0.70, SD
+work fast: SDXL (`hextile.edit.sdxl`) keeps the broad layout at 12 tiles 0.75 on
+the travel scene with the saved template or `overlap: 0.10, fov_margin: 20`, FLUX.2 Klein (`hextile.edit.flux2klein`) restyles boldly at 0.70, SD
 2.1 (`hextile.edit.sd21`) gives painterly brushwork finish, and SD 1.5
 (`hextile.edit.sd15`) loud line work. SD 3.5 is for crisp, hard-edged finishing.
 
@@ -41,11 +41,11 @@ All measured renders: seed 4242, Post Process off, lock 0.
 | `racp4b68` | `sd35-large` | 12 | 0.66 | 10 | richest detail, but invents more (red domes, sculptures, faint giant arcs in the sky); 32 steps, 351 s |
 | `311nefvq` | `sd35-large-turbo` | 12 | 0.66 | 1 | clean, crisp flat shapes, layout kept, fewer inventions, less fine texture; 4 steps, 146 s |
 
-Phong's settings, which the grid confirms: high guidance (10) for detail; low
-guidance is mushy and dreamy; 0.66 at guidance 10 is a good finishing pass;
-0.75 rewrites, not a finish. Every pass has a different effect, so choose by
-what the person wants (dreamy or detail, finish or rewrite), not one setting
-for all.
+Medium at 0.60 / guidance 5 looked soft, and 0.75 / guidance 5 rewrote much of
+the scene. The tested crisp finish was 0.66 / guidance 10. Use those pairs as
+starting points for the intended effect. Every pass has a different effect, so
+choose by what the person wants (dreamy or detail, finish or rewrite), not one
+setting for all.
 
 ## Recipes
 
@@ -74,19 +74,19 @@ for all.
 - Keep the prompt small and specific; this grid had no negative-prompt trial
   recorded.
 - A wider inpaint mask (`blur_radius` 400) on the T3 settings gave almost the
-  same picture (`5pzb6dc9`): at a finishing strength SD 3.5 does not need it.
-  See `technique.tile-blending`.
+  same picture (`5pzb6dc9`): it made little difference in the tested SD 3.5
+  finish at 0.66. See `technique.tile-blending`.
 
 ## Look for
 
-At guidance 5 the signs are soft, airbrushed edges and low contrast: the line
-between shapes blurs. At guidance 10 the same strength brings hard facet edges
-and readable halftone dots. Compare small additions against the input: on the
-grid at 0.66 the layout kept and gained an arch and distant blocks; with Large
-at the same strength came red domes, sculptures and faint giant arcs in the sky.
-Large Turbo stayed closer to the layout, with clean flat shapes and less fine
-texture. Guidance 10 with a high strength can dissolve a painted pole dot (see
-Failure signs).
+At guidance 5 the signs are soft, airbrushed edges and low contrast: at 0.60 it
+looked soft and at 0.75 it rewrote much of the scene. The tested crisp finish
+was 0.66 / guidance 10: hard facet edges and readable halftone dots. Compare
+small additions against the input: on the grid at 0.66 the layout kept and
+gained an arch and distant blocks; with Large at the same strength came red
+domes, sculptures and faint giant arcs in the sky. Large Turbo stayed closer to
+the layout, with clean flat shapes and less fine texture. Guidance 10 with a
+high strength can dissolve a painted pole dot (see Failure signs).
 
 ## Style LoRAs
 
@@ -98,22 +98,23 @@ how to set one in `diffusion.lora`.
 
 ## Failure signs and the cheapest fix
 
-- **Soft, airbrushed, dreamy edges:** guidance is too low. Raise guidance to 10;
-  at 5 the model blurs even when strength is raised.
+- **Soft, airbrushed, dreamy edges:** guidance is too low. Medium at 0.60 /
+  guidance 5 looked soft; the tested crisp finish was 0.66 / guidance 10.
 - **The picture rewrites itself (arches in the sky, a new house, new blocks):**
-  strength is too high. 0.75 rewrites; come down to the finishing strength
-  0.66. On Large, take strength down a step for a finish.
+  strength is too high. 0.75 / guidance 5 rewrote much of the scene; the tested
+  crisp finish was 0.66 / guidance 10. On Large, take strength down a step for
+  a finish.
 - **Too many invented details (red domes, sculptures, arcs in the sky):** Large
   invents more than Medium at the same strength. Lower the strength, or use
   Medium or Large Turbo.
 - **Large is too slow:** it took 351 s against 157 s (2.2x Medium; load about
   100 s, then about 22 s a tile). Large Turbo did 12 tiles in 146 s, mostly
   model load, with fewer inventions.
-- **A soft smudge or a black dot at a pole:** a 12-tile pass at 0.66 guidance 10
-  dissolved the north black dot on the constructivist upscale to a soft smudge
-  (severity 3 to 1); the south dot stayed as a graphic eye (`drp4hs8e`).
-  De-Pinch only moves a painted dot and cannot remove it; see
-  `technique.poles-and-seam`.
+- **A black dot at a pole:** a 12-tile pass at 0.66 guidance 10 dissolved the
+  north black dot on the constructivist upscale to a smudge (severity 3 to 1);
+  the south dot stayed as a graphic eye (`drp4hs8e`). For one painted dot that
+  needs repair, a targeted Spot is a candidate; Clone Spot remains untested and
+  requires the person's yes; see `technique.poles-and-seam`.
 - **Post Process effects changing tone:** send `"post_process": {"enabled":
   false}` to judge diffusion alone. Temperature below 6500 cools the picture;
   above 6500 warms it.
@@ -152,7 +153,7 @@ not measured.
   carried the seed's pole faults; the 12-tile SD 3.5 pass softened the north
   black dot. `hextile.lora360` covers seeds; `technique.multipass` is the card
   for chains.
-- **Upscale then pass:** upscale adds no detail; the tile pass does.
+- **Upscale then pass:** the tested 4× upscale supplied the larger input canvas; the diffusion pass then changed the surface or structure.
 - **Tile pass then Spot detail sweep:** for small melted objects or one wrong
   place (`spot`).
 - **Tile pass then Post Process effects:** F2 `0cmzwste` on T3: levels in
@@ -176,4 +177,4 @@ floor". 157 s. Look: crisper, harder facet edges, more contrast, halftone dots
 readable; layout kept with small additions (an arch and distant blocks). Phong
 called the settings nice.
 
-Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). They outrank this card.
+Read the person's notes for this model first: `model_notes.<pipeline>` in get_agent_preferences, built from what they keep, favourite and reject (`technique.learn-from-kept-renders`). Start from them when the job matches.

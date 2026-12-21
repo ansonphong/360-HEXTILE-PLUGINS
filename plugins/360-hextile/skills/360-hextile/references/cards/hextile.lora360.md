@@ -136,15 +136,17 @@ tested here. One earlier Qwen load ran system RAM low enough that it was stopped
 
 ## Takes and gives
 
-Takes: a prompt. Gives: image files after a job. Render edits (a Spot, De-Pinch) need a render:
-import the variation with the app's own Import call,
-`call_hextile_api {"method": "POST", "path": "/api/renders/promote-source", "body": {"batch_id": "<seed batch_id>", "image_id": "<variation id>"}}`,
-which returns `render_id`. Each finished variation in `get_seed_job` is
-`{index, id, path, seed}`: an absolute PNG path and the seed that made it.
-Indexes can have gaps when a variation fails.
+Takes: a prompt. Gives: image files after a job. Each finished variation in
+`get_seed_job` is `{index, id, path, seed}`: an absolute PNG path, its seed;
+indexes can have gaps on failure. For a seed variation,
+use
+`call_hextile_api {"method": "POST", "path": "/api/renders/promote-source", "body": {"batch_id": "<seed batch_id>", "image_id": "<variation id>"}}`
+to get a saved render for Spot or De-Pinch. For a workflow that takes a file,
+use the variation's `path`. Upscale when you need more pixels. Its
+`Hextile_20_2K` template rejects tile `try_edit` overrides.
 
-After `upres-still` brings a seed in, look straight up and down and judge both
-poles 0-3 before any pass; see `hextile.edit.depinch`.
+Check poles and seam when choosing a repair or checking a finished sphere
+(`technique.poles-and-seam`).
 
 ## Calls
 
@@ -192,8 +194,8 @@ after an SDXL Spot, against 124 s. Make seeds first, edits after.
   `interrupted` are also terminal and may still hold finished variations. Only
   `completed` means every requested index arrived; name any missing index.
 - An `error` object carries `code`, `message` and `retryable_low_vram`.
-- Content: in the one case above the prompt asked for "a lighthouse" and the seed
-  painted two lighthouse towers on the headland; count-words are loose.
+- Content: asking for "a lighthouse" painted two towers on the
+  headland; count-words are loose.
 
 ## Stopping and recovering
 
