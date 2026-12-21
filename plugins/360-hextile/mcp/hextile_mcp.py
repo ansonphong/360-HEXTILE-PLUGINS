@@ -5687,8 +5687,7 @@ class HextileMcpServer:
                         "version": SERVER_VERSION,
                     },
                     "instructions": (
-                        "On a greeting with no task (\"Hi\", \"Hi 360 Hextile\", \"hello\") or \"what can you do\": "
-                        "get_guide(name=\"welcome\") and reply with its hello and menu; "
+                        "On a bare \"Hi\" or \"what can you do\": show the get_guide(name=\"welcome\") menu; "
                         "given any task, just do it. "
                         "Orient with get_live_context(view=\"focus\"). An unnamed target means "
                         "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
