@@ -142,3 +142,21 @@ def test_unknown_argument_refused():
     server, _, calls = _server({})
     result = server.call_tool("look_at_render", {"render_id": R, "views": ["panorama"], "force": True})
     assert result["isError"] is True and not _native(calls)
+
+
+def test_preview_template_masks_returns_sheet_then_numbers():
+    png = b"\x89PNG\r\n\x1a\nsheet"
+    reply = {"image": base64.b64encode(png).decode(), "mime": "image/png", "kind": "inpaint", "tile_size": 128,
+             "columns": 2, "tiles": [{"index": 0, "edge_max": 0.0, "coverage": 0.31},
+                                     {"index": 1, "edge_max": 0.4, "coverage": 0.52}],
+             "touching_edge": [1], "saved": {"overlap": 0.1}, "in_effect": {"overlap": 0.3}}
+    server, _, calls = _server({("POST", "/api/templates/mask-sheet"): _ok(reply)})
+    assert _tool("preview_template_masks")["annotations"]["readOnlyHint"] is True
+    args = {"template": "Cube", "template_overrides": {"overlap": 0.3}, "kind": "inpaint"}
+    content = server.call_tool("preview_template_masks", args)["content"]
+    assert [c["type"] for c in content] == ["image", "text", "text"]
+    assert base64.b64decode(content[0]["data"]) == png and content[0]["mimeType"] == "image/png"
+    assert "Touching the edge (edge_max > 0.05): 1." in content[2]["text"]
+    assert "1: 0.4/0.52" in content[2]["text"]
+    assert _native(calls)[0]["body"] == args
+    assert server.call_tool("preview_template_masks", {"template": "Cube", "views": []})["isError"] is True

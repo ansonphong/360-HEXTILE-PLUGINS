@@ -1,6 +1,6 @@
 # technique.tile-blending
 kind: technique
-synopsis: How the six tile-template blending settings change a picture, how to spot a true blending fault on the tile outline, what each change costs, and how to try one on a single tile.
+synopsis: How the six tile-template blending settings change a picture, how to spot a true blending fault on the tile outline, how to preview every tile's mask before committing, what each change costs, and how to try one on a single tile.
 
 ## What the six settings do
 
@@ -42,6 +42,19 @@ One render sweep: SDXL base 1.0, 12 tiles (a copy of Dodecahedron), one pass, 10
 - Softness or doubled detail is the real cost: ghosted shapes in overlaps from doubled blur (`bd653151`), softer detail from a larger fov_margin (`v8qpwpxf`). Hard edges also read as false crispness (`gt94mctb`, score 1.70, against 1.55 saved).
 - Time changed little in this sweep: 40.6–64.3 s for 12 tiles, 3.1–3.75 s per tile. Each setting was rendered once, so the spread is one sample each and partly first-run overhead; only the more-overlap run (`jdqsr06w`, 64.3 s) was clearly slowest, while its per-tile diffusion time was 3.09 s against 3.75 s for the saved run, so the extra time sat outside diffusion. Memory was not measured.
 - `overlap_opacity` was not changed in the test and had no measured effect here; it is expected to matter only where there is overlap to darken.
+
+## Look before you commit
+
+`preview_template_masks(template, template_overrides?, kind?)` draws every tile's mask on one sheet in about a second, with no GPU and nothing saved. Call it once without `template_overrides` (the saved masks) and once with what you propose, and compare. `kind: "inpaint"` shows where each tile repaints; `kind: "blend"` shows how tiles are joined. White is the tile's own territory, black is left alone.
+
+Read `edge_max` per tile, the brightest value on the tile's outermost pixels. Near 0 means the mask fades out inside the frame. Above 0.05 the mask is cut off by the tile frame, and that cut can show in the picture as a hard straight line or arc (the likely cause of the arcs in `bd653151` above); those tiles are outlined red and listed in `touching_edge`. A sheet is not a render: it shows the shape, not whether the picture will look right.
+
+What to change, as judgement rather than a rule:
+
+- Mask reaches the edge: lower `blur_radius` or `blend_blur_radius`, lower `overlap`, or raise `fov_margin` so the frame has room around the face (costs detail per pixel, and repaints a different picture).
+- Seams show in flat skies and poles: more `overlap` was the safest knob in the test; then check the sheet still clears the edge. On Goldberg_GP_2_1_72 the saved inpaint masks touch no edge, while overlap 0.3 alone makes 56 of 72 tiles touch it, so wider overlap usually needs more `fov_margin` too.
+- Match the job: a strong restyle or a big change of content wants softer, wider masks so tiles melt together; a light detail pass at low strength can stay harder and narrower to keep each tile's detail sharp.
+- `coverage` (mean mask value) rises with overlap and blur; tiles of one template that differ a lot in coverage repaint unevenly.
 
 ## Trying it cheaply
 

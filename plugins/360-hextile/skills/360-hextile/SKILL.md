@@ -211,6 +211,7 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `try_edit` | Try a Spot or Tile fix as drafts; returns before and after pictures | no |
 | `finish_edit` | Keep one draft as the current version, discard, or cancel a running edit | no |
 | `set_render_version` | Make an earlier version current again (undo a kept edit) | no |
+| `preview_template_masks` | See every tile's mask for proposed template_overrides on one sheet, with edge_max and coverage per tile; check before committing tile settings | no |
 | `delete_reframe_shot` | Delete one explicitly confirmed Quick Shot by render and shot id | **yes** |
 | `apply_render_offset` | Apply a spherical rotation to an exact saved source node. The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. | **yes** |
 | `list_render_offsets` | Inspect a bounded page of committed Offset nodes and reconcile an uncertain write | no |

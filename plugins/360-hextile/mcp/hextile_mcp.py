@@ -236,6 +236,7 @@ TOOL_NAMES = (
     "try_edit",
     "finish_edit",
     "set_render_version",
+    "preview_template_masks",
 )
 
 # OPEN-4 annotations (read-only vs mutating).
@@ -294,6 +295,7 @@ _READ_ONLY = frozenset(
         "list_reframe_shots",
         "read_reframe_shot",
         "look_at_render",
+        "preview_template_masks",
         "list_render_offsets",
         "list_render_mirrors",
         "list_render_depinches",
@@ -4819,6 +4821,25 @@ _AGENT_EDIT_TOOLS = [
          "expected_current": {"type": "string", "minLength": 1}},
         required=["render_id", "node_id", "expected_current"],
     ),
+    _tool_def(
+        "preview_template_masks",
+        "Use before a render or tile try_edit with template_overrides: see every tile's mask on one sheet "
+        "with the settings you propose, and compare with the saved ones (call once without "
+        "template_overrides). Returns the sheet (tile numbers top left; red outline = mask reaches the tile "
+        "edge, which leaves a hard cut line) and per tile edge_max and coverage. Draws nothing to disk, no "
+        "GPU. Built-in and procedural templates only. Card: get_guide(name=\"technique.tile-blending\").",
+        {"template": {"type": "string", "minLength": 1, "description": "Template name, e.g. Goldberg_GP_2_1_72."},
+         "template_id": {"type": "string", "minLength": 1, "description": "Template id; either this or template."},
+         "template_overrides": {"oneOf": [_TEMPLATE_OVERRIDES, {"type": "null"}],
+                                "description": "Proposed tile settings; keys left out keep the template's "
+                                               "saved values. Omit to see the saved masks."},
+         "kind": {"type": "string", "enum": ["inpaint", "blend"], "default": "inpaint",
+                  "description": "inpaint: where each tile repaints; blend: how tiles are joined."},
+         "tiles": {"type": "array", "minItems": 1, "maxItems": 256,
+                   "items": {"type": "integer", "minimum": 0}, "description": "Tile numbers; default all."},
+         "tile_size": {"type": "integer", "minimum": 64, "maximum": 256, "default": 128,
+                       "description": "Pixels per tile on the sheet."}},
+    ),
 ]
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
@@ -5311,6 +5332,8 @@ _CLOSED_ARGUMENT_KEYS = {
                            "expected_current"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
     "set_render_version": frozenset({"render_id", "node_id", "expected_current"}),
+    "preview_template_masks": frozenset({"template", "template_id", "template_overrides", "kind", "tiles",
+                                         "tile_size"}),
     "inspect_sequence_upscale": frozenset({"source_id"}),
     "upscale_sequence": frozenset({"source_id", "request_id", "project", "scope_witness", "scale_factor", "name"}),
     "get_sequence_upscale_request": frozenset({"request_id"}),
@@ -5449,6 +5472,7 @@ class HextileMcpServer:
             "try_edit": self._try_edit,
             "finish_edit": self._finish_edit,
             "set_render_version": self._set_render_version,
+            "preview_template_masks": self._preview_template_masks,
             "retry_run": self._retry_run,
             "queue_render_pass": self._queue_render_pass,
             "list_queued_passes": self._list_queued_passes,
@@ -7398,6 +7422,30 @@ class HextileMcpServer:
         if state.get("status") == "taken_by_user":
             text += " A person changed these drafts; look again."
         return text
+
+    def _preview_template_masks(self, args: dict[str, Any]) -> Any:
+        if not (args.get("template") or args.get("template_id")):
+            raise HextileClientError("Pass template or template_id", status_code=422, kind="other")
+        body = {key: args[key] for key in ("template", "template_id", "template_overrides", "kind", "tiles",
+                                           "tile_size") if args.get(key) is not None}
+        reply = self.client.preview_template_masks(body)
+        try:
+            png = base64.b64decode(reply["image"], validate=True)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HextileClientError("Invalid mask sheet from APP", kind="other") from exc
+        tiles = reply.get("tiles") or []
+        touching = reply.get("touching_edge") or []
+        lines = [
+            f"{reply.get('kind')} masks, {len(tiles)} tiles, {reply.get('columns')} per row.",
+            f"Touching the edge (edge_max > 0.05): {', '.join(map(str, touching)) if touching else 'none'}.",
+            f"Saved settings: {json.dumps(reply.get('saved'))}",
+            "In effect: " + ("the saved settings" if reply.get("in_effect") is None
+                             else json.dumps(reply.get("in_effect"))),
+            "Tile edge_max/coverage: " + ", ".join(
+                f"{t.get('index')}: {t.get('edge_max')}/{t.get('coverage')}" for t in tiles),
+        ]
+        return [_McpImage(png, "image/png", "Mask sheet, tile numbers top left; red outline touches the edge."),
+                "\n".join(lines)]
 
     def _set_render_version(self, args: dict[str, Any]) -> Any:
         try:

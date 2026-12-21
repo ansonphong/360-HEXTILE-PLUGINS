@@ -8891,6 +8891,12 @@ class Client:
         eid = urllib.parse.quote(edit_id, safe="")
         return self.post_json(f"/api/agent-edits/{eid}/finish", body, timeout=LONG_OPERATION_TIMEOUT_S)
 
+    def preview_template_masks(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/templates/mask-sheet → base64 PNG sheet of tile masks plus per-tile stats."""
+        return self.request_json("POST", "/api/templates/mask-sheet", body,
+                                 timeout=LONG_OPERATION_TIMEOUT_S, max_bytes=16 * 1024 * 1024,
+                                 too_large_code="mask_sheet_too_large")
+
     def set_render_version(self, render_id: str, node_id: str, expected_current: str) -> Any:
         """PATCH /api/renders/{render_id}/head with the expected-head check."""
         rid = urllib.parse.quote(render_id, safe="")
