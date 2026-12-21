@@ -17,7 +17,7 @@ These are the saved values on a tile template, or send them as `hextile.template
 
 ## A blending fault, and what only looks like one
 
-A real blending fault sits on the tile outline and ignores the picture: a straight or arc-shaped cut, a jagged pixel step, a dark oval at the pole, or a shape doubled across the cut. It stays when the prompt changes.
+A real blending fault sits on the tile outline and ignores the picture: a straight or arc-shaped cut, a jagged pixel step, a dark oval at the pole, or a shape doubled across the cut. It should stay when the prompt changes (expected from where it sits; the prompt was not varied in the test below).
 
 Things that are not on the tile outline and are not fixed here:
 
@@ -40,7 +40,7 @@ One render sweep: SDXL base 1.0, 12 tiles (a copy of Dodecahedron), one pass, 10
 ## What it costs
 
 - Softness or doubled detail is the real cost: ghosted shapes in overlaps from doubled blur (`bd653151`), softer detail from a larger fov_margin (`v8qpwpxf`). Hard edges also read as false crispness (`gt94mctb`, score 1.70, against 1.55 saved).
-- Time changed little in this sweep: 40.6–64.3 s for 12 tiles, 3.1–3.75 s per tile. Each setting was rendered once, so the spread is one sample each and partly first-run overhead; only the more-overlap run (`jdqsr06w`, 64.3 s) was clearly slowest, with per-tile diffusion time unchanged (3.09 s). Memory was not measured.
+- Time changed little in this sweep: 40.6–64.3 s for 12 tiles, 3.1–3.75 s per tile. Each setting was rendered once, so the spread is one sample each and partly first-run overhead; only the more-overlap run (`jdqsr06w`, 64.3 s) was clearly slowest, while its per-tile diffusion time was 3.09 s against 3.75 s for the saved run, so the extra time sat outside diffusion. Memory was not measured.
 - `overlap_opacity` was not changed in the test and had no measured effect here; it is expected to matter only where there is overlap to darken.
 
 ## Trying it cheaply
