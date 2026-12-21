@@ -67,13 +67,16 @@ LoRA (tags `env, jungle, landscape`) belongs on that pass.
    is a fine answer; never add a look the Style Prompts do not ask for.
 6. Apply: the LoRA in `diffusion.lora` at the row's `strength` (0.8 when empty); its trigger
    word in the Style Prompts, the same words on every
-   later pass of the picture (`technique.commit-to-a-style`).
+   later pass of the picture (`technique.commit-to-a-style`). The entry's own `trigger_word`
+   is not added to the prompt by the app; only its `style_prompt` is, so the Style Prompts
+   must carry the trigger.
 7. Report in one line: "Added Dense Jungle Environment at 0.8; its trigger words are in the
    Style Prompts." Several close matches: name the top two or three, one reason each.
 8. Not installed: name it, its size, and ask before `install_model`. A download always needs
    the person's yes, whatever the preference says.
 9. Judge the result with the usual loop (render, look, judge, change one setting). If the
-   LoRA swamps the subject, lower it by 0.15 at a time. Record what worked in the model
+   LoRA swamps the subject, lower it by 0.15 at a time. A subject LoRA (jungle, clouds,
+   landscape) on many small tiles paints its subject into every tile: start near 0.5 there. Record what worked in the model
    card's evidence with the render id.
 
 ## Calls

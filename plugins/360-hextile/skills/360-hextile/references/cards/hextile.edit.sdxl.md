@@ -43,6 +43,8 @@ All grid renders: 24 steps, seed 4242, output 8192x4096, Post Process off, lock 
 | `ey5fwjn4` | 12 | 0.85 | 7.5 | overlap 0.15, fov_margin 25: rewrites, a whole second town painted into the sky; 68 s |
 | `s2getarf` | 72 | 0.35 | 7.5 | on S4: hardly changed, a little crisper paper texture, one small figure cleaned; 293 s |
 | `yx04ygcn` | 12 | 0.65 | 7.5 | overlap 0.10, fov_margin 20, ukiyo-e LoRA 0.8: strongest woodblock character, invented a ribbon arch; 150 s |
+| `d5hvswb3` | 20 (512 px) | 0.60 | 7.5 | quick-scout, dense-jungle LoRA 0.8 picked by Routing: swamped, tentacle vines over the whole sphere, place lost; 128 s |
+| `jxe2bjn7` | 20 (512 px) | 0.60 | 7.5 | same with dense-jungle LoRA 0.5: readable jungle (horizon, ferns, mossy ground), some swirls left from the small tiles; 145 s |
 
 ## Recipes
 
@@ -97,6 +99,9 @@ better-landscapes; detail-tweaker-xl; film photography). Two SDXL LoRAs were tes
   pine trees and a red seal stamp. It also invented a large patterned ribbon arch across the
   foreground: at 0.65 the LoRA pushes subjects. If the woodblock LoRA invents subjects, try
   lowering pass strength to 0.55 or LoRA strength to 0.6 and compare.
+- **civitai-dense-jungle-sdxl** (trigger "dense jungle 3nv1r0nm3nt"), on 20 small 512 px tiles at 0.60:
+  0.8 swamped the picture with vines (`d5hvswb3`); 0.5 kept a readable jungle (`jxe2bjn7`). Small
+  tiles let a subject LoRA repaint every tile as its subject; use 12 tiles or a lower LoRA strength.
 
 Set LoRAs per pass in `diffusion.lora`; see `style-loras`, whose Routing section picks a library LoRA that matches the prompt (40 SDXL LoRAs in the library).
 
