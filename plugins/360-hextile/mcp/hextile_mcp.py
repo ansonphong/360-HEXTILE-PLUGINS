@@ -5687,7 +5687,8 @@ class HextileMcpServer:
                         "version": SERVER_VERSION,
                     },
                     "instructions": (
-                        "On a bare greeting or \"what can you do\": get_guide(name=\"welcome\"); "
+                        "On a greeting with no task (\"Hi\", \"Hi 360 Hextile\", \"hello\") or \"what can you do\": "
+                        "get_guide(name=\"welcome\") and reply with its hello and menu; "
                         "given any task, just do it. "
                         "Orient with get_live_context(view=\"focus\"). An unnamed target means "
                         "focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
@@ -7605,8 +7606,26 @@ class HextileMcpServer:
         include = args.get("include_not_installed", False)
         if type(include) is not bool:
             raise HextileClientError("include_not_installed must be a boolean", kind="other")
-        return self.client.list_installed_models(
+        rows = self.client.list_installed_models(
             pipeline_id, category=category, include_not_installed=include)
+        if category == "lora" and isinstance(rows, list):
+            # Full rows carry preview data (~35 KB each); routing needs only these.
+            keep = ("id", "display_name", "description", "tags", "trigger_word",
+                    "is_installed", "size_gb", "equirect_verified", "license_id", "commercial_use")
+            rows = [dict({k: r.get(k) for k in keep}, strength=self._lora_strength(r))
+                    if isinstance(r, dict) else r for r in rows]
+        return rows
+
+    @staticmethod
+    def _lora_strength(row: dict[str, Any]) -> Any:
+        """The author's strength from recommended_settings, else recommended_lora_strength."""
+        rs = row.get("recommended_settings")
+        models = (((rs or {}).get("diffusion") or {}).get("lora") or {}).get("models") if isinstance(rs, dict) else None
+        if isinstance(models, list):
+            for m in models:
+                if isinstance(m, dict) and m.get("model_path") == row.get("id") and m.get("strength") is not None:
+                    return m["strength"]
+        return row.get("recommended_lora_strength")
 
     def _model_args(self, args: dict[str, Any], allowed: set[str]) -> tuple[str, str]:
         unexpected = set(args) - allowed
