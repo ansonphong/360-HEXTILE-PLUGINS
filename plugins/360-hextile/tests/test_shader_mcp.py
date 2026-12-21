@@ -3864,6 +3864,22 @@ def test_asset_state_reads_timeline_state_paged_content_and_lifted_unit_cap(monk
         {"shader": shader, "project_context_witness": "wit"}) == big
 
 
+def test_timeline_content_accepts_optional_handles_on_key_rows() -> None:
+    from hextile_client import _valid_timeline_content
+    page = {"entries": [
+        {"timeline": "late", "path": ["channels", "param/gain", "keys", 0],
+         "value": {"id": "k1", "time": "0", "value": 0.5, "ease": "linear"},
+         "handles": "aligned"},
+        {"timeline": "late", "path": ["channels", "param/gain", "keys", 1],
+         "value": {"id": "k2", "time": "1", "value": 0.25, "ease": "linear"},
+         "handles": None},
+    ], "total": 2, "next_cursor": None}
+    assert _valid_timeline_content(page)
+    bad = deepcopy(page)
+    bad["entries"][0]["handles"] = "bogus"
+    assert not _valid_timeline_content(bad)
+
+
 def test_apply_preset_mixed_keys_and_ambiguous_name_refuse_through_mcp(monkeypatch) -> None:
     shader = {"origin": "user", "shaderId": "aurora"}
     client = Client("http://127.0.0.1:9")

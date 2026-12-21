@@ -2243,7 +2243,9 @@ def _valid_timeline_content(page: Any) -> bool:
                        for part in row["path"])):
             return False
         if "value" in row and "text" not in row:
-            if set(row) != {"timeline", "path", "value"}:
+            if (set(row) - {"handles"} != {"timeline", "path", "value"}
+                    or "handles" in row and row["handles"] is not None
+                    and row["handles"] not in ("auto", "aligned", "free")):
                 return False
         elif "text" in row and "value" not in row:
             if (set(row) != {"timeline", "path", "part", "of", "text"}
