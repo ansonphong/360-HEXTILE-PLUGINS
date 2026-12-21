@@ -111,7 +111,9 @@ reduced size, so it is faithful in content but cannot show softness at full size
   said 2048, Output's value, so the keep came out 2048. The app's "Same as
   Input" sets Output to the picture's own size. Before a Spot edit, compare
   Output with the `Panorama:` size. If Output is smaller and the person did not
-  ask for a smaller picture, set Output to the picture's size first. Read the
+  ask for a smaller picture, set Output to the picture's size first (what "Same
+  as Input" does), so the picture keeps its size. Change Output to any other
+  size only when the person asks for one. Read the
   `Panorama:` line after every keep and compare it with the version before.
 - The new object lands off the aim point: in `t15-spot100` the building sat near the
   bottom of the changed area. Check the subject is whole and not clipped by the edge.
