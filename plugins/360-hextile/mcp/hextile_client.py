@@ -6761,6 +6761,80 @@ class Client:
             f"/api/reframe/renders/{self._film_id(request_id)}/cancel", {}, operation="cancel",
             next_step="Read get_reframe_render to see whether the render stopped.")
 
+    # Sequence convert (T7.2): the native /api/convert routes.
+    def inspect_sequence_convert(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/convert/inspect"""
+        return self._film_read("POST", "/api/convert/inspect", body)
+
+    def preview_sequence_convert(self, body: Mapping[str, Any]) -> bytes:
+        """POST /api/convert/picture: raw JPEG bytes."""
+        path = "/api/convert/picture"
+        headers = {**_REQUEST_HEADERS.get(), "X-Hextile-Agent": "mcp", "Accept": "image/jpeg",
+                   "Content-Type": "application/json"}
+        request = urllib.request.Request(self._url(path), data=json.dumps(body).encode("utf-8"),
+                                         headers=headers, method="POST")
+        opener = self._opener or urllib.request.urlopen
+        try:
+            with opener(request, timeout=LONG_OPERATION_TIMEOUT_S) as response:
+                data = response.read(48 * 1024 * 1024 + 1)
+                if len(data) > 48 * 1024 * 1024:
+                    raise HextileClientError("Convert preview exceeds bounded output.", status_code=413, kind="other")
+                content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+                if content_type != "image/jpeg" or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                    raise HextileClientError("Invalid convert preview from APP.", status_code=502, kind="other")
+                return data
+        except HextileClientError:
+            raise
+        except urllib.error.HTTPError as exc:
+            raw = exc.read(_ERROR_BODY_SNIPPET) or b""
+            failure = HextileClientError("Convert preview refused.", status_code=exc.code, kind="http",
+                                         body=raw.decode("utf-8", "replace"))
+            raise self._reframe_refusal(failure) from exc
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+            raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
+
+    def show_sequence_convert(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/convert/show: put these settings on the open page."""
+        try:
+            return self._film_read("POST", "/api/convert/show", body)
+        except HextileClientError as exc:
+            raise self._convert_show_refusal(exc)
+
+    @staticmethod
+    def _convert_show_refusal(exc: HextileClientError) -> HextileClientError:
+        if exc.kind != "http" or not exc.body:
+            return exc
+        try:
+            detail = json.loads(exc.body).get("detail")
+        except (ValueError, AttributeError):
+            return exc
+        if not isinstance(detail, Mapping):
+            return exc
+        code = detail.get("code") if isinstance(detail.get("code"), str) else None
+        message = detail.get("message") if isinstance(detail.get("message"), str) and detail["message"].strip() else None
+        nxt = detail.get("next") if isinstance(detail.get("next"), str) and detail["next"].strip() else None
+        if code is None and message is None:
+            return exc
+        return HextileClientError(message or "Show refused.", status_code=exc.status_code, kind=exc.kind,
+                                  body=exc.body, code=code, receipt={"detail": dict(detail)})
+
+    def convert_sequence(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/convert/requests"""
+        return self._film_write(
+            "/api/convert/requests", body, operation="convert",
+            next_step="Send convert_sequence again with the same request_id and retry true, "
+                      "or read get_sequence_convert_requests.")
+
+    def get_sequence_convert_requests(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/convert/requests/read"""
+        return self._film_read("POST", "/api/convert/requests/read", body, max_bytes=2 * 1024 * 1024)
+
+    def stop_sequence_convert(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/convert/requests/stop"""
+        return self._film_write(
+            "/api/convert/requests/stop", body, operation="stop",
+            next_step="Read get_sequence_convert_requests to see whether the conversions stopped.")
+
     def get_unreal_export_catalog(self) -> Any:
         return self.get_json("/api/renders/unreal-export/catalog")
 

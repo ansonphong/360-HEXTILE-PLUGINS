@@ -244,6 +244,11 @@ Install id stays **`360-hextile@360-hextile`**. Hosts do **not** auto-update.
 | `local_file_write_abort` | `POST /api/agent/local-files/writes/{write_id}/abort` |
 | `local_file_write_commit` | `POST /api/agent/local-files/writes/{write_id}/commit` |
 | `local_file_write_status` | `GET /api/agent/local-files/writes/requests/{request_id}` |
+| `inspect_sequence_convert` | `POST /api/convert/inspect` |
+| `preview_sequence_convert` | `POST /api/convert/picture`, then optionally `POST /api/convert/show` |
+| `convert_sequence` | `POST /api/convert/requests` |
+| `get_sequence_convert_requests` | `POST /api/convert/requests/read` |
+| `stop_sequence_convert` | `POST /api/convert/requests/stop` |
 
 Enable **MCP** in Settings; use **Disconnect** to block fresh work. File tools forward only to APP loopback; `local_file_write_status` can reconcile the original `request_id` after Disconnect.
 
