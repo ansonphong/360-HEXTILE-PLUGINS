@@ -5574,7 +5574,8 @@ class Client:
             if preflight:
                 limit = _SHADER_PREFLIGHT_ERROR_CAP
             elif (path == "/api/agent/hotkeys/requests" or path == "/api/agent/preferences"
-                  or path.startswith("/api/agent/shader-workspaces/")):
+                  or path.startswith("/api/agent/shader-workspaces/")
+                  or path.startswith("/api/reframe/")):
                 limit = 64 * 1024  # Structured conflict details (preferences_changed carries the current document).
             else:
                 limit = _ERROR_BODY_SNIPPET
@@ -6686,7 +6687,8 @@ class Client:
                 return result
         except HextileClientError as exc:
             malformed_success = exc.kind == "other" and 200 <= (exc.status_code or 0) < 300
-            if exc.kind != "app_down" and not malformed_success:
+            untyped_500 = exc.kind == "http" and (exc.status_code or 0) >= 500 and self._reframe_code(exc) is None
+            if exc.kind != "app_down" and not malformed_success and not untyped_500:
                 raise self._reframe_refusal(exc)
         except http.client.HTTPException:
             pass
@@ -6700,6 +6702,16 @@ class Client:
                                      max_bytes=max_bytes, too_large_code="reframe_reply_too_large")
         except HextileClientError as exc:
             raise self._reframe_refusal(exc)
+
+    @staticmethod
+    def _reframe_code(exc: HextileClientError) -> Optional[str]:
+        """The native refusal code in a structured error body, or None for an untyped failure."""
+        try:
+            detail = json.loads(exc.body or "").get("detail")
+        except (ValueError, AttributeError):
+            return None
+        code = detail.get("code") if isinstance(detail, dict) else None
+        return code if isinstance(code, str) else None
 
     @staticmethod
     def _film_id(value: str) -> str:

@@ -53,7 +53,7 @@ def test_create_get_edit_routes_and_bodies():
     assert read["next_cursor"] == "c2" and read["source_token"] == "tok"
     edit = {"op": "key", "camera": "cam1", "lane": "pan", "time": "0", "value": 10}
     assert _payload(server.call_tool("edit_reframe_sequence", {
-        "sequence_id": SEQ, "revision": 0, "request_id": RID2, "edits": [edit]}))["revision"] == 1
+        "sequence_id": SEQ, "base_revision": 0, "request_id": RID2, "edits": [edit]}))["revision"] == 1
     sent = _native(calls)
     assert [(c["method"], c["path"]) for c in sent] == [
         ("POST", f"{BASE}/sequences"), ("GET", f"{BASE}/sequences/{SEQ}"), ("GET", f"{BASE}/sequences/{SEQ}"),
@@ -151,7 +151,7 @@ def test_refusals_pass_through_unchanged(status, detail):
     server, _, calls = _server({("POST", f"{BASE}/sequences/{SEQ}/edits"):
                                 (status, json.dumps({"detail": detail}).encode())})
     response = server.call_tool("edit_reframe_sequence", {
-        "sequence_id": SEQ, "revision": 1, "request_id": RID, "edits": [{"op": "key"}]})
+        "sequence_id": SEQ, "base_revision": 1, "request_id": RID, "edits": [{"op": "key"}]})
     assert response["isError"] is True
     error = _payload(response)
     assert error["status_code"] == status and error["code"] == detail["code"]
@@ -161,7 +161,7 @@ def test_refusals_pass_through_unchanged(status, detail):
 
 @pytest.mark.parametrize("name,args,recovery", [
     ("create_reframe_sequence", {"request_id": RID, "source": SOURCE}, "retry true"),
-    ("edit_reframe_sequence", {"sequence_id": SEQ, "revision": 0, "request_id": RID, "edits": [{"op": "x"}]},
+    ("edit_reframe_sequence", {"sequence_id": SEQ, "base_revision": 0, "request_id": RID, "edits": [{"op": "x"}]},
      "retry true"),
     ("render_reframe", {"preflight_id": "pf1", "request_id": RID}, "get_reframe_render"),
     ("cancel_reframe_render", {"request_id": RID}, "get_reframe_render"),
@@ -177,7 +177,7 @@ def test_lost_reply_is_outcome_unknown_with_recovery(name, args, recovery):
 def test_unknown_arguments_rejected_before_native_call():
     server, _, calls = _server({})
     assert server.call_tool("get_reframe_render", {"request_id": RID, "extra": 1})["isError"] is True
-    assert server.call_tool("look_at_reframe", {"sequence_id": SEQ, "view": "moments", "bogus": 1})["isError"] is True
+    assert server.call_tool("look_at_reframe", {"sequence_id": SEQ, "view": "camera", "bogus": 1})["isError"] is True
     assert _native(calls) == []
 
 
@@ -197,3 +197,46 @@ def test_create_merges_one_read_and_survives_a_failed_read():
     assert result["isError"] is False
     got = _payload(result)
     assert got["sequence_id"] == SEQ and "get_reframe_sequence" in got["note"]
+
+
+def test_native_names_annotations_and_request_id_pattern():
+    props = _tool("edit_reframe_sequence")["inputSchema"]["properties"]
+    assert "base_revision" in props and "revision" not in props
+    assert _tool("look_at_reframe")["inputSchema"]["properties"]["view"]["default"] == "camera"
+    assert _tool("edit_reframe_sequence")["annotations"]["destructiveHint"] is True
+    for name in ("create_reframe_sequence", "edit_reframe_sequence", "render_reframe", "cancel_reframe_render"):
+        assert _tool(name)["annotations"]["idempotentHint"] is True
+    import re
+    for name in ("render_reframe", "get_reframe_render", "cancel_reframe_render"):
+        pattern = _tool(name)["inputSchema"]["properties"]["request_id"]["pattern"]
+        assert re.fullmatch(pattern, "render_ab-12") and not re.fullmatch(pattern, "short")
+
+
+def test_preflight_forwards_encode_and_jpg_quality():
+    server, _, calls = _server({("POST", f"{BASE}/renders/preflight"): _json({"frame_count": 2, "estimate_bytes": 5})})
+    server.call_tool("preflight_reframe_render", {
+        "sequence_id": SEQ, "camera_id": "cam1", "format": "jpg", "revision": 1, "source_token": "t",
+        "encode": {"crf": 20}, "jpg_quality": 80})
+    assert _native(calls)[0]["body"]["encode"] == {"crf": 20}
+    assert _native(calls)[0]["body"]["jpg_quality"] == 80
+
+
+def test_long_conflict_body_keeps_structure():
+    detail = {"code": "revision_moved", "message": "Moved.", "next": "Read again.", "revision": 7,
+              "changed": [{"camera_id": "cam1", "time": str(n)} for n in range(120)]}
+    raw = json.dumps({"detail": detail}).encode()
+    assert len(raw) > 800
+    server, _, _ = _server({("POST", f"{BASE}/sequences/{SEQ}/edits"): (409, raw)})
+    error = _payload(server.call_tool("edit_reframe_sequence", {
+        "sequence_id": SEQ, "base_revision": 1, "request_id": RID, "edits": [{"op": "key"}]}))
+    assert error["receipt"]["detail"] == detail
+
+
+@pytest.mark.parametrize("body", [b"Internal Server Error", json.dumps({"detail": "boom"}).encode()])
+def test_untyped_500_on_write_is_outcome_unknown(body):
+    server, _, _ = _server({("POST", f"{BASE}/renders"): (500, body)})
+    error = _payload(server.call_tool("render_reframe", {"preflight_id": "pf1", "request_id": RID}))
+    assert error["kind"] == "reframe_render_outcome_unknown" and "retry true" in error["next_step"]
+    typed = json.dumps({"detail": {"code": "disk_full", "message": "No space", "next": "Free space."}}).encode()
+    server, _, _ = _server({("POST", f"{BASE}/renders"): (507, typed)})
+    assert _payload(server.call_tool("render_reframe", {"preflight_id": "pf1", "request_id": RID}))["code"] == "disk_full"
