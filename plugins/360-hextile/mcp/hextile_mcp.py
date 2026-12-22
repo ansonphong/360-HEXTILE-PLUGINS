@@ -5022,7 +5022,7 @@ _REFRAME_FILM_TOOLS = [
                              "dome": {"type": "object", "additionalProperties": False,
                                       "properties": {
                                           "type": {"enum": ["fulldome", "fulldome_angular"]},
-                                          "coverage": {"type": "number", "minimum": 1, "maximum": 360},
+                                          "coverage": {"type": "number", "exclusiveMinimum": 0, "maximum": 360},
                                           "tilt": {"type": "number", "minimum": -90, "maximum": 90}},
                                       "required": ["type", "coverage", "tilt"]}},
               "required": ["sequence_id"]}]},
