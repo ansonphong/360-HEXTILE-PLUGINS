@@ -3068,6 +3068,7 @@ def _shader_folder_intent(value: Any) -> bool:
                  or (encoding in {"PNG", "EXR"} and quality is None)))
 
 
+_VIDEO_SOURCE_FORMATS = ("equirectangular", "fulldome", "fulldome_angular", "cubemap_cross", "flat")
 _VIDEO_INTENT_KEYS = frozenset({"format", "codec", "encoder", "rate_control", "quality", "bitrate",
                                 "loops", "keep_frames", "include_soundtrack", "advanced"})
 _VIDEO_ADVANCED_KEYS = frozenset({"depth", "speed", "keyframe_interval_s", "audio_kbps", "soundtrack_limiter"})
@@ -6761,79 +6762,93 @@ class Client:
             f"/api/reframe/renders/{self._film_id(request_id)}/cancel", {}, operation="cancel",
             next_step="Read get_reframe_render to see whether the render stopped.")
 
-    # Sequence convert (T7.2): the native /api/convert routes.
-    def inspect_sequence_convert(self, body: Mapping[str, Any]) -> Any:
-        """POST /api/convert/inspect"""
-        return self._film_read("POST", "/api/convert/inspect", body)
-
-    def preview_sequence_convert(self, body: Mapping[str, Any]) -> bytes:
-        """POST /api/convert/picture: raw JPEG bytes."""
-        path = "/api/convert/picture"
-        headers = {**_REQUEST_HEADERS.get(), "X-Hextile-Agent": "mcp", "Accept": "image/jpeg",
-                   "Content-Type": "application/json"}
-        request = urllib.request.Request(self._url(path), data=json.dumps(body).encode("utf-8"),
-                                         headers=headers, method="POST")
-        opener = self._opener or urllib.request.urlopen
-        try:
-            with opener(request, timeout=LONG_OPERATION_TIMEOUT_S) as response:
-                data = response.read(48 * 1024 * 1024 + 1)
-                if len(data) > 48 * 1024 * 1024:
-                    raise HextileClientError("Convert preview exceeds bounded output.", status_code=413, kind="other")
-                content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
-                if content_type != "image/jpeg" or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
-                    raise HextileClientError("Invalid convert preview from APP.", status_code=502, kind="other")
-                return data
-        except HextileClientError:
-            raise
-        except urllib.error.HTTPError as exc:
-            raw = exc.read(_ERROR_BODY_SNIPPET) or b""
-            failure = HextileClientError("Convert preview refused.", status_code=exc.code, kind="http",
-                                         body=raw.decode("utf-8", "replace"))
-            raise self._reframe_refusal(failure) from exc
-        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
-            raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
-
-    def show_sequence_convert(self, body: Mapping[str, Any]) -> Any:
-        """POST /api/convert/show: put these settings on the open page."""
-        try:
-            return self._film_read("POST", "/api/convert/show", body)
-        except HextileClientError as exc:
-            raise self._convert_show_refusal(exc)
-
+    # Convert (T7.2): the native /api/convert routes, one call each. Every refusal is {code, message, next}.
     @staticmethod
-    def _convert_show_refusal(exc: HextileClientError) -> HextileClientError:
-        if exc.kind != "http" or not exc.body:
-            return exc
+    def _convert_refusal(exc: HextileClientError) -> HextileClientError:
+        """The app's own refusal: its code, message and next step, not the raw HTTP text."""
         try:
-            detail = json.loads(exc.body).get("detail")
+            detail = json.loads(exc.body or "").get("detail") if exc.kind == "http" else None
         except (ValueError, AttributeError):
             return exc
-        if not isinstance(detail, Mapping):
+        if isinstance(detail, str) and detail != "Not Found":
+            detail = {"message": detail}
+        if not isinstance(detail, dict) or type(detail.get("message")) is not str:
             return exc
-        code = detail.get("code") if isinstance(detail.get("code"), str) else None
-        message = detail.get("message") if isinstance(detail.get("message"), str) and detail["message"].strip() else None
-        nxt = detail.get("next") if isinstance(detail.get("next"), str) and detail["next"].strip() else None
-        if code is None and message is None:
-            return exc
-        return HextileClientError(message or "Show refused.", status_code=exc.status_code, kind=exc.kind,
-                                  body=exc.body, code=code, receipt={"detail": dict(detail)})
+        code, following = detail.get("code"), detail.get("next")
+        return HextileClientError(detail["message"], status_code=exc.status_code, kind=exc.kind, body=exc.body,
+                                  code=code if type(code) is str else None,
+                                  next_step=following if type(following) is str else None)
+
+    def _convert_read(self, path: str, body: Mapping[str, Any]) -> Any:
+        try:
+            result = self.request_json("POST", path, body, timeout=LONG_OPERATION_TIMEOUT_S,
+                                       max_bytes=2 * 1024 * 1024, too_large_code="convert_reply_too_large")
+        except HextileClientError as exc:
+            raise self._convert_refusal(exc) from exc
+        if not isinstance(result, dict):
+            raise HextileClientError("Malformed Convert reply from the APP.", kind="other")
+        return result
+
+    def _convert_write(self, path: str, body: Mapping[str, Any], *, lost: str, next_step: str) -> Any:
+        """A write whose reply was lost says so and how to find out; a refusal is passed on as it is."""
+        try:
+            result = self.request_json("POST", path, body, timeout=LONG_OPERATION_TIMEOUT_S, follow_redirects=False,
+                                       max_bytes=2 * 1024 * 1024, too_large_code="convert_reply_too_large")
+            if isinstance(result, dict):
+                return result
+        except HextileClientError as exc:
+            malformed_success = exc.kind == "other" and 200 <= (exc.status_code or 0) < 300
+            untyped_500 = exc.kind == "http" and (exc.status_code or 0) >= 500 and self._reframe_code(exc) is None
+            too_large = exc.kind == "other" and exc.status_code == 413
+            if exc.kind != "app_down" and not malformed_success and not untyped_500 and not too_large:
+                raise self._convert_refusal(exc) from exc
+        except http.client.HTTPException:
+            pass
+        raise HextileClientError(lost, kind="convert_outcome_unknown", code="convert_outcome_unknown",
+                                 next_step=next_step)
+
+    def inspect_sequence_convert(self, body: Mapping[str, Any]) -> Any:
+        return self._convert_read("/api/convert/inspect", body)
+
+    def preview_sequence_convert(self, body: Mapping[str, Any]) -> bytes:
+        """One JPEG of the result."""
+        headers = {**_REQUEST_HEADERS.get(), "X-Hextile-Agent": "mcp", "Accept": "image/jpeg",
+                   "Content-Type": "application/json"}
+        request = urllib.request.Request(self._url("/api/convert/picture"), data=json.dumps(body).encode("utf-8"),
+                                         headers=headers, method="POST")
+        opener = self._opener or urllib.request.urlopen
+        cap = 16 * 1024 * 1024
+        try:
+            with opener(request, timeout=LONG_OPERATION_TIMEOUT_S) as response:
+                data = response.read(cap + 1)
+        except urllib.error.HTTPError as exc:
+            raw = (exc.read(_ERROR_BODY_SNIPPET) or b"").decode("utf-8", "replace")
+            raise self._convert_refusal(HextileClientError(
+                f"HTTP {exc.code} POST /api/convert/picture: {raw}", status_code=exc.code, kind="http",
+                body=raw)) from exc
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+            raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
+        if len(data) > cap or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+            raise HextileClientError("Malformed Convert picture from the APP.", kind="other")
+        return data
+
+    def show_sequence_convert(self, body: Mapping[str, Any]) -> Any:
+        """Send these settings to the page that has the sequence open."""
+        return self._convert_read("/api/convert/show", body)
 
     def convert_sequence(self, body: Mapping[str, Any]) -> Any:
-        """POST /api/convert/requests"""
-        return self._film_write(
-            "/api/convert/requests", body, operation="convert",
-            next_step="Send convert_sequence again with the same request_id and retry true, "
-                      "or read get_sequence_convert_requests.")
+        return self._convert_write(
+            "/api/convert/requests", body, lost="No answer came back, so it is not known whether this was accepted.",
+            next_step="Send exactly the same convert_sequence again with the same request_id: it is never made twice. "
+                      "If the app was closed, open it first.")
 
     def get_sequence_convert_requests(self, body: Mapping[str, Any]) -> Any:
-        """POST /api/convert/requests/read"""
-        return self._film_read("POST", "/api/convert/requests/read", body, max_bytes=2 * 1024 * 1024)
+        return self._convert_read("/api/convert/requests/read", body)
 
     def stop_sequence_convert(self, body: Mapping[str, Any]) -> Any:
-        """POST /api/convert/requests/stop"""
-        return self._film_write(
-            "/api/convert/requests/stop", body, operation="stop",
-            next_step="Read get_sequence_convert_requests to see whether the conversions stopped.")
+        return self._convert_write(
+            "/api/convert/requests/stop", body, lost="No answer came back, so it is not known whether these stopped.",
+            next_step="Read get_sequence_convert_requests with the same request_ids.")
 
     def get_unreal_export_catalog(self) -> Any:
         return self.get_json("/api/renders/unreal-export/catalog")
@@ -9140,8 +9155,9 @@ class Client:
         """POST /api/sequences/create-video: a play-only Sequence over a video file."""
         if type(path) is not str or not path.strip():
             raise HextileClientError("path is required", kind="other", status_code=422)
-        if source_format not in (None, "equirectangular", "fulldome", "flat"):
-            raise HextileClientError("source_format must be equirectangular, fulldome or flat", kind="other", status_code=422)
+        if source_format not in (None, *_VIDEO_SOURCE_FORMATS):
+            raise HextileClientError("source_format must be one of: " + ", ".join(_VIDEO_SOURCE_FORMATS),
+                                     kind="other", status_code=422)
         return self.post_json("/api/sequences/create-video",
                               {"path": path, "name": name, "source_format": source_format},
                               timeout=LONG_OPERATION_TIMEOUT_S)
@@ -9404,6 +9420,9 @@ class Client:
                     public_animated["source"] = public_source
             if public_animated:
                 result["animated"] = public_animated
+        made_by = _made_by_fields(data.get("made_by"))
+        if made_by:
+            result["made_by"] = made_by
         if type(data.get("source_available")) is bool:
             result["source_available"] = data["source_available"]
         tags = data.get("tags")
@@ -11118,6 +11137,20 @@ def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False
         raise exc
     receipt = {"code": code, "message": message, "next_step": next_step}
     raise HextileClientError(message, status_code=exc.status_code, kind="http", receipt=receipt) from exc
+
+
+def _made_by_fields(value: Any) -> Optional[dict[str, Any]]:
+    """Which tool made a sequence and from what; Convert's settings too (detail reads only), to send again changed."""
+    if not isinstance(value, Mapping) or type(value.get("pipeline")) is not str:
+        return None
+    public: dict[str, Any] = {key: value[key] for key in ("pipeline", "request_id") if type(value.get(key)) is str}
+    rows = value.get("sources") if isinstance(value.get("sources"), list) else []
+    pointers = [row["pointer"] for row in rows if isinstance(row, Mapping) and isinstance(row.get("pointer"), Mapping)]
+    public["sources"] = [{key: pointer[key] for key in ("sequence_id", "render_id", "node_id")
+                          if type(pointer.get(key)) is str and len(pointer[key]) <= 128} for pointer in pointers[:16]]
+    if value["pipeline"] == "convert" and isinstance(value.get("settings"), Mapping):
+        public["settings"] = dict(value["settings"])
+    return public
 
 
 def error_payload(exc: BaseException) -> dict[str, Any]:

@@ -785,13 +785,13 @@ def _load_card(card_id: str) -> Optional[dict[str, Any]]:
     }
 
 
-_REFRAME_FILM_REPEATABLE = frozenset({"create_reframe_sequence", "edit_reframe_sequence", "render_reframe",
+_REPEATABLE = frozenset({"create_reframe_sequence", "edit_reframe_sequence", "render_reframe",
                                       "cancel_reframe_render", "convert_sequence", "stop_sequence_convert"})
 
 
 def _annotations(name: str) -> dict[str, bool]:
     notes = _annotations_base(name)
-    if name in _REFRAME_FILM_REPEATABLE:
+    if name in _REPEATABLE:
         notes = {**notes, "idempotentHint": True}  # the same request_id returns the first answer
     return notes
 
@@ -2791,12 +2791,14 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "create_video_sequence",
         "Use to import a video file as a play-only Sequence that plays the file in place. Pass path "
-        "(absolute); name and source_format (equirectangular for 360, fulldome for dome, or flat) optional. "
+        "(absolute); name optional. Without source_format a 2:1 picture is read as 360, a square one as a dome, any other as "
+        "flat; send it for an Angular dome (fulldome_angular) or a 4:3 cube cross (cubemap_cross). "
         "Frame-only tools refuse it; use make_sequence_working_copy for an editable frame Sequence.",
         {
             "path": {"type": "string", "minLength": 1, "description": "Absolute path to a video file"},
             "name": {"type": "string", "minLength": 1, "maxLength": 120},
-            "source_format": {"type": "string", "enum": ["equirectangular", "fulldome", "flat"]},
+            "source_format": {"type": "string",
+                              "enum": ["equirectangular", "fulldome", "fulldome_angular", "cubemap_cross", "flat"]},
         },
         required=["path"],
     ),
@@ -2866,7 +2868,8 @@ TOOLS: list[dict[str, Any]] = [
         "get_sequence",
         "Use to check a sequence. Pass sequence_id; returns bounded status without frames, plus kind "
         "(frames, video or animated), format, duration_s, layout, animated and source_available when the app "
-        "reports them. Never pass a seq_ id to get_status.",
+        "reports them, and made_by for a sequence another tool made (for a conversion, the settings to send again). "
+        "Never pass a seq_ id to get_status.",
         {
             "sequence_id": {
                 "type": "string",
@@ -5126,98 +5129,118 @@ _REFRAME_FILM_TOOLS = [
     ),
 ]
 
-# Convert tools (T7.2): sequence conversion through /api/convert.
-_CV_TARGETS = ["equirectangular", "fulldome", "fulldome_angular", "cubemap_cross"]
-_CV_SOURCE_FORMATS = [*_CV_TARGETS, "flat"]
+# Convert (T7.2): a sequence in one projection made into a new one in another, through /api/convert.
+# Only the shapes are stated here; which settings a pair has, and every value, are judged by the app in its own words.
 _CV_REQUEST_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{8,100}$",
-                  "description": "Your own id for this request; 8 to 100 letters, digits, _ or -."}
-_CV_FRAME_RATE = {"type": "object", "additionalProperties": False,
-                  "properties": {"num": {"type": "integer", "minimum": 1}, "den": {"type": "integer", "minimum": 1}},
-                  "required": ["num", "den"], "description": "Exact frame rate."}
-_CV_SETTINGS = {
-    "type": "object", "additionalProperties": False,
-    "properties": {
-        "yaw": {"type": "number"}, "pitch": {"type": "number"}, "roll": {"type": "number"},
-        "coverage": {"type": "number"}, "tilt": {"type": "number"}, "fov": {"type": "number"},
-        "dome_type": {"type": "string", "enum": ["fulldome", "fulldome_angular"]},
-        "background": {"type": "string", "description": "Colour like #000000."},
-    },
-}
-_CV_OUTPUT = {
-    "type": "object", "additionalProperties": False,
-    "properties": {
-        "size": {"type": "integer"}, "format": {"type": "string", "enum": ["MP4", "PNG", "JPG", "EXR"]},
-        "quality": {"type": ["string", "number"]}, "video": {"type": "object"},
-        "name": {"type": "string"},
-    },
+                  "description": "An id you make up: 8 to 100 letters, digits, _ or -."}
+_CV_REQUEST_IDS = {"type": "array", "minItems": 1, "maxItems": 200, "items": _CV_REQUEST_ID}
+_CV_SEQUENCE_ID = {"type": "string", "minLength": 1, "maxLength": 200}
+_CV_DOME_TYPE = {"type": "string", "enum": ["fulldome", "fulldome_angular"],
+                 "description": "fulldome is Domemaster; fulldome_angular is Angular"}
+
+
+def _cv_degrees(low: int, high: int, what: str) -> dict[str, Any]:
+    return {"type": "number", "minimum": low, "maximum": high, "description": what}
+
+
+_CV_ABOUT = {
+    "sequence_id": _CV_SEQUENCE_ID,
+    "target": {"type": "string", "enum": ["equirectangular", "fulldome", "cubemap_cross"],
+               "description": "What to make: a 360, a dome (Angular is settings.dome_type) or a 4:3 cube cross"},
+    "source_format": {"type": "string", "enum": ["equirectangular", "fulldome", "fulldome_angular", "cubemap_cross", "flat"],
+                      "description": "What to read the source as. Left out: as the open page shows it, else as saved. "
+                                     "Send it for a frame folder that is a cube cross or a dome"},
+    "frame_rate": {"type": "object", "additionalProperties": False, "required": ["num"],
+                   "properties": {"num": {"type": "integer", "minimum": 1}, "den": {"type": "integer", "minimum": 1, "default": 1}},
+                   "description": "Used only when the sequence never saved a rate (inspect: rate_saved false); else 30"},
+    "settings": {
+        "type": "object", "additionalProperties": False,
+        "description": "Only the controls this source and target have (inspect lists them); the rest keep their start",
+        "properties": {
+            "yaw": _cv_degrees(-180, 180, "Turn. Flat source: Rotate Y"),
+            "pitch": _cv_degrees(-90, 90, "From a dome, and between 360 and cube cross. Flat source: Rotate X, positive looks down"),
+            "roll": _cv_degrees(-180, 180, "Roll. Flat source: Rotate Z"),
+            "tilt": _cv_degrees(-90, 90, "360 or cube cross to a dome: positive leans the dome toward the front"),
+            "coverage": _cv_degrees(90, 270, "Degrees the dome covers: the source dome's, or the new dome's"),
+            "fov": _cv_degrees(5, 170, "Flat source: field of view across its longer side"),
+            "dome_type": _CV_DOME_TYPE,
+            "background": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$",
+                           "description": "Colour where the source has no picture; starts black"},
+        }},
+    "output": {
+        "type": "object", "additionalProperties": False,
+        "description": "What to write; anything left out starts as in the app's window",
+        "properties": {
+            "size": {"type": "integer", "description": "Width of a 360, diameter of a dome, one face of a cube cross"},
+            "format": {"type": "string", "enum": ["MP4", "PNG", "JPG", "EXR"], "description": "EXR only from an EXR sequence"},
+            "quality": {"type": ["string", "integer"], "description": "MP4: Standard, High or Max. JPG: 1 to 100"},
+            "video": {"type": "object", "description": "MP4 only: codec, encoder, rate_control, quality, bitrate, advanced"},
+            "name": {"type": "string", "maxLength": 200},
+        }},
 }
 _CV_SHOWN = {
     "type": "object", "additionalProperties": False,
-    "properties": {
-        "dome_type": {"type": "string", "enum": ["fulldome", "fulldome_angular"]},
-        "coverage": {"type": "number"}, "yaw": {"type": "number"}, "pitch": {"type": "number"},
-        "roll": {"type": "number"},
-    },
-}
-_CV_INSPECT_PROPS = {
-    "sequence_id": {"type": "string", "minLength": 1, "maxLength": 128},
-    "source_format": {"type": "string", "enum": _CV_SOURCE_FORMATS},
-    "frame_rate": _CV_FRAME_RATE,
-    "target": {"type": "string", "enum": _CV_TARGETS},
-    "settings": _CV_SETTINGS, "output": _CV_OUTPUT, "shown": _CV_SHOWN,
-    "exact": {"type": "boolean"},
+    "description": "How a page shows the sequence now: starting values only. convert_sequence does not take it; use settings",
+    "properties": {"dome_type": _CV_DOME_TYPE,
+                   **{key: {"type": "number"} for key in ("coverage", "yaw", "pitch", "roll")}},
 }
 _CONVERT_TOOLS = [
     _tool_def(
         "inspect_sequence_convert",
-        "Use to see whether a sequence can be converted to another 360 format, and with which settings. Returns ready or the reason, the valid targets, each control with its range and start, the full settings and the output it would use. Changes nothing. Next: preview_sequence_convert, then convert_sequence.",
-        {**_CV_INSPECT_PROPS, "sequence_id": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "Use to see whether a sequence can be converted (360, dome, cube cross; a flat picture as source) and what would run. "
+        "Pass sequence_id for its targets; add target for the controls with range and start, full settings and output, and why "
+        "any choice is off. ready false carries reason {code, message, next}. exact true reads a video through once "
+        "(seconds, long for a long video) for the exact frame count and size on disk. Changes nothing. Next: preview_sequence_convert.",
+        {**_CV_ABOUT, "shown": _CV_SHOWN, "exact": {"type": "boolean", "default": False}},
         required=["sequence_id"],
     ),
     _tool_def(
         "preview_sequence_convert",
-        "Use to look at one converted picture before converting. Returns a JPEG of the result at at_s. show true also puts these settings on the open page when Watch is on; the picture comes back either way. Changes nothing.",
-        {**{k: v for k, v in _CV_INSPECT_PROPS.items() if k != "exact"},
-         "at_s": {"type": "number", "minimum": 0},
-         "width": {"type": "integer", "minimum": 256, "maximum": 2048},
+        "Use to look at one picture of the result before converting; needs no open page. Pass sequence_id and target. An early "
+        "at_s is quick; one near the end of a long video is slow. show true also sends the settings to the open page (Watch on); "
+        "if that is refused the picture still comes back, with why. Changes no sequence. Next: convert_sequence.",
+        {**_CV_ABOUT, "shown": _CV_SHOWN,
+         "at_s": {"type": "number", "minimum": 0, "default": 0, "description": "Time in the source, in seconds"},
+         "width": {"type": "integer", "minimum": 256, "maximum": 2048, "default": 1024},
          "show": {"type": "boolean", "default": False}},
-        required=["sequence_id"],
+        required=["sequence_id", "target"],
     ),
     _tool_def(
         "convert_sequence",
-        "Use to convert a sequence to another format as a NEW sequence; the source is never changed. Shortest call: sequence_id, target and a request_id you make up (8 to 100 letters, digits, _ or -). The same request_id again returns the same request, never a second one. Runs one at a time in the order sent. Next: get_sequence_convert_requests.",
-        {"sequence_id": {"type": "string", "minLength": 1, "maxLength": 128},
-         "target": {"type": "string", "enum": _CV_TARGETS},
-         "request_id": _CV_REQUEST_ID,
-         "source_format": {"type": "string", "enum": _CV_SOURCE_FORMATS},
-         "frame_rate": _CV_FRAME_RATE, "settings": _CV_SETTINGS, "output": _CV_OUTPUT,
-         "retry": {"type": "boolean"}},
+        "Use to convert a sequence into a NEW sequence; the source is never changed. sequence_id, target and a request_id "
+        "you make up are enough. Send as many as you like without waiting: the app runs them one at a time. The same call with the "
+        "same request_id is never made twice, so repeat it after a lost reply or reading_source. "
+        "Next: get_sequence_convert_requests. Card: get_guide(name=\"hextile.edit.convert\").",
+        {**_CV_ABOUT, "request_id": _CV_REQUEST_ID,
+         "retry": {"type": "boolean", "default": False,
+                   "description": "true only asks for a request already accepted and never starts one; seldom needed"}},
         required=["sequence_id", "target", "request_id"],
     ),
     _tool_def(
         "get_sequence_convert_requests",
-        "Use to follow conversions. Pass request_ids (many at once), or sequence_id, or nothing for all that run or wait. wait_s up to 25 waits for the next one to settle. detail true adds the accepted settings.",
-        {"request_ids": {"type": "array", "minItems": 1, "maxItems": 200,
-                         "items": {"type": "string", "minLength": 1, "maxLength": 128}},
-         "sequence_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "Use to follow conversions. Pass request_ids (up to 200), or one sequence_id, or neither for all that run or wait. One "
+        "short row each, in the order asked: state, frames_done of frame_count, seconds_left, result_sequence_id once it exists, "
+        "or code and reason; an id never seen is unknown. wait_s 25 returns early when one ends. detail true adds the settings. "
+        "project names the open project: ids belong to it.",
+        {"request_ids": _CV_REQUEST_IDS, "sequence_id": _CV_SEQUENCE_ID,
          "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 0},
          "detail": {"type": "boolean", "default": False}},
     ),
     _tool_def(
         "stop_sequence_convert",
-        "Use to stop conversions by request_id. A stopped MP4 leaves nothing; stopped frames leave a shorter sequence. Next: get_sequence_convert_requests.",
-        {"request_ids": {"type": "array", "minItems": 1, "maxItems": 200,
-                         "items": {"type": "string", "minLength": 1, "maxLength": 128}}},
+        "Use to stop conversions that run or wait, by request_ids. A stopped MP4 leaves nothing; stopped frames keep those "
+        "already made as a shorter sequence. One that already ended is unchanged. Returns the same short rows.",
+        {"request_ids": _CV_REQUEST_IDS},
         required=["request_ids"],
     ),
 ]
+_CONVERT_TOOL_NAMES = frozenset(tool["name"] for tool in _CONVERT_TOOLS)
 
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
 TOOLS.extend(_REFRAME_FILM_TOOLS)
 TOOLS.extend(_CONVERT_TOOLS)
-_CONVERT_TOOL_NAMES = frozenset({tool["name"] for tool in _CONVERT_TOOLS})
 assert {t["name"] for t in TOOLS} == set(TOOL_NAMES)
 assert _READ_ONLY | _MUTATING == set(TOOL_NAMES)
 assert _BATCH_TOOLS <= set(TOOL_NAMES)
@@ -5509,7 +5532,7 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
             value = payload.get("sequence_id") or value
     elif name in {"create_sequence", "create_video_sequence"} and isinstance(payload, Mapping):
         kind, value = "sequence", payload.get("sequence_id")
-    elif name in _REFRAME_FILM_TOOL_NAMES:
+    elif name in _REFRAME_FILM_TOOL_NAMES or name in _CONVERT_TOOL_NAMES:
         kind, value = "sequence", args.get("sequence_id")
         if value is None and isinstance(payload, Mapping):
             value = payload.get("sequence_id")
@@ -5653,6 +5676,27 @@ def _view_label(view: Any) -> str:
     return str(view)
 
 
+_CONVERT_ROW = ("request_id", "state", "sequence_id", "source_name", "target", "place_in_line", "frames_done",
+                "frame_count", "seconds_left", "code", "reason")
+
+
+def _convert_short(reply: Any) -> Any:
+    """Convert's rows without their settings. The result's id only once there is a result."""
+    if not isinstance(reply, dict) or not isinstance(reply.get("requests"), list):
+        return reply
+    rows = []
+    for row in reply["requests"]:
+        short = {key: row[key] for key in _CONVERT_ROW if row.get(key) is not None}
+        if row.get("state") == "unknown":
+            short = {"request_id": row.get("request_id"), "state": "unknown"}
+        elif row.get("result_exists") is True:
+            short["result_sequence_id"] = row.get("result_sequence_id")
+        elif row.get("state") in ("finished", "stopped"):
+            short["result_exists"] = False
+        rows.append(short)
+    return {**reply, "requests": rows}
+
+
 def _look_pictures(reply: Any, labels: list[str]) -> list[_McpImage]:
     images = reply.get("images") if isinstance(reply, dict) else None
     if not isinstance(images, list) or len(images) != len(labels):
@@ -5723,14 +5767,7 @@ _CLOSED_ARGUMENT_KEYS = {
     "render_reframe": frozenset({"preflight_id", "request_id", "retry"}),
     "get_reframe_render": frozenset({"request_id"}),
     "cancel_reframe_render": frozenset({"request_id"}),
-    "inspect_sequence_convert": frozenset({"sequence_id", "source_format", "frame_rate", "target", "settings",
-                                           "output", "shown", "exact"}),
-    "preview_sequence_convert": frozenset({"sequence_id", "source_format", "frame_rate", "target", "settings",
-                                           "output", "shown", "at_s", "width", "show"}),
-    "convert_sequence": frozenset({"sequence_id", "target", "request_id", "source_format", "frame_rate",
-                                   "settings", "output", "retry"}),
-    "get_sequence_convert_requests": frozenset({"request_ids", "sequence_id", "wait_s", "detail"}),
-    "stop_sequence_convert": frozenset({"request_ids"}),
+    **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _CONVERT_TOOLS},
     "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed",
                            "expected_current"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
@@ -5762,90 +5799,17 @@ _CLOSED_ARGUMENT_KEYS = {
 _TOOL_REQUIRED = {tool["name"]: frozenset(tool["inputSchema"].get("required", ())) for tool in TOOLS}
 
 
-def _convert_number(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
-
-
 def _validate_convert_args(name: str, args: Mapping[str, Any]) -> None:
-    """Check the closed Convert shapes that host-side schema validation would catch."""
-    invalid: list[str] = []
-    if name in _CONVERT_TOOL_NAMES:
-        if "request_id" in args:
-            value = args["request_id"]
-            if type(value) is not str or re.fullmatch(r"[A-Za-z0-9_-]{8,100}", value) is None:
-                invalid.append("request_id")
-        if "sequence_id" in args:
-            value = args["sequence_id"]
-            if type(value) is not str or not 1 <= len(value) <= 128:
-                invalid.append("sequence_id")
-        if "target" in args and args["target"] not in _CV_TARGETS:
-            invalid.append("target")
-        if "source_format" in args and args["source_format"] not in _CV_SOURCE_FORMATS:
-            invalid.append("source_format")
-        for flag in ("retry", "exact", "show", "detail"):
-            if flag in args and type(args[flag]) is not bool:
-                invalid.append(flag)
-        if "at_s" in args and (not _convert_number(args["at_s"]) or args["at_s"] < 0):
-            invalid.append("at_s")
-        if "width" in args and (type(args["width"]) is not int or not 256 <= args["width"] <= 2048):
-            invalid.append("width")
-        if "wait_s" in args and (type(args["wait_s"]) is not int or not 0 <= args["wait_s"] <= 25):
-            invalid.append("wait_s")
-        if "frame_rate" in args:
-            rate = args["frame_rate"]
-            if (type(rate) is not dict or set(rate) != {"num", "den"}
-                    or any(type(v) is not int or not 1 <= v <= 1000000 for v in rate.values())):
-                invalid.append("frame_rate")
-        if "settings" in args:
-            settings = args["settings"]
-            allowed = {"yaw", "pitch", "roll", "coverage", "tilt", "fov", "dome_type", "background"}
-            if type(settings) is not dict or not set(settings) <= allowed:
-                invalid.append("settings")
-            else:
-                for key, value in settings.items():
-                    if key == "dome_type" and value not in {"fulldome", "fulldome_angular"}:
-                        invalid.append("settings")
-                    elif key == "background" and type(value) is not str:
-                        invalid.append("settings")
-                    elif key not in {"dome_type", "background"} and not _convert_number(value):
-                        invalid.append("settings")
-        if "output" in args:
-            output = args["output"]
-            allowed = {"size", "format", "quality", "video", "name"}
-            if type(output) is not dict or not set(output) <= allowed:
-                invalid.append("output")
-            else:
-                for key, value in output.items():
-                    if key == "size" and type(value) is not int:
-                        invalid.append("output")
-                    elif key == "format" and value not in {"MP4", "PNG", "JPG", "EXR"}:
-                        invalid.append("output")
-                    elif key == "quality" and not (_convert_number(value) or type(value) is str):
-                        invalid.append("output")
-                    elif key == "video" and type(value) is not dict:
-                        invalid.append("output")
-                    elif key == "name" and type(value) is not str:
-                        invalid.append("output")
-        if "shown" in args:
-            shown = args["shown"]
-            allowed = {"dome_type", "coverage", "yaw", "pitch", "roll"}
-            if type(shown) is not dict or not set(shown) <= allowed:
-                invalid.append("shown")
-            else:
-                for key, value in shown.items():
-                    if key == "dome_type" and value not in {"fulldome", "fulldome_angular"}:
-                        invalid.append("shown")
-                    elif key != "dome_type" and not _convert_number(value):
-                        invalid.append("shown")
-        if "request_ids" in args:
-            ids = args["request_ids"]
-            if (type(ids) is not list or not 1 <= len(ids) <= 200
-                    or any(type(item) is not str or not 1 <= len(item) <= 128 for item in ids)):
-                invalid.append("request_ids")
-    if invalid:
-        raise HextileClientError(f"Invalid Convert arguments: {', '.join(sorted(set(invalid)))}",
-                                 kind="other", status_code=422, code="invalid_arguments",
-                                 next_step="Pass only the documented convert arguments with valid values.")
+    """Missing fields and the form of request ids. Every other value is judged by the app, in its own words."""
+    ids = args.get("request_ids", [])
+    ids = [*(ids if type(ids) is list else [ids]), *([args["request_id"]] if "request_id" in args else [])]
+    missing = sorted(_TOOL_REQUIRED[name] - args.keys())
+    if missing:
+        raise HextileClientError("Missing arguments: " + ", ".join(missing), kind="other", status_code=422,
+                                 code="invalid_arguments", next_step="Send them too.")
+    if any(type(value) is not str or re.fullmatch(_CV_REQUEST_ID["pattern"], value) is None for value in ids):
+        raise HextileClientError("A request id is 8 to 100 letters, digits, _ or -.", kind="other", status_code=422,
+                                 code="invalid_arguments", next_step="Correct it and send again.")
 
 
 def _validate_reframe_args(name: str, args: dict[str, Any]) -> None:
@@ -7953,68 +7917,42 @@ class HextileMcpServer:
         return self.client.cancel_reframe_render(args["request_id"])
 
     def _inspect_sequence_convert(self, args: dict[str, Any]) -> Any:
-        return self.client.inspect_sequence_convert({key: args[key] for key in (
-            "sequence_id", "source_format", "frame_rate", "target", "settings", "output", "shown", "exact")
-            if key in args})
+        return self.client.inspect_sequence_convert(args)
 
     def _preview_sequence_convert(self, args: dict[str, Any]) -> Any:
-        body = {key: args[key] for key in ("sequence_id", "source_format", "frame_rate", "target", "settings",
-                                           "output", "shown") if key in args}
-        request = dict(body)
-        if "at_s" in args:
-            request["at_s"] = args["at_s"]
-        if "width" in args:
-            request["width"] = args["width"]
-        picture = self.client.preview_sequence_convert(request)
-        if not isinstance(picture, (bytes, bytearray)) or not picture.startswith(b"\xff\xd8"):
-            raise HextileClientError("Invalid convert preview from APP", kind="other")
-        image = _McpImage(bytes(picture), "image/jpeg", "Converted picture preview.")
-        text = None
-        if args.get("show") is True:
-            try:
-                self.client.show_sequence_convert(body)
-                text = "Shown in the app."
-            except HextileClientError as exc:
-                detail = exc.receipt.get("detail") if isinstance(exc.receipt, Mapping) else None
-                if not isinstance(detail, Mapping):
-                    raise
-                message = detail.get("message") or str(exc)
-                nxt = detail.get("next")
-                text = str(message) + (f" {nxt}" if nxt else "")
-        return [image, text] if text is not None else image
+        body = {key: value for key, value in args.items() if key != "show"}
+        picture = _McpImage(self.client.preview_sequence_convert(body), "image/jpeg",
+                            f"The result at {args.get('at_s', 0):g} s.")
+        if args.get("show") is not True:
+            return picture
+        for key in ("at_s", "width"):
+            body.pop(key, None)
+        try:
+            shown = {"shown": True, **self.client.show_sequence_convert(body)}
+        except HextileClientError as exc:  # the picture is made: it comes back whatever became of show
+            refused = error_payload(exc)
+            shown = {"shown": False, "code": refused.get("code"), "message": refused["error"],
+                     "next": refused.get("next_step")}
+        return [picture, json.dumps(shown)]
 
     def _convert_sequence(self, args: dict[str, Any]) -> Any:
-        return self.client.convert_sequence({key: args[key] for key in (
-            "sequence_id", "target", "request_id", "source_format", "frame_rate", "settings", "output", "retry")
-            if key in args})
+        return self.client.convert_sequence(args)
 
     def _get_sequence_convert_requests(self, args: dict[str, Any]) -> Any:
-        body = {key: args[key] for key in ("request_ids", "sequence_id", "detail") if key in args}
-        wait_s = args.get("wait_s", 0)
-        if type(wait_s) is not int or not 0 <= wait_s <= 25:
-            raise HextileClientError("wait_s must be an integer from 0 to 25", kind="other", status_code=422,
-                                     code="invalid_arguments", next_step="Pass wait_s as an integer from 0 to 25.")
-        if wait_s:
-            body["wait_s"] = wait_s
-        reply = self.client.get_sequence_convert_requests(body)
-        if not isinstance(reply, dict):
-            raise HextileClientError("Invalid convert requests response from APP", kind="other")
-        if args.get("detail") is True:
-            return reply
-        rows = reply.get("requests")
-        if not isinstance(rows, list):
-            raise HextileClientError("Invalid convert requests response from APP", kind="other")
-        short: list[dict[str, Any]] = []
-        for row in rows:
-            if not isinstance(row, Mapping):
-                continue
-            short.append({key: row[key] for key in (
-                "request_id", "state", "frames_done", "frame_count", "seconds_left",
-                "result_sequence_id", "code", "reason") if key in row and row[key] is not None})
-        return {"project": reply.get("project"), "requests": short}
+        body = {key: value for key, value in args.items() if key != "detail"}
+        # One waiting read at a time, so a stop always finds a free worker; another answers at once.
+        waits = bool(body.get("wait_s")) and self._wait_lock.acquire(blocking=False)
+        if not waits:
+            body.pop("wait_s", None)
+        try:
+            reply = self.client.get_sequence_convert_requests(body)
+        finally:
+            if waits:
+                self._wait_lock.release()
+        return reply if args.get("detail") is True else _convert_short(reply)
 
     def _stop_sequence_convert(self, args: dict[str, Any]) -> Any:
-        return self.client.stop_sequence_convert({"request_ids": args["request_ids"]})
+        return _convert_short(self.client.stop_sequence_convert(args))
 
     def _look_one(self, render_id: str, node_id: str, view: dict[str, float], label: str) -> _McpImage:
         reply = self.client.look_at_render(render_id, {"node_id": node_id, "views": [view], "size": 768})

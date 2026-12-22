@@ -119,12 +119,13 @@ def test_descriptions():
         for word in ("kind", "format", "duration_s"):
             assert word in listed[name]
     video = listed["create_video_sequence"]
-    assert "flat" in video and "fulldome" in video and "format_unavailable" in video
+    assert "flat" in video and "fulldome" in video and "cubemap_cross" in video
 
 
-def test_client_accepts_flat_source_format():
+def test_client_accepts_the_apps_source_formats():
     c = Client.__new__(Client)
     c.post_json = lambda path, body, timeout=None: body
-    assert c.create_video_sequence("/a.mp4", None, "flat")["source_format"] == "flat"
+    for source_format in ("flat", "fulldome_angular", "cubemap_cross"):
+        assert c.create_video_sequence("/a.mp4", None, source_format)["source_format"] == source_format
     with pytest.raises(HextileClientError):
-        c.create_video_sequence("/a.mp4", None, "cubemap_cross")
+        c.create_video_sequence("/a.mp4", None, "cylindrical")
