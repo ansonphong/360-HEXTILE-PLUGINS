@@ -33,6 +33,7 @@ Full one-line index with arguments: `get_guide(name="recipes")`; long examples: 
 13. Find renders or prompts → `list_runs`, `search_library_prompts`, `list_sequences`.
 14. Export a render file → `preflight_file_export` then `export_render_file`.
 15. Settings, GPU, models, license → `get_app_preferences`, `get_gpu_diagnostics`, `get_model_readiness`, `get_license_status`.
+16. Reframe a film from a 360 render, or adjust a camera move and re-render → recipes in `get_guide(name="recipes")`, full chain in `recipes-detail` "Reframe film"; camera work and styles in the card `get_guide(name="technique.reframe-film")`.
 
 Drive **360 Hextile** (desktop app) while it is running on this machine. Tools talk to `http://127.0.0.1:8000` through the `hextile` MCP server. **The server owns config authority** — merge, `HextileConfig` validation, and queueing happen in the app, not in this plugin.
 

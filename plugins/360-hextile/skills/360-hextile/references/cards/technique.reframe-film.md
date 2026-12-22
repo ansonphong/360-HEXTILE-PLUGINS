@@ -1,0 +1,85 @@
+# technique.reframe-film
+kind: technique
+synopsis: Turn a finished 360 render into a short reframe film with elegant pans and zooms: survey the sphere, pick three or four subjects, build smooth camera keys, check the moves, and render; with four styles and the order of authority.
+
+A moving flat camera over one finished 360 render version. Read
+`get_guide(name="hextile.reframe")` for framing one still pose; pan, tilt and
+field of view are the camera's turn, tilt and zoom.
+
+## The request
+
+> "Look around this image and make a 30-second reframe video of the major
+> places of interest, with elegant pans and zooms and nice framing."
+
+## Worked example
+
+| Step | Call | What comes back, and what the agent decides |
+|---|---|---|
+| 1 | `get_live_context(view="focus")` | The open render and the version on screen. `look_at_render` and Create name that version; after Create, calls name the animated sequence and its revision. Whether this licence can key comes with this step |
+| 2 | `get_guide(name="technique.reframe-film")` | This camera-work card |
+| 3 | `list_reframe_shots` (none saved here), then `look_at_render`, views `panorama` and `around` | The whole sphere, labelled by direction. Candidates: temple, sun, twin towers, golden ring, pyramid |
+| 4 | `look_at_render`, four close views, `aspect [16, 9]`, `width` 1920 | Each subject in the film's shape. Yaw, pitch and field of view are pan, tilt and zoom, so a good view **is** a camera pose. The sun is dropped: nothing to settle on |
+| 5 | `create_reframe_sequence` | From that exact version, with one 1920 × 1080 camera, 30 fps and a 30-second range. Returns the sequence id, camera id and revision 1. Whether this licence can key came with step 1 |
+| 6 | `edit_reframe_sequence`, one batch | Every pose smooth: wide on the temple, pushing in until 7 s; towers; ring at yaw 182, across the seam; pyramid at 278, not −82; then a slow push to the end. Close views keep moving in gently and never freeze |
+| 7 | `look_at_reframe` | Every close view is too tight: the tops are cut off. The move list says the first turn is 99° in 3.5 s, about 0.8 frame-widths a second, twice the others |
+| 8 | `edit_reframe_sequence`, then `look_at_reframe` | All four are framed wider and tilted up; the first turn gets 5.5 s. Every turn now peaks near 0.4. Two rounds at most |
+| 9 | `preflight_reframe_render`, `render_reframe`, with `width` 640 set in preflight | A small normal film, only if the agent can watch video. Trashed afterwards |
+| 10 | `look_at_reframe` if anything changed, `preflight_reframe_render` (MP4, whole range), then `render_reframe` | `get_reframe_render` until done: 900 frames at the camera's own 1920 × 1080 |
+| 11 | Reply | The film, its file, the animated sequence to adjust by hand, and what is still weak |
+
+If a close view in step 4 is soft or broken, the agent **asks** before repairing
+it with the existing Spot or Tiles edits, because that changes the user's
+render. After an approved repair it waits until the new version is finished,
+looks again, and uses that version from there on. On Standard it says before
+step 5 that a moving camera is Pro (no keyframes; a fixed camera still renders),
+and offers a fixed shot.
+
+## Starting advice
+
+- Three or four subjects in 30 seconds when they lie all round the sphere, up to
+  six when they are close together. Fewer, shown well, beats everything.
+- Travel one way round and keep yaw counting that way (278, not −82). Open wide
+  to say where we are; end on the strongest view.
+- Keep turns under about half a frame-width a second at their fastest. That is a
+  starting estimate; the trials set the real number. If a place is too far to
+  reach in time, Cut to it.
+- Keep poses smooth: ease into and out of every move, with no sharp corners in
+  pan, tilt or field of view.
+- On a still, settle into a slow push or drift of 2 to 3 seconds: a full Stop
+  looks frozen.
+- Yaw, pitch and FOV arrive together. Roll stays 0 unless asked. Cut only on
+  purpose.
+- Zoom for a reason, and not past the sharpest FOV the reply gives.
+- Past about 100° use a stereographic camera. Projection belongs to a camera and
+  is not keyed.
+- Leave room around the subject and ahead of the movement. Keep the poles out of
+  frame.
+- For a render source, call `list_reframe_shots` before choosing subjects. If
+  there are saved shots, start from them: they are the places this person cares
+  about.
+- A vertical film is framed again, never cropped from the wide one.
+
+## Styles
+
+The card names a few styles, each with its shape, length, pace and how it moves,
+so "make a reel" or "a slow tour" picks a style rather than a guess. Every
+number is a starting estimate that the trials set:
+
+| Style | Shape and length | Pace | Moves |
+|---|---|---|---|
+| Social reel | 9:16, 15–30 s | 3–6 shots of 2–4 s; the strongest view within the first second | Quick eased turns or Cuts between shots, a small push in each, subject kept in the centre band of the frame |
+| Slow tour | 16:9, 45 s to several minutes | One continuous move, few keys | A slow pan of about 0.1–0.2 frame-widths a second, wide field of view, gentle ease, no Cuts |
+| Reveal | Any shape, 8–20 s | One subject | Start wide or turned away, one long push or turn onto it, settle |
+| Loop | Any shape, any length; a still | Even | The camera path closes: the last pose matches the first up to whole turns of yaw, and the motion matches across the end. Loop seam check: the agent looks at the last and first frames together |
+
+A shot's length includes its turn.
+
+## Authority, style choice and preferences
+
+Order of authority: what the person says now, then their saved preferences, then
+the style's row, then the general advice above (so a reel opens on its strongest
+view). The worked example above is a slow tour shortened to 30 seconds.
+
+An agent with no style named picks one from the request's words and the shape
+asked for, and says which it picked. A preference saved with
+`save_agent_preferences` (for example "my reels are 20 s") is used next time.
