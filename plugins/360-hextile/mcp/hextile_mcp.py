@@ -4992,8 +4992,8 @@ _RF_EDIT = {"type": "object", "properties": {"op": {"type": "string", "minLength
                 "delete_key {camera_id, lane, key_id}; set_ease {camera_id, lane, key_id, ease}. Cameras: "
                 "add_camera {name?, projection?, pan?, tilt?, roll?, fov?, frame?}; rename_camera {camera_id, name}; "
                 "delete_camera {camera_id}; set_frame {camera_id, width, height} (9:16 is 1080x1920); "
-                "set_range {start, end}. Lanes are pan, tilt, roll, fov; time is an exact string: whole seconds \"15\" or a "
-                "fraction \"31/2\" (never a decimal such as 15.5). Eases: smooth (default), linear, ease-in, ease-out, ease-in-out, hold.")}
+                "set_range {start, end}. Lanes are pan, tilt, roll, fov (negative tilt looks up, as look_at_render pitch); each lane keeps its own keys, so move or delete a pose lane by lane; time is an exact string: whole seconds \"15\" or a "
+                "fraction \"31/2\" (never a decimal such as 15.5). Eases: smooth, linear, ease-in, ease-out, ease-in-out, hold; a lane's first key is smooth, a later key sent without ease keeps the curve's current shape (often linear), so send ease to choose.")}
 _REFRAME_FILM_TOOL_NAMES = frozenset({
     "create_reframe_sequence", "get_reframe_sequence", "edit_reframe_sequence", "look_at_reframe",
     "preflight_reframe_render", "render_reframe", "get_reframe_render", "cancel_reframe_render",
