@@ -9308,10 +9308,25 @@ class Client:
         duration = data.get("duration_s")
         if type(duration) in (int, float) and math.isfinite(duration) and duration > 0:
             result["duration_s"] = duration
-        if type(data.get("layout")) is str and data["layout"]:
-            result["layout"] = data["layout"]
-        if isinstance(data.get("animated"), dict):
-            result["animated"] = data["animated"]
+        storage = data.get("storage")
+        layout = storage.get("layout") if isinstance(storage, dict) else data.get("layout")
+        if type(layout) is str and layout:
+            result["layout"] = layout
+        if type(data.get("animated_kind")) is str and data["animated_kind"]:
+            result["animated_kind"] = data["animated_kind"]
+        animated = data.get("animated")
+        if isinstance(animated, dict):
+            public_animated: dict[str, Any] = {}
+            if type(animated.get("kind")) is str:
+                public_animated["kind"] = animated["kind"]
+            source = animated.get("source")
+            if isinstance(source, dict):
+                public_source = {key: source[key] for key in ("render_id", "node_id", "sequence_id")
+                                 if type(source.get(key)) is str and len(source[key]) <= 128}
+                if public_source:
+                    public_animated["source"] = public_source
+            if public_animated:
+                result["animated"] = public_animated
         if type(data.get("source_available")) is bool:
             result["source_available"] = data["source_available"]
         tags = data.get("tags")
