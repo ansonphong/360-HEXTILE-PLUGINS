@@ -176,3 +176,21 @@ def test_unknown_arguments_rejected_before_native_call():
     assert server.call_tool("get_reframe_render", {"request_id": RID, "extra": 1})["isError"] is True
     assert server.call_tool("look_at_reframe", {"sequence_id": SEQ, "view": "moments", "bogus": 1})["isError"] is True
     assert _native(calls) == []
+
+
+def test_create_merges_one_read_and_survives_a_failed_read():
+    view = {"sequence_id": SEQ, "revision": 0, "reframe": [{"id": "cam1"}, {"id": "cam2"}],
+            "source": SOURCE, "source_token": "tok", "can_key": True}
+    created = {"sequence_id": SEQ, "revision": 0}
+    server, _, calls = _server({("POST", f"{BASE}/sequences"): _json(created),
+                                ("GET", f"{BASE}/sequences/{SEQ}"): _json(view)})
+    got = _payload(server.call_tool("create_reframe_sequence", {"request_id": RID, "source": SOURCE}))
+    assert got == {**created, "camera_ids": ["cam1", "cam2"], "source": SOURCE, "source_token": "tok",
+                   "can_key": True}
+    assert [c["method"] for c in _native(calls)] == ["POST", "GET"]
+    server, _, _ = _server({("POST", f"{BASE}/sequences"): _json(created),
+                            ("GET", f"{BASE}/sequences/{SEQ}"): "down"})
+    result = server.call_tool("create_reframe_sequence", {"request_id": RID, "source": SOURCE})
+    assert result["isError"] is False
+    got = _payload(result)
+    assert got["sequence_id"] == SEQ and "get_reframe_sequence" in got["note"]

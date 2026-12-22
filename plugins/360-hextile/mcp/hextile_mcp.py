@@ -7629,9 +7629,19 @@ class HextileMcpServer:
         return [*pictures, _look_text({**reply, "film_width": args.get("width")})]
 
     def _create_reframe_sequence(self, args: dict[str, Any]) -> Any:
-        return self.client.create_reframe_sequence(
+        created = self.client.create_reframe_sequence(
             {key: args[key] for key in ("source", "name", "cameras", "fps", "range", "request_id", "retry")
              if key in args})
+        try:  # One read fills the spec's fields; a failed read never turns the create into a failure.
+            view = self.client.get_reframe_sequence(created["sequence_id"], {})
+            extra = {"camera_ids": [row["id"] for row in view.get("reframe") or () if isinstance(row, dict)
+                                    and isinstance(row.get("id"), str)],
+                     "source": view.get("source"), "source_token": view.get("source_token")}
+            if "can_key" in view:
+                extra["can_key"] = view["can_key"]
+            return {**extra, **created}
+        except Exception:
+            return {**created, "note": "Created. Read it with get_reframe_sequence for cameras, source and source_token."}
 
     def _get_reframe_sequence(self, args: dict[str, Any]) -> Any:
         return self.client.get_reframe_sequence(args["sequence_id"], {
