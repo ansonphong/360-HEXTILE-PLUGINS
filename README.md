@@ -502,18 +502,18 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 </details>
 
 <details>
-<summary><strong>Reframe film</strong> (8)</summary>
+<summary><strong>Reframe</strong> (8)</summary>
 
 | Tool | What it does |
 |:--|:--|
-| `create_reframe_sequence` | Start an animated Reframe sequence from one exact render version (retry with the same request_id). |
+| `create_reframe_sequence` | Create a Reframe (editable cameras and keys) from one exact render version (retry with the same request_id). |
 | `get_reframe_sequence` | Read cameras, keys, range, revision and source_token, paged by cursor. |
 | `edit_reframe_sequence` | Apply typed camera and key edits at a known revision. |
 | `look_at_reframe` | See a camera's moments as pictures plus the moves between keys. |
-| `preflight_reframe_render` | Check a film render without starting it. |
+| `preflight_reframe_render` | Check a Reframe render without starting it. |
 | `render_reframe` | Render exactly what was preflighted. |
-| `get_reframe_render` | Read a film render's progress and result. |
-| `cancel_reframe_render` | Stop a film render. |
+| `get_reframe_render` | Read a Reframe render's progress and result. |
+| `cancel_reframe_render` | Stop a Reframe render. |
 
 </details>
 

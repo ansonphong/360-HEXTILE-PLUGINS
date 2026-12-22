@@ -1,4 +1,4 @@
-"""The eight animated Reframe film tools through the real client and MCP dispatch (fixture HTTP)."""
+"""The eight Reframe tools through the real client and MCP dispatch (fixture HTTP)."""
 import base64
 import json
 import urllib.error
@@ -107,7 +107,7 @@ def test_look_panorama_maps_view_and_sends_images():
 def test_preflight_render_status_cancel_routes():
     pre = {"preflight_id": "pf1", "expires_in_s": 600, "width": 640, "height": 360, "frame_count": 48,
            "estimate_bytes": 1234, "soft": [{"time": "1"}]}
-    started = {"request_id": RID, "film_id": "film1", "frame_count": 48, "state": "queued"}
+    started = {"request_id": RID, "result_sequence_id": "result1", "frame_count": 48, "state": "queued"}
     status = {"request_id": RID, "state": "running", "done": 3}
     server, _, calls = _server({
         ("POST", f"{BASE}/renders/preflight"): _json(pre),
@@ -133,7 +133,7 @@ def test_preflight_render_status_cancel_routes():
 
 
 def test_same_request_id_retry_sends_the_same_id_and_returns_first_answer():
-    started = {"request_id": RID, "film_id": "film1", "frame_count": 48, "state": "queued"}
+    started = {"request_id": RID, "result_sequence_id": "result1", "frame_count": 48, "state": "queued"}
     server, _, calls = _server({("POST", f"{BASE}/renders"): _json(started)})
     first = _payload(server.call_tool("render_reframe", {"preflight_id": "pf1", "request_id": RID}))
     again = _payload(server.call_tool("render_reframe", {"preflight_id": "pf1", "request_id": RID, "retry": True}))

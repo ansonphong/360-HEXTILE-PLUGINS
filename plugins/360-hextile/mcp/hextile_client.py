@@ -6678,7 +6678,7 @@ class Client:
         return self._reframe_write("DELETE", self._reframe_path(render_id, shot_id), None,
                                    render_id=render_id, shot_id=shot_id)
 
-    # Animated Reframe films (T3.12): the native /api/reframe routes, one call each.
+    # Reframes and their renders (T3.12): the native /api/reframe routes, one call each.
     def _film_write(self, path: str, body: Mapping[str, Any], *, operation: str, next_step: str) -> Any:
         try:
             result = self.request_json("POST", path, body, timeout=LONG_OPERATION_TIMEOUT_S,
@@ -9298,6 +9298,9 @@ class Client:
                 "published_cursor", "ownership_live", "created_at", "started_at", "completed_at",
                 "pipeline", "storage_available", "sequence_type_id", "is_favorite")
         result = {key: data[key] for key in keys if key in data and key != "frame_rate"}
+        for key in ("producer", "pipeline"):
+            if result.get(key) == "film":  # the APP's internal word for a rendered sequence
+                del result[key]
         rate = data.get("frame_rate")
         if isinstance(rate, dict) and type(rate.get("num")) is int and type(rate.get("den")) is int:
             result["frame_rate"] = {"num": rate["num"], "den": rate["den"]}

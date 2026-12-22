@@ -4852,19 +4852,19 @@ _AGENT_EDIT_TOOLS = [
         "a direction. Pass render_id and 1-6 views; node_id picks a version (default current). Returns one "
         "picture per view, then the version looked at and recent versions. Saves nothing. "
         "Optional roll, projection (gnomonic or stereographic), aspect [w, h] and width cut each close view in a "
-        "film's shape; with width the reply adds sharpest_fov_deg per close view. "
+        "finished sequence's shape; with width the reply adds sharpest_fov_deg per close view. "
         "Next: try_edit to fix what is weak. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID,
          "node_id": {"type": "string", "description": "A version id; a draft works too."},
          "views": {"type": "array", "minItems": 1, "maxItems": 6, "items": _LOOK_VIEW},
          "size": {"type": "integer", "minimum": 512, "maximum": 1536, "default": 1024,
                   "description": "Longest edge in pixels."},
-         "roll": {"type": "number", "description": "Film roll in degrees."},
+         "roll": {"type": "number", "description": "Camera roll in degrees."},
          "projection": {"type": "string", "enum": ["gnomonic", "stereographic"], "default": "gnomonic"},
          "aspect": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2,
-                    "description": "Film aspect [w, h]; default [1, 1]."},
+                    "description": "Finished aspect [w, h]; default [1, 1]."},
          "width": {"type": "integer", "minimum": 16, "maximum": 16384,
-                   "description": "Film width in pixels, for the sharpest_fov_deg estimate only."}},
+                   "description": "Finished width in pixels, for the sharpest_fov_deg estimate only."}},
         required=["render_id", "views"],
     ),
     _tool_def(
@@ -4952,7 +4952,7 @@ _AGENT_EDIT_TOOLS = [
                        "description": "Pixels per tile on the sheet."}},
     ),
 ]
-# Animated Reframe film tools (T3.12): the native /api/reframe routes, closed schemas.
+# Reframe tools (T3.12): the native /api/reframe routes, closed schemas.
 _RF_UUID = {"type": "string", "pattern": r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"}
 _RF_REQUEST_ID = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{8,100}$",
                   "description": "Your own id for this request; a fresh UUID is a good choice."}
@@ -5001,11 +5001,11 @@ _REFRAME_FILM_TOOL_NAMES = frozenset({
 _REFRAME_FILM_TOOLS = [
     _tool_def(
         "create_reframe_sequence",
-        "Use to start an animated Reframe sequence (a camera that moves over time) from a finished render version "
+        "Use to create a Reframe (an editable item: cameras that move over time, rendered to new sequences) from a finished render version "
         "(a still) or finished 360 or dome footage. Pass request_id (a new UUID) and source: either {render_id, "
-        "node_id}, or {sequence_id} for a finished, available 360 or dome sequence that is not a film and not "
-        "animated (saved frames: generated, upscaled, Shader, Fractal, a video's working copy; or a 360 or dome "
-        "video). In the second shape add optional dome {type: fulldome | fulldome_angular, coverage, tilt} only "
+        "node_id}, or {sequence_id} for a finished, available 360 or dome sequence, whatever made it (saved frames "
+        "or a video; a flat sequence or another Reframe is refused source_ineligible, and a sequence made from "
+        "itself source_loop). In the second shape add optional dome {type: fulldome | fulldome_angular, coverage, tilt} only "
         "for a dome source; a Shader dome's block must equal what the Shader declares, and a dome with pan or roll "
         "is refused dome_pose_unsupported. Optional name, cameras (up to 16 first cameras; keys need Pro), fps, "
         "range {start, end}. Footage defaults to the whole footage from 0 at its own rate; a range past the end "
@@ -5034,7 +5034,7 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "get_reframe_sequence",
-        "Use to read an animated Reframe sequence: cameras, keys, range, revision, source, source_token and "
+        "Use to read a Reframe: cameras, keys, range, revision, source, source_token and "
         "limits. Pass sequence_id; optional camera_id, from and to (exact times) and detail. Long key lists "
         "come in whole time groups; continue with cursor from next_cursor until complete is true. "
         "Next: edit_reframe_sequence or look_at_reframe.",
@@ -5045,7 +5045,7 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "edit_reframe_sequence",
-        "Use to change a sequence's cameras and keys. Pass sequence_id, base_revision (the revision you last read), "
+        "Use to change a Reframe's cameras and keys. Pass sequence_id, base_revision (the revision you last read), "
         "request_id (a new UUID) and 1-64 typed edits naming camera and key ids. Returns the new revision, or "
         "a stale-revision refusal naming the current revision and what moved. Same request_id with retry "
         "true answers a lost reply with the first result. Keying needs Pro. Next: look_at_reframe.",
@@ -5071,10 +5071,10 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "preflight_reframe_render",
-        "Use to check a film render without starting it. Pass sequence_id, camera_id, format (mp4, png, jpg or "
+        "Use to check a Reframe render without starting it. Pass sequence_id, camera_id, format (mp4, png, jpg or "
         "exr; exr only when the source's frames are EXR, else refused format_unsupported, and it keeps linear "
         "values above 1), revision and source_token from your last look, optional range {start, end} and width "
-        "(a smaller test film). source_token covers the footage file (its identity, size and time) and the dome "
+        "(a smaller test sequence). source_token covers the footage file (its identity, size and time) and the dome "
         "block; a source replaced after preflight is refused at render (source_changed, so look and preflight "
         "again). An mp4 from footage carries the footage's own sound, cut to the range and in step with frame 0; "
         "footage without sound gives a silent track. png, jpg and exr frames carry no sound. Returns "
@@ -5091,7 +5091,8 @@ _REFRAME_FILM_TOOLS = [
         "render_reframe",
         "Use to render exactly what preflight_reframe_render checked. Pass preflight_id and request_id (new, "
         "for example a UUID); retry true with the same request_id answers a lost reply. If the camera move or source "
-        "changed, nothing starts: look and preflight again. Returns request_id, film_id, frame_count, state. "
+        "changed, nothing starts: look and preflight again. Returns request_id, result_sequence_id, "
+        "frame_count, state. "
         "Next: get_reframe_render.",
         {"preflight_id": {"type": "string", "minLength": 1, "maxLength": 128}, "request_id": _RF_REQUEST_ID,
          "retry": _RF_RETRY},
@@ -5099,15 +5100,15 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "get_reframe_render",
-        "Use to check a film render by request_id: settings and progress, then finished with film_id "
+        "Use to check a Reframe render by request_id: settings and progress, then finished with result_sequence_id "
         "(get_sequence on it gives the file path), or cancelled, interrupted or failed with why. An unknown id answers unknown.",
         {"request_id": _RF_REQUEST_ID},
         required=["request_id"],
     ),
     _tool_def(
         "cancel_reframe_render",
-        "Use to stop a film render by request_id. If the film finished first, the reply says so and returns "
-        "the film. After a lost reply, read get_reframe_render before trying again.",
+        "Use to stop a Reframe render by request_id. If the sequence finished first, the reply says so and returns "
+        "its result_sequence_id. After a lost reply, read get_reframe_render before trying again.",
         {"request_id": _RF_REQUEST_ID},
         required=["request_id"],
     ),

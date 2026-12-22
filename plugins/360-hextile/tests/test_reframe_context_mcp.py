@@ -105,6 +105,13 @@ def test_sequence_fields_real_app_shape():
     assert out["animated_kind"] == "reframe"
     assert out["animated"] == {"kind": "reframe", "source": {"render_id": "r1", "node_id": "n1"}}
 
+
+def test_a_rendered_sequence_never_reads_as_a_film():
+    out = Client._sequence_public_fields({
+        "sequence_id": "seq_1", "name": "film", "producer": "film", "pipeline": "film", "kind": "video", "format": "flat"})
+    assert out == {"sequence_id": "seq_1", "name": "film", "kind": "video", "format": "flat"}
+
+
 def test_descriptions():
     listed = {t["name"]: t["description"] for t in hextile_mcp.TOOLS}
     assert "can_key" in listed["get_live_context"]

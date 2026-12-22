@@ -157,9 +157,9 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Delete a confirmed shot → `delete_reframe_shot {"render_id":..,"shot_id":..}`.
 - Export a full framed file → `preflight_file_export` then `export_render_file`. Use `rectilinear` for a gnomonic shot or `stereographic` as-is. Pass the preflight revision and fingerprint and verify the destination.
 
-## Reframe film
+## Reframe sequence
 
-- Reframe a film from a 360 render → `get_live_context {"view":"focus"}`, `get_guide(name="technique.reframe-film")`, `list_reframe_shots`, `look_at_render`, `create_reframe_sequence`, `edit_reframe_sequence`, `look_at_reframe`, `preflight_reframe_render`, `render_reframe`, `get_reframe_render`; full chain in recipes-detail "Reframe film".
+- Reframe a 360 render into a sequence → `get_live_context {"view":"focus"}`, `get_guide(name="technique.reframe-film")`, `list_reframe_shots`, `look_at_render`, `create_reframe_sequence`, `edit_reframe_sequence`, `look_at_reframe`, `preflight_reframe_render`, `render_reframe`, `get_reframe_render`; full chain in recipes-detail "Reframe sequence".
 - Adjust a camera move and re-render → `get_reframe_sequence`, `edit_reframe_sequence` (current revision, new `request_id`), `look_at_reframe`, `preflight_reframe_render`, `render_reframe`, `get_reframe_render`.
 - Animate a camera over 360 or dome footage: create_reframe_sequence {source: {sequence_id}} -> look -> preflight -> render_reframe (mp4 keeps the sound).
 
