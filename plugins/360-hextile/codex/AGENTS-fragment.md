@@ -31,7 +31,7 @@ Full one-line index with arguments: `get_guide(name="recipes")`; long examples: 
 14. Export a render file → `preflight_file_export` then `export_render_file`.
 15. Settings, GPU, models, license → `get_app_preferences`, `get_gpu_diagnostics`, `get_model_readiness`, `get_license_status`.
 16. Reframe a 360 render into a sequence, or adjust a camera move and re-render → recipes in `get_guide(name="recipes")`, full chain in `recipes-detail` "Reframe sequence"; camera work and styles in the card `get_guide(name="technique.reframe-film")`.
-17. Convert a sequence, many, or a folder of films between 360, dome and cube cross → `convert_sequence` once for each, then `get_sequence_convert_requests`; card `get_guide(name="hextile.edit.convert")`, a folder in `recipes-detail` "Convert sequences".
+17. Convert a sequence, many, or a folder of videos between 360, dome and cube cross → `convert_sequence` once for each, then `get_sequence_convert_requests`; card `get_guide(name="hextile.edit.convert")`, a folder in `recipes-detail` "Convert sequences".
 
 Drive **360 Hextile** (desktop app) while it is running on this machine. Tools talk to `http://127.0.0.1:8000` through the `hextile` MCP server. **The server owns config authority** — merge, `HextileConfig` validation, and queueing happen in the app, not in this plugin.
 

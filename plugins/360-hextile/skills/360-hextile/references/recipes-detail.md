@@ -145,13 +145,13 @@ One sequence:
 
 Many sequences: one `convert_sequence` for each with its own `request_id`, without waiting between them. A refusal concerns only that one; keep its message and go on with the rest. Then follow them all in shared reads, as in step 6 below.
 
-A folder of films:
+A folder of videos:
 
-1. List the video files with your own file access. The app has no tool that lists a folder. Leave out what is not a film, and say so if a name leaves you in doubt.
+1. List the video files with your own file access. The app has no tool that lists a folder. If a name leaves you in doubt whether it belongs, say so.
 2. `list_sequences {}` gives the full list; it has no search, so match in it yourself. An imported video has its file in `video_source.path` and, unless renamed, the file's name as `name`. Find the name first, then reuse the sequence if the path is the same file (compare without regard to case or slash direction). This keeps a second run over the same folder from adding everything twice.
-3. `create_video_sequence {"path":"D:\\Films\\temple.mp4"}` once for each of the rest. It plays the file in place and copies nothing. Without `source_format` a 2:1 film is read as 360, a square one as a dome and any other as flat, so pass `cubemap_cross` for a 4:3 cube cross and `fulldome_angular` for an Angular dome. After a lost reply, look in `list_sequences` before sending again.
-4. Look at one picture: `preview_sequence_convert {"sequence_id":S,"target":"fulldome"}` for one film that stands for the rest. A wrong coverage or a tilt shows here, before hours of work. If the films were made differently, look at one of each kind. For many or long films, tell the person first what it will take: `inspect_sequence_convert` with `target` and `exact` gives one film's frames and size on disk.
-5. `convert_sequence` for each film, with the settings you settled on and a `request_id` you can recognise, such as `films-dome-temple`. Do not wait between them. `reading_source` means that film is still being read: go on with the others, then send the same call again. Note every id with its file.
+3. `create_video_sequence {"path":"D:\\Videos\\temple.mp4"}` once for each of the rest. It plays the file in place and copies nothing. Without `source_format` a 2:1 video is read as 360, a square one as a dome and any other as flat, so pass `cubemap_cross` for a 4:3 cube cross and `fulldome_angular` for an Angular dome. After a lost reply, look in `list_sequences` before sending again.
+4. Look at one picture: `preview_sequence_convert {"sequence_id":S,"target":"fulldome"}` for one video that stands for the rest. A wrong coverage or a tilt shows here, before hours of work. If the videos were made differently, look at one of each kind. For many or long videos, tell the person first what it will take: `inspect_sequence_convert` with `target` and `exact` gives one video's frames and size on disk.
+5. `convert_sequence` for each video, with the settings you settled on and a `request_id` you can recognise, such as `dome-temple`. Do not wait between them. `reading_source` means that video is still being read: go on with the others, then send the same call again. Note every id with its file.
 6. `get_sequence_convert_requests {"request_ids":[all of them],"wait_s":25}`, up to 200 ids in one read. It returns when one ends. Each row has its state, `frames_done` of `frame_count` and, while running, `seconds_left`. Repeat until none is `waiting`, `running`, `stopping` or `finishing`.
 7. Report: how many were made, and each one that was refused or `failed` with the app's own `message` or `reason`. Do not retry a failure with a cause that has not changed.
 

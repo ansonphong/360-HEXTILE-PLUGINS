@@ -11,8 +11,8 @@ from a dome or a flat picture has empty space, filled with `background`.
 
 ## Use it when / not when
 
-- To play a 360 in a dome, open a dome film as a 360, make a cube cross for
-  another program, or put a flat film on a dome.
+- To play a 360 in a dome, open a dome video as a 360, make a cube cross for
+  another program, or put a flat video on a dome.
 - Not for a moving camera (that is a Reframe), a still render, a part of a
   sequence, a new size in the same shape, or changing only a dome's type or
   coverage. A flat picture cannot become a cube cross.
@@ -94,9 +94,9 @@ One machine, 360 to a 2048 dome, 150 frames: 12.5 s from 4K (13 frames a
 second), 45.6 s from 8K (3.4 a second). Larger output takes longer.
 
 The app reads a video through once before the first picture or conversion: 1.3 s
-for a 5 s 4K clip, 4.3 s for 8K, minutes for a long film. Later uses are quick.
+for a 5 s 4K clip, 4.3 s for 8K, minutes for a long video. Later uses are quick.
 A preview at the start took about 1 s; near the end of the 5 s clip 10 s (4K) or
-39 s (8K). So look early in the film unless the end matters.
+39 s (8K). So look early unless the end matters.
 
 `frames_done` 0 for a while at the start is normal: the app first works out
 where every pixel goes, 5 to 9 s at 8K to 16K, and then makes the first frame.
@@ -142,8 +142,8 @@ A refusal has `code`, `message` and usually `next`. Tell the person the message.
   it without `retry`.
 
 Limits worth knowing: sent together, conversions run in the order the app
-accepts them, so a long film may fall behind a short one. HDR is known only from
-the file's own label; an unlabelled HDR film converts with wrong colours. Black
+accepts them, so a long video may fall behind a short one. HDR is known only from
+the file's own label; an unlabelled HDR video converts with wrong colours. Black
 outside a dome's circle is always black, whatever `background` is.
 
 ## Stopping and recovering
