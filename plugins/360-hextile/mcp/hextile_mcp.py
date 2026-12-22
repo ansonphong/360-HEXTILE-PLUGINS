@@ -5001,15 +5001,31 @@ _REFRAME_FILM_TOOL_NAMES = frozenset({
 _REFRAME_FILM_TOOLS = [
     _tool_def(
         "create_reframe_sequence",
-        "Use to start an animated Reframe sequence (a camera that moves over time) from one exact finished "
-        "render version. Pass request_id (a new UUID), source {render_id, node_id} and optional name, cameras "
-        "(up to 16 first cameras; keys need Pro), fps, range {start, end}. Returns sequence_id, revision. "
-        "Send the same request_id with retry true after a lost reply to get the first answer. "
-        "Next: get_reframe_sequence, then look_at_reframe.",
+        "Use to start an animated Reframe sequence (a camera that moves over time) from a finished render version "
+        "(a still) or finished 360 or dome footage. Pass request_id (a new UUID) and source: either {render_id, "
+        "node_id}, or {sequence_id} for a finished, available 360 or dome sequence that is not a film and not "
+        "animated (saved frames: generated, upscaled, Shader, Fractal, a video's working copy; or a 360 or dome "
+        "video). In the second shape add optional dome {type: fulldome | fulldome_angular, coverage, tilt} only "
+        "for a dome source; a Shader dome's block must equal what the Shader declares, and a dome with pan or roll "
+        "is refused dome_pose_unsupported. Optional name, cameras (up to 16 first cameras; keys need Pro), fps, "
+        "range {start, end}. Footage defaults to the whole footage from 0 at its own rate; a range past the end "
+        "is refused range_outside (never clamped); footage plays its range once and never loops. Returns "
+        "sequence_id, revision; refusals carry code, message and next. Send the same request_id with retry true "
+        "after a lost reply to get the first answer. Next: get_reframe_sequence, then look_at_reframe.",
         {"request_id": _RF_UUID,
-         "source": {"type": "object", "additionalProperties": False,
-                    "properties": {"render_id": _REFRAME_RENDER_ID, "node_id": {"type": "string", "minLength": 1}},
-                    "required": ["render_id", "node_id"]},
+         "source": {"oneOf": [
+             {"type": "object", "additionalProperties": False,
+              "properties": {"render_id": _REFRAME_RENDER_ID, "node_id": {"type": "string", "minLength": 1}},
+              "required": ["render_id", "node_id"]},
+             {"type": "object", "additionalProperties": False,
+              "properties": {"sequence_id": _REFRAME_RENDER_ID,
+                             "dome": {"type": "object", "additionalProperties": False,
+                                      "properties": {
+                                          "type": {"enum": ["fulldome", "fulldome_angular"]},
+                                          "coverage": {"type": "number", "minimum": 1, "maximum": 360},
+                                          "tilt": {"type": "number", "minimum": -90, "maximum": 90}},
+                                      "required": ["type", "coverage", "tilt"]}},
+              "required": ["sequence_id"]}]},
          "name": {"type": "string", "minLength": 1, "maxLength": 128},
          "cameras": {"type": "array", "minItems": 1, "maxItems": 16, "items": _RF_CAMERA},
          "fps": {"type": "string", "pattern": _RF_TIME["pattern"], "description": "Frames per second as an exact fraction."},
@@ -5043,8 +5059,9 @@ _REFRAME_FILM_TOOLS = [
         "Use to see what a camera does over time: pictures at moments, plus the moves between keys (degrees, "
         "seconds, top-frame widths per second). Pass sequence_id; optional camera_id, times (up to 24 exact "
         "times), from and to, view (camera default, panorama or around), at (exact time for panorama or "
-        "around) and cursor (next_cursor from the last reply, for more moves). Names revision and "
-        "source_token for preflight_reframe_render. Saves nothing.",
+        "around, default the first moment; footage shows the picture at that time, domes included) and "
+        "cursor (next_cursor from the last reply, for more moves). Names revision and source_token for "
+        "preflight_reframe_render. Saves nothing.",
         {"sequence_id": _REFRAME_RENDER_ID, "camera_id": _RF_CAMERA_ID,
          "times": {"type": "array", "minItems": 1, "maxItems": 24, "items": _RF_TIME},
          "from": _RF_TIME, "to": _RF_TIME, "at": _RF_TIME,
@@ -5054,11 +5071,17 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "preflight_reframe_render",
-        "Use to check a film render without starting it. Pass sequence_id, camera_id, format (mp4, png or jpg), "
-        "revision and source_token from your last look, optional range {start, end} and width (a smaller test "
-        "film). Returns preflight_id, frames, estimated_bytes, soft moments, refusals and can_start; it "
-        "refuses if the revision or source changed. Next: render_reframe with the preflight_id.",
-        {"sequence_id": _REFRAME_RENDER_ID, "camera_id": _RF_CAMERA_ID, "format": {"enum": ["mp4", "png", "jpg"]},
+        "Use to check a film render without starting it. Pass sequence_id, camera_id, format (mp4, png, jpg or "
+        "exr; exr only when the source's frames are EXR, else refused format_unsupported, and it keeps linear "
+        "values above 1), revision and source_token from your last look, optional range {start, end} and width "
+        "(a smaller test film). source_token covers the footage file (its identity, size and time) and the dome "
+        "block; a source replaced after preflight is refused at render (source_changed, so look and preflight "
+        "again). An mp4 from footage carries the footage's own sound, cut to the range and in step with frame 0; "
+        "footage without sound gives a silent track. png, jpg and exr frames carry no sound. Returns "
+        "preflight_id, frames, estimated_bytes, soft moments, refusals and can_start; it refuses if the revision "
+        "or source changed. Refusals carry code, message and next. Next: render_reframe with the preflight_id.",
+        {"sequence_id": _REFRAME_RENDER_ID, "camera_id": _RF_CAMERA_ID,
+         "format": {"enum": ["mp4", "png", "jpg", "exr"]},
          "revision": {"type": "integer", "minimum": 0}, "source_token": {"type": "string", "minLength": 1, "maxLength": 512},
          "range": _RF_RANGE, "width": {"type": "integer", "minimum": 2, "maximum": 16384},
          "encode": _RF_ENCODE, "jpg_quality": _RF_JPG_QUALITY},

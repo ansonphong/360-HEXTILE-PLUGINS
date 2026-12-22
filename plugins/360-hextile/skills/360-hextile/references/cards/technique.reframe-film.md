@@ -59,6 +59,15 @@ and offers a fixed shot.
   about.
 - A vertical film is framed again, never cropped from the wide one.
 
+## Footage and domes
+
+- A footage or dome source is `create_reframe_sequence` `source {sequence_id, dome?}`: a finished, available 360 or dome sequence that is not a film and not animated — saved frames (generated, upscaled, Shader, Fractal, a video's working copy) or a 360 or dome video. Add `dome {type, coverage, tilt}` only for a dome source; a Shader dome's block must equal what the Shader declares, and a dome with pan or roll is refused `dome_pose_unsupported`. Footage defaults to the whole footage from 0 at its own rate; a range past the end is refused `range_outside` (never clamped).
+- Footage plays its range once and never loops; a Loop style still needs a pan that returns to its start. A settle on footage means the camera rests while the picture plays on.
+- `look_at_reframe` `panorama` and `around` show the source picture at `at` (for footage, the picture at that time; default the first moment), domes included.
+- `preflight_reframe_render` accepts `format: exr` only when the source's frames are EXR (else refused `format_unsupported`), and EXR keeps linear values above 1.
+- `source_token` covers the footage file (its identity, size and time) and the dome block; a source replaced after preflight is refused at render (`source_changed`), so look and preflight again.
+- An MP4 film from footage carries the footage's own sound, cut to the range and in step with frame 0; footage without sound gives a silent track. PNG, JPG and EXR frames carry no sound.
+
 ## Styles
 
 The card names a few styles, each with its shape, length, pace and how it moves,
