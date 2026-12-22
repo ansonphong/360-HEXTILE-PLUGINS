@@ -37,6 +37,8 @@ def test_schemas_are_closed_and_annotated():
 def test_create_get_edit_routes_and_bodies():
     server, _, calls = _server({
         ("POST", f"{BASE}/sequences"): _json({"sequence_id": SEQ, "revision": 0}),
+        ("GET", f"{BASE}/sequences/{SEQ}", ""): _json({"reframe": [{"id": "cam1"}], "source": SOURCE,
+                                                       "source_token": "tok"}),
         ("GET", f"{BASE}/sequences/{SEQ}", "camera_id=cam1&cursor=c1&from=0&to=3%2F2"):
             _json({"sequence_id": SEQ, "revision": 0, "complete": False, "next_cursor": "c2",
                    "source_token": "tok"}),
@@ -44,7 +46,8 @@ def test_create_get_edit_routes_and_bodies():
     })
     created = _payload(server.call_tool("create_reframe_sequence",
                                         {"request_id": RID, "source": SOURCE, "name": "Tour", "retry": False}))
-    assert created == {"sequence_id": SEQ, "revision": 0}
+    assert created == {"sequence_id": SEQ, "revision": 0, "camera_ids": ["cam1"], "source": SOURCE,
+                       "source_token": "tok"}
     read = _payload(server.call_tool("get_reframe_sequence", {
         "sequence_id": SEQ, "camera_id": "cam1", "cursor": "c1", "from": "0", "to": "3/2"}))
     assert read["next_cursor"] == "c2" and read["source_token"] == "tok"
@@ -53,10 +56,10 @@ def test_create_get_edit_routes_and_bodies():
         "sequence_id": SEQ, "revision": 0, "request_id": RID2, "edits": [edit]}))["revision"] == 1
     sent = _native(calls)
     assert [(c["method"], c["path"]) for c in sent] == [
-        ("POST", f"{BASE}/sequences"), ("GET", f"{BASE}/sequences/{SEQ}"),
+        ("POST", f"{BASE}/sequences"), ("GET", f"{BASE}/sequences/{SEQ}"), ("GET", f"{BASE}/sequences/{SEQ}"),
         ("POST", f"{BASE}/sequences/{SEQ}/edits")]
     assert sent[0]["body"] == {"source": SOURCE, "name": "Tour", "request_id": RID, "retry": False}
-    assert sent[2]["body"] == {"edits": [edit], "request_id": RID2, "base_revision": 0}
+    assert sent[3]["body"] == {"edits": [edit], "request_id": RID2, "base_revision": 0}
 
 
 def test_look_moments_images_and_cursor_continuation():
