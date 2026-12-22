@@ -5573,9 +5573,10 @@ class Client:
             )
             if preflight:
                 limit = _SHADER_PREFLIGHT_ERROR_CAP
+            elif path.startswith("/api/reframe/"):
+                limit = 1024 * 1024  # A revision_moved conflict lists every changed key.
             elif (path == "/api/agent/hotkeys/requests" or path == "/api/agent/preferences"
-                  or path.startswith("/api/agent/shader-workspaces/")
-                  or path.startswith("/api/reframe/")):
+                  or path.startswith("/api/agent/shader-workspaces/")):
                 limit = 64 * 1024  # Structured conflict details (preferences_changed carries the current document).
             else:
                 limit = _ERROR_BODY_SNIPPET

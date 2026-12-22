@@ -5058,8 +5058,8 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "render_reframe",
-        "Use to render exactly what preflight_reframe_render checked. Pass preflight_id and request_id (a new "
-        "UUID); retry true with the same request_id answers a lost reply. If the camera move or source "
+        "Use to render exactly what preflight_reframe_render checked. Pass preflight_id and request_id (new, "
+        "for example a UUID); retry true with the same request_id answers a lost reply. If the camera move or source "
         "changed, nothing starts: look and preflight again. Returns request_id, film_id, frame_count, state. "
         "Next: get_reframe_render.",
         {"preflight_id": {"type": "string", "minLength": 1, "maxLength": 128}, "request_id": _RF_REQUEST_ID,
