@@ -40,9 +40,15 @@ and offers a fixed shot.
   six when they are close together. Fewer, shown well, beats everything.
 - Travel one way round and keep yaw counting that way (278, not −82). Open wide
   to say where we are; end on the strongest view.
-- Keep turns under about half a frame-width a second at their fastest. That is a
-  starting estimate; the trials set the real number. If a place is too far to
-  reach in time, Cut to it.
+- Keep a turn between subjects under about half a frame-width a second at its
+  fastest. A continuous pan (tour, loop) is much slower: 6 to 12 degrees a
+  second at a wide field of view, about 0.1 to 0.2 frame-widths a second. If a
+  place is too far to reach in time, Cut to it.
+- Something worth seeing stays in frame. Count the subjects first. One subject
+  in an empty scene (a lighthouse in fog): never turn the whole way round, more
+  than half of that film shows nothing; stay within about 120 degrees of the
+  subject or push in, and keep it in frame for at least half the film. A full
+  turn is for a scene with something to see in every direction.
 - Keep poses smooth: ease into and out of every move, with no sharp corners in
   pan, tilt or field of view.
 - On a still, settle into a slow push or drift of 2 to 3 seconds: a full Stop
@@ -71,15 +77,17 @@ and offers a fixed shot.
 ## Styles
 
 The card names a few styles, each with its shape, length, pace and how it moves,
-so "make a reel" or "a slow tour" picks a style rather than a guess. Every
-number is a starting estimate that the trials set:
+so "make a reel" or "a slow tour" picks a style rather than a guess. The
+numbers were set from the December 2026 trial (three 360s, twelve films). A
+length the person names wins over the row for every style; the row's length is
+for when they name none:
 
 | Style | Shape and length | Pace | Moves |
 |---|---|---|---|
-| Social reel | 9:16, 15–30 s | 3–6 shots of 2–4 s; the strongest view within the first second | Quick eased turns or Cuts between shots, a small push in each, subject kept in the centre band of the frame |
-| Slow tour | 16:9, 45 s to several minutes | One continuous move, few keys | A slow pan of about 0.1–0.2 frame-widths a second, wide field of view, gentle ease, no Cuts |
-| Reveal | Any shape, 8–20 s | One subject | Start wide or turned away, one long push or turn onto it, settle |
-| Loop | Any shape, any length; a still | Even | The camera path closes: the last pose matches the first up to whole turns of yaw, and the motion matches across the end. Loop seam check: the agent looks at the last and first frames together |
+| Social reel | 9:16, 15–30 s (30 s unless told) | About four subjects of 5–8 s each, the strongest view within the first second; near and far in one frame (flowers under the peak) | Quick eased turns or Cuts between shots, a small push in each, subject kept in the centre band of the frame |
+| Slow tour | 16:9, 30–60 s (45 s for a whole room; 30 s covers about half a turn) | One continuous move, few keys | A slow pan of 5–8 degrees a second, wide field of view, gentle ease, no Cuts; end on the strongest view |
+| Reveal | Any shape, 10–20 s (15 s unless told) | One subject | Start turned away on something worth seeing, travel about half the film, arrive, then a slow push of at most 4–5 s. Asked for longer, lengthen the travel through things to see, never the wait: no more than 3 s of empty frame, no frozen hold |
+| Loop | Any shape, 20–30 s (30 s unless told); a still | Even | One full turn at a steady 12 degrees a second (18 at most), only where there is something to see all the way round. The camera path closes: the last pose matches the first up to whole turns of yaw, and the motion matches across the end. Loop seam check: the agent looks at the last and first frames together |
 
 A shot's length includes its turn.
 
