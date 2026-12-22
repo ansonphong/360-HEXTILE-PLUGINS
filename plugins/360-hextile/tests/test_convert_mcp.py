@@ -1,6 +1,8 @@
 """The five Convert tools through the real client and MCP dispatch (fixture HTTP)."""
 import base64
+import io
 import json
+import urllib.error
 from pathlib import Path
 
 import jsonschema
@@ -8,7 +10,7 @@ import pytest
 
 from test_app_settings_storage_mcp import _native, _payload, _Response, _server, _tool  # also puts mcp/ on the path
 import hextile_mcp
-from hextile_client import Client
+from hextile_client import Client, HextileClientError
 
 SEQ = "seq_abc123"
 RID, RID2, RID3 = "convert_ab-123", "convert_cd-456", "convert_ef-789"
@@ -121,6 +123,14 @@ def test_preview_keeps_the_picture_whatever_becomes_of_show(show):
     if isinstance(show, tuple) and show[0] == 409:
         assert said == {"shown": False, "code": "watch_off", "message": "Watch is off, so the page does not follow.",
                         "next": "Turn Watch on in the app."}
+
+
+def test_a_sequence_that_does_not_exist_is_said_plainly():
+    def opener(req, timeout=None):
+        raise urllib.error.HTTPError(req.full_url, 404, "", None, io.BytesIO(b'{"detail":"Sequence not found: seq_x"}'))
+    with pytest.raises(HextileClientError, match="Sequence not found in the open project") as refused:
+        Client(base_url="http://127.0.0.1:8000", opener=opener).get_sequence_summary("seq_x")
+    assert refused.value.status_code == 404
 
 
 def test_shortest_convert_and_the_same_id_twice():

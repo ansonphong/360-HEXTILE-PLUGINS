@@ -73,7 +73,14 @@ dome may be saved as something else, so pass `cubemap_cross`, `fulldome` or
 `output`: `size` (360 width, dome diameter, or one cube face), `format` (MP4,
 PNG, JPG; EXR only from EXR), `quality` (MP4: Standard, High, Max; JPG: 1 to
 100), `video` (codec and bitrate, MP4 only), `name`. The size starts at the
-preset nearest the detail in the source.
+preset nearest the detail in the source; a larger one adds no detail. `quality`
+is how well the MP4 picture is kept, not its size. For a cube cross `size` is
+one face: the picture is 4 faces wide and 3 high.
+
+The finished file: for an MP4, `video_source.path` in `get_sequence`. For
+frames, `output_directory` in
+`call_hextile_api {"method": "GET", "path": "/api/sequences/<id>", "query": {"include_frames": "false"}}`.
+A video without sound gives an MP4 with a silent track, so `has_audio` is true.
 
 A Shader MP4 is converted as it plays, loops and sound included.
 
@@ -87,6 +94,9 @@ for a 5 s 4K clip, 4.3 s for 8K, minutes for a long film. Later uses are quick.
 A preview at the start took about 1 s; near the end of the 5 s clip 10 s (4K) or
 39 s (8K). So look early in the film unless the end matters.
 
+`frames_done` 0 for a while at the start is normal: the app first works out
+where every pixel goes, 5 to 9 s at 8K to 16K, and then makes the first frame.
+
 ## When it goes wrong
 
 A refusal has `code`, `message` and usually `next`. Tell the person the message.
@@ -97,7 +107,8 @@ A refusal has `code`, `message` and usually `next`. Tell the person the message.
   is being changed; wait. `source_changed`: send again.
 - `source_unreadable`, `source_loop`: the file or its loop cannot be read.
 - `source_transfer_unsupported`: HDR video. Convert does not take it; it needs
-  a normal SDR copy made elsewhere.
+  a normal SDR copy made elsewhere. Adding the video to Sequences does not
+  say so; `inspect_sequence_convert` does.
 - `cubemap_shape`: a cube cross must be exactly 4:3. `unknown_source_format`:
   pass `source_format`.
 - `dome_coverage_unsupported`: the dome covers less than 90 or more than 270.
@@ -114,7 +125,12 @@ A refusal has `code`, `message` and usually `next`. Tell the person the message.
   the end.
 - `reading_source`: a long video is still being read. `gpu_busy`,
   `project_switching`: the app is occupied. Send the same call again.
-- `not_open`, `watch_off`: only for `show`; the picture still comes back.
+- `pair_unavailable` with "already": the sequence has that shape; nothing to do.
+- `not_open`, `watch_off`: only for `show`; the picture still comes back. Watch
+  is a button in the app's header, beside "Claude is setting up Convert" (or your
+  name). With Convert open on the sequence it stays about 20 seconds after each
+  of your calls; otherwise it is gone at once. Tell the person to press it,
+  send again so it appears, and once more when they have pressed it.
 - `request_conflict`: the id was used with other settings. Use a new one.
 - `unknown_request`: you sent `retry` for an id the app never accepted. Send
   it without `retry`.
@@ -127,9 +143,12 @@ outside a dome's circle is always black, whatever `background` is.
 ## Stopping and recovering
 
 - Stop: `stop_sequence_convert {"request_ids": [..]}`. A stopped MP4 leaves
-  nothing. Stopped frames stay as a shorter sequence. It can say `stopping`
+  nothing. Stopped frames stay as a shorter sequence; before the first is done
+  nothing is kept. It can say `stopping`
   for a while. A request still answering `reading_source` has not been accepted
   and cannot be stopped yet.
+- `result_sequence_id` is set aside at the start (`detail` shows it). There is
+  a sequence only when `result_exists` is true.
 - Lost the ids: `get_sequence_convert_requests {}` gives all that run or wait;
   with `sequence_id`, everything sent for that sequence, ended ones too.
 - Stop all: read without ids, then stop every id you got. That includes

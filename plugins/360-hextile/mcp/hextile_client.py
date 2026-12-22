@@ -9375,6 +9375,8 @@ class Client:
             data = self.get_json(f"/api/sequences/{sid}", params={"include_frames": "false"},
                                  max_bytes=_DISCOVERY_MAX_BYTES, too_large_code="response_too_large")
         except HextileClientError as exc:
+            if exc.status_code == 404:
+                raise HextileClientError("Sequence not found in the open project", status_code=404, kind=exc.kind) from exc
             raise self._upscale_refusal(exc) from exc
         if not isinstance(data, dict) or data.get("sequence_id") != sequence_id or not isinstance(data.get("status"), str):
             raise HextileClientError("Invalid sequence summary", kind="other")

@@ -167,7 +167,7 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 
 - Convert one sequence → `convert_sequence {"sequence_id":..,"target":"fulldome","request_id":"<your own id>"}` (or `equirectangular`, `cubemap_cross`), then `get_sequence_convert_requests {"request_ids":[..],"wait_s":25}`; unsure of the settings: `preview_sequence_convert` first. Card: `get_guide(name="hextile.edit.convert")`.
 - Convert many → one `convert_sequence` for each, without waiting between them, then one shared `get_sequence_convert_requests` with all the ids. No batch tool and no queue: the app runs them one at a time.
-- Convert a folder of films → list the files yourself, reuse those already in `list_sequences`, `create_video_sequence` once for each of the rest, look at one picture, then as many; full chain in recipes-detail "Convert sequences".
+- Convert a folder of films → list the files yourself, match them by name and `video_source.path` in the full `list_sequences` list and reuse those, `create_video_sequence` once for each of the rest, look at one picture, then as many; full chain in recipes-detail "Convert sequences".
 
 ## Offset
 
