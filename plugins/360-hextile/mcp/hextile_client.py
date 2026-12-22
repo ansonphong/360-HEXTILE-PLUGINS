@@ -8981,8 +8981,8 @@ class Client:
         """POST /api/sequences/create-video: a play-only Sequence over a video file."""
         if type(path) is not str or not path.strip():
             raise HextileClientError("path is required", kind="other", status_code=422)
-        if source_format not in (None, "equirectangular", "fulldome"):
-            raise HextileClientError("source_format must be equirectangular or fulldome", kind="other", status_code=422)
+        if source_format not in (None, "equirectangular", "fulldome", "flat"):
+            raise HextileClientError("source_format must be equirectangular, fulldome or flat", kind="other", status_code=422)
         return self.post_json("/api/sequences/create-video",
                               {"path": path, "name": name, "source_format": source_format},
                               timeout=LONG_OPERATION_TIMEOUT_S)
@@ -9216,6 +9216,19 @@ class Client:
         rate = data.get("frame_rate")
         if isinstance(rate, dict) and type(rate.get("num")) is int and type(rate.get("den")) is int:
             result["frame_rate"] = {"num": rate["num"], "den": rate["den"]}
+        if data.get("kind") in ("frames", "video", "animated"):
+            result["kind"] = data["kind"]
+        if type(data.get("format")) is str and data["format"]:
+            result["format"] = data["format"]
+        duration = data.get("duration_s")
+        if type(duration) in (int, float) and math.isfinite(duration) and duration > 0:
+            result["duration_s"] = duration
+        if type(data.get("layout")) is str and data["layout"]:
+            result["layout"] = data["layout"]
+        if isinstance(data.get("animated"), dict):
+            result["animated"] = data["animated"]
+        if type(data.get("source_available")) is bool:
+            result["source_available"] = data["source_available"]
         tags = data.get("tags")
         if isinstance(tags, list) and len(tags) <= 256 and all(type(tag) is str and len(tag) <= 128 for tag in tags):
             result["tags"] = list(tags)

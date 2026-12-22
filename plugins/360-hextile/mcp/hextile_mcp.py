@@ -2194,7 +2194,7 @@ TOOLS: list[dict[str, Any]] = [
         "When the mounted Shader has timelines the reply adds on, selected, timelines, timeline_count, key_count and "
         "timeline_content_read (the pointer to shader_get_asset_state include=\"timelines\"). "
         "With no Shader mounted it returns connected:false or shader:null and a next hint. Default "
-        "view=\"focus\" returns a compact \"what's open\" (workspace, target, document, agent_preferences "
+        "view=\"focus\" returns a compact \"what's open\" (workspace, target, can_key, document, agent_preferences "
         "{content, revision}) and works even with nothing open; use it to orient. Default "
         "view=\"full\" returns the full document snapshot with doc_generation (needed by "
         "apply_config_delta). If no document is open it fails 403 \"No document is open in 360 "
@@ -2747,12 +2747,13 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "create_video_sequence",
         "Use to import a video file as a play-only Sequence that plays the file in place. Pass path "
-        "(absolute); name and source_format (equirectangular or fulldome) optional. Frame-only tools refuse it; "
-        "use make_sequence_working_copy for an editable frame Sequence.",
+        "(absolute); name and source_format (equirectangular for 360, fulldome for dome, or flat) optional. "
+        "A cube cross source is refused by the app with format_unavailable, passed through unchanged. "
+        "Frame-only tools refuse it; use make_sequence_working_copy for an editable frame Sequence.",
         {
             "path": {"type": "string", "minLength": 1, "description": "Absolute path to a video file"},
             "name": {"type": "string", "minLength": 1, "maxLength": 120},
-            "source_format": {"type": "string", "enum": ["equirectangular", "fulldome"]},
+            "source_format": {"type": "string", "enum": ["equirectangular", "fulldome", "flat"]},
         },
         required=["path"],
     ),
@@ -2820,8 +2821,9 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "get_sequence",
-        "Use to check a sequence. Pass sequence_id; returns bounded status without frames. Never pass a "
-        "seq_ id to get_status.",
+        "Use to check a sequence. Pass sequence_id; returns bounded status without frames, plus kind "
+        "(frames, video or animated), format, duration_s, layout, animated and source_available when the app "
+        "reports them. Never pass a seq_ id to get_status.",
         {
             "sequence_id": {
                 "type": "string",
@@ -2832,7 +2834,8 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "list_sequences",
-        "Use to find sequences when you have no sequence_id. Optional lifecycle_status (default active).",
+        "Use to find sequences when you have no sequence_id. Optional lifecycle_status (default active). Each "
+        "item carries kind (frames, video or animated), format, duration_s and source_available when known.",
         {
             "lifecycle_status": {
                 "type": "string",
@@ -4817,12 +4820,20 @@ _AGENT_EDIT_TOOLS = [
         "Use to see a render before or after an edit: the whole panorama, an around sheet, or close views at "
         "a direction. Pass render_id and 1-6 views; node_id picks a version (default current). Returns one "
         "picture per view, then the version looked at and recent versions. Saves nothing. "
+        "Optional roll, projection (gnomonic or stereographic), aspect [w, h] and width cut each close view in a "
+        "film's shape; with width the reply adds sharpest_fov_deg per close view. "
         "Next: try_edit to fix what is weak. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID,
          "node_id": {"type": "string", "description": "A version id; a draft works too."},
          "views": {"type": "array", "minItems": 1, "maxItems": 6, "items": _LOOK_VIEW},
          "size": {"type": "integer", "minimum": 512, "maximum": 1536, "default": 1024,
-                  "description": "Longest edge in pixels."}},
+                  "description": "Longest edge in pixels."},
+         "roll": {"type": "number", "description": "Film roll in degrees."},
+         "projection": {"type": "string", "enum": ["gnomonic", "stereographic"], "default": "gnomonic"},
+         "aspect": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2,
+                    "description": "Film aspect [w, h]; default [1, 1]."},
+         "width": {"type": "integer", "minimum": 16, "maximum": 16384,
+                   "description": "Film width in pixels, for the sharpest_fov_deg estimate only."}},
         required=["render_id", "views"],
     ),
     _tool_def(
@@ -5361,6 +5372,13 @@ def _look_text(reply: dict[str, Any]) -> str:
     for item in reply.get("versions") or []:
         marks = (" (current)" if item.get("current") else "") + (" (draft)" if item.get("status") == "draft" else "")
         lines.append(f"- {item.get('id')} from {item.get('parent')}, {item.get('op')}{marks}")
+    sharpest = reply.get("sharpest_fov_deg")
+    if isinstance(sharpest, list):
+        width = reply.get("film_width")
+        for index, value in enumerate(sharpest):
+            if type(value) in (int, float):
+                at = f" at {width} px" if width else ""
+                lines.append(f"View {index + 1} sharpest FOV{at}: {value:.1f}\u00b0")
     return "\n".join(lines)
 
 
@@ -5397,7 +5415,7 @@ _CLOSED_ARGUMENT_KEYS = {
     **_DISCOVERY_ARGUMENT_KEYS,
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
-    "look_at_render": frozenset({"render_id", "node_id", "views", "size"}),
+    "look_at_render": frozenset({"render_id", "node_id", "views", "size", "roll", "projection", "aspect", "width"}),
     "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed",
                            "expected_current"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
@@ -7438,12 +7456,12 @@ class HextileMcpServer:
         if not isinstance(views, list) or not 1 <= len(views) <= 6:
             raise HextileClientError("views must list 1 to 6 views", status_code=422, kind="other")
         body: dict[str, Any] = {"views": views}
-        for key in ("node_id", "size"):
+        for key in ("node_id", "size", "roll", "projection", "aspect", "width"):
             if args.get(key) is not None:
                 body[key] = args[key]
         reply = self.client.look_at_render(args["render_id"], body)
         pictures = _look_pictures(reply, [_view_label(view) for view in views])
-        return [*pictures, _look_text(reply)]
+        return [*pictures, _look_text({**reply, "film_width": args.get("width")})]
 
     def _look_one(self, render_id: str, node_id: str, view: dict[str, float], label: str) -> _McpImage:
         reply = self.client.look_at_render(render_id, {"node_id": node_id, "views": [view], "size": 768})
