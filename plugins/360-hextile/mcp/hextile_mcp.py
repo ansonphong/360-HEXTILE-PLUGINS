@@ -4985,7 +4985,15 @@ _RF_CAMERA = {
     "required": ["pan", "tilt", "roll", "fov", "frame"],
 }
 _RF_EDIT = {"type": "object", "properties": {"op": {"type": "string", "minLength": 1}}, "required": ["op"],
-            "description": "One typed edit by camera and key id; per-op fields sit beside op."}
+            "description": (
+                "One typed edit; its fields sit beside op. Keys: key_pose {camera_id, time, pan?, tilt?, "
+                "roll?, fov?, ease?} keys a whole pose at one time; add_key_at {camera_id, lane, time, value, "
+                "ease?}; set_key {camera_id, lane, key_id, value}; move_key {camera_id, lane, key_id, time}; "
+                "delete_key {camera_id, lane, key_id}; set_ease {camera_id, lane, key_id, ease}. Cameras: "
+                "add_camera {name?, projection?, pan?, tilt?, roll?, fov?, frame?}; rename_camera {camera_id, name}; "
+                "delete_camera {camera_id}; set_frame {camera_id, width, height} (9:16 is 1080x1920); "
+                "set_range {start, end}. Lanes are pan, tilt, roll, fov; time is seconds or an exact fraction such as "
+                "\"15/2\". Eases: smooth (default), linear, ease-in, ease-out, ease-in-out, hold.")}
 _REFRAME_FILM_TOOL_NAMES = frozenset({
     "create_reframe_sequence", "get_reframe_sequence", "edit_reframe_sequence", "look_at_reframe",
     "preflight_reframe_render", "render_reframe", "get_reframe_render", "cancel_reframe_render",
@@ -5068,8 +5076,8 @@ _REFRAME_FILM_TOOLS = [
     ),
     _tool_def(
         "get_reframe_render",
-        "Use to check a film render by request_id: settings and progress, then finished with the film's "
-        "sequence and file, or cancelled, interrupted or failed with why. An unknown id answers unknown.",
+        "Use to check a film render by request_id: settings and progress, then finished with film_id "
+        "(get_sequence on it gives the file path), or cancelled, interrupted or failed with why. An unknown id answers unknown.",
         {"request_id": _RF_REQUEST_ID},
         required=["request_id"],
     ),
