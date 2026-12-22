@@ -242,6 +242,14 @@ TOOL_NAMES = (
     "finish_edit",
     "set_render_version",
     "preview_template_masks",
+    "create_reframe_sequence",
+    "get_reframe_sequence",
+    "edit_reframe_sequence",
+    "look_at_reframe",
+    "preflight_reframe_render",
+    "render_reframe",
+    "get_reframe_render",
+    "cancel_reframe_render",
 )
 
 # OPEN-4 annotations (read-only vs mutating).
@@ -302,6 +310,10 @@ _READ_ONLY = frozenset(
         "list_reframe_shots",
         "read_reframe_shot",
         "look_at_render",
+        "get_reframe_sequence",
+        "look_at_reframe",
+        "preflight_reframe_render",
+        "get_reframe_render",
         "preview_template_masks",
         "list_render_offsets",
         "list_render_mirrors",
@@ -393,6 +405,10 @@ _MUTATING = frozenset(
         "export_render_file",
         "capture_reframe_shot",
         "delete_reframe_shot",
+        "create_reframe_sequence",
+        "edit_reframe_sequence",
+        "render_reframe",
+        "cancel_reframe_render",
         "apply_render_offset",
         "apply_render_mirror",
         "apply_render_depinch",
@@ -443,6 +459,7 @@ _BATCH_TOOLS = frozenset(
 _DESTRUCTIVE = frozenset(
     {
         "delete_reframe_shot",
+        "cancel_reframe_render",
         "delete_palettes",
         "delete_keyframe_curve",
         "remove_queued_pass",
@@ -492,6 +509,8 @@ _CONTROL_TOOLS = frozenset(
         "cancel_layer_generation",
         "audio_get_preparation",
         "audio_release_preparation",
+        "get_reframe_render",
+        "cancel_reframe_render",
     }
 )
 _LAYER_TOOLS = frozenset({
@@ -4921,9 +4940,134 @@ _AGENT_EDIT_TOOLS = [
                        "description": "Pixels per tile on the sheet."}},
     ),
 ]
+# Animated Reframe film tools (T3.12): the native /api/reframe routes, closed schemas.
+_RF_UUID = {"type": "string", "pattern": r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"}
+_RF_CAMERA_ID = {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"}
+_RF_TIME = {"type": "string", "pattern": r"^(?:0|-?[1-9][0-9]{0,31})(?:/[1-9][0-9]{0,31})?$",
+            "description": "Exact time in seconds as a reduced fraction string, for example \"3/2\"."}
+_RF_RANGE = {"type": "object", "properties": {"start": _RF_TIME, "end": _RF_TIME},
+             "required": ["start", "end"], "additionalProperties": False}
+_RF_RETRY = {"type": "boolean", "description": "Send true to resend the same request_id after a lost reply."}
+_RF_KEY = {"type": "object", "properties": {"time": _RF_TIME, "value": {"type": "number"}, "ease": {"type": "string"}},
+           "required": ["time", "value"], "additionalProperties": False}
+_RF_KEYS = {"type": "object", "additionalProperties": False,
+            "properties": {lane: {"type": "array", "items": _RF_KEY} for lane in ("pan", "tilt", "roll", "fov")},
+            "description": "Keys per lane (Pro only)."}
+_RF_SIDE = {"type": "integer", "minimum": 2, "maximum": 16384, "multipleOf": 2}
+_RF_CAMERA = {
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "id": _RF_CAMERA_ID, "name": {"type": "string", "minLength": 1, "maxLength": 128},
+        "projection": {"enum": ["gnomonic", "stereographic"], "default": "gnomonic"},
+        "pan": {"type": "number"}, "tilt": {"type": "number"}, "roll": {"type": "number"},
+        "fov": {"type": "number"},
+        "frame": {"type": "object", "properties": {"width": _RF_SIDE, "height": _RF_SIDE},
+                  "required": ["width", "height"], "additionalProperties": False},
+        "keys": _RF_KEYS,
+    },
+    "required": ["pan", "tilt", "roll", "fov", "frame"],
+}
+_RF_EDIT = {"type": "object", "properties": {"op": {"type": "string", "minLength": 1}}, "required": ["op"],
+            "description": "One typed edit by camera and key id; per-op fields sit beside op."}
+_REFRAME_FILM_TOOL_NAMES = frozenset({
+    "create_reframe_sequence", "get_reframe_sequence", "edit_reframe_sequence", "look_at_reframe",
+    "preflight_reframe_render", "render_reframe", "get_reframe_render", "cancel_reframe_render",
+})
+_REFRAME_FILM_TOOLS = [
+    _tool_def(
+        "create_reframe_sequence",
+        "Use to start an animated Reframe sequence (a camera that moves over time) from one exact finished "
+        "render version. Pass request_id (a new UUID), source {render_id, node_id} and optional name, cameras "
+        "(up to 16 first cameras; keys need Pro), fps, range {start, end}. Returns sequence_id, revision. "
+        "Send the same request_id with retry true after a lost reply to get the first answer. "
+        "Next: get_reframe_sequence, then look_at_reframe.",
+        {"request_id": _RF_UUID,
+         "source": {"type": "object", "additionalProperties": False,
+                    "properties": {"render_id": _REFRAME_RENDER_ID, "node_id": {"type": "string", "minLength": 1}},
+                    "required": ["render_id", "node_id"]},
+         "name": {"type": "string", "minLength": 1, "maxLength": 128},
+         "cameras": {"type": "array", "minItems": 1, "maxItems": 16, "items": _RF_CAMERA},
+         "fps": {"type": "string", "pattern": _RF_TIME["pattern"], "description": "Frames per second as an exact fraction."},
+         "range": _RF_RANGE, "retry": _RF_RETRY},
+        required=["request_id", "source"],
+    ),
+    _tool_def(
+        "get_reframe_sequence",
+        "Use to read an animated Reframe sequence: cameras, keys, range, revision, source, source_token and "
+        "limits. Pass sequence_id; optional camera_id, from and to (exact times) and detail. Long key lists "
+        "come in whole time groups; continue with cursor from next_cursor until complete is true. "
+        "Next: edit_reframe_sequence or look_at_reframe.",
+        {"sequence_id": _REFRAME_RENDER_ID, "camera_id": _RF_CAMERA_ID, "from": _RF_TIME, "to": _RF_TIME,
+         "detail": {"type": "string", "minLength": 1, "maxLength": 32},
+         "cursor": {"type": "string", "minLength": 1, "maxLength": 2048}},
+        required=["sequence_id"],
+    ),
+    _tool_def(
+        "edit_reframe_sequence",
+        "Use to change a sequence's cameras and keys. Pass sequence_id, revision (the one you last read), "
+        "request_id (a new UUID) and 1-64 typed edits naming camera and key ids. Returns the new revision, or "
+        "a stale-revision refusal naming the current revision and what moved. Same request_id with retry "
+        "true answers a lost reply with the first result. Keying needs Pro. Next: look_at_reframe.",
+        {"sequence_id": _REFRAME_RENDER_ID, "revision": {"type": "integer", "minimum": 0},
+         "request_id": _RF_UUID, "edits": {"type": "array", "minItems": 1, "maxItems": 64, "items": _RF_EDIT},
+         "retry": _RF_RETRY},
+        required=["sequence_id", "revision", "request_id", "edits"],
+    ),
+    _tool_def(
+        "look_at_reframe",
+        "Use to see what a camera does over time: pictures at moments, plus the moves between keys (degrees, "
+        "seconds, top-frame widths per second). Pass sequence_id; optional camera_id, times (up to 24 exact "
+        "times), from and to, view (moments default, panorama or around), at (exact time for panorama or "
+        "around) and cursor (next_cursor from the last reply, for more moves). Names revision and "
+        "source_token for preflight_reframe_render. Saves nothing.",
+        {"sequence_id": _REFRAME_RENDER_ID, "camera_id": _RF_CAMERA_ID,
+         "times": {"type": "array", "minItems": 1, "maxItems": 24, "items": _RF_TIME},
+         "from": _RF_TIME, "to": _RF_TIME, "at": _RF_TIME,
+         "view": {"enum": ["moments", "panorama", "around"], "default": "moments"},
+         "cursor": {"type": "string", "minLength": 1, "maxLength": 2048}},
+        required=["sequence_id"],
+    ),
+    _tool_def(
+        "preflight_reframe_render",
+        "Use to check a film render without starting it. Pass sequence_id, camera_id, format (mp4, png or jpg), "
+        "revision and source_token from your last look, optional range {start, end} and width (a smaller test "
+        "film). Returns preflight_id, frames, estimated_bytes, soft moments, refusals and can_start; it "
+        "refuses if the revision or source changed. Next: render_reframe with the preflight_id.",
+        {"sequence_id": _REFRAME_RENDER_ID, "camera_id": _RF_CAMERA_ID, "format": {"enum": ["mp4", "png", "jpg"]},
+         "revision": {"type": "integer", "minimum": 0}, "source_token": {"type": "string", "minLength": 1, "maxLength": 512},
+         "range": _RF_RANGE, "width": {"type": "integer", "minimum": 2, "maximum": 16384}},
+        required=["sequence_id", "camera_id", "format", "revision", "source_token"],
+    ),
+    _tool_def(
+        "render_reframe",
+        "Use to render exactly what preflight_reframe_render checked. Pass preflight_id and request_id (a new "
+        "UUID); retry true with the same request_id answers a lost reply. If the camera move or source "
+        "changed, nothing starts: look and preflight again. Returns request_id, film_id, frame_count, state. "
+        "Next: get_reframe_render.",
+        {"preflight_id": {"type": "string", "minLength": 1, "maxLength": 128}, "request_id": _RF_UUID,
+         "retry": _RF_RETRY},
+        required=["preflight_id", "request_id"],
+    ),
+    _tool_def(
+        "get_reframe_render",
+        "Use to check a film render by request_id: settings and progress, then finished with the film's "
+        "sequence and file, or cancelled, interrupted or failed with why. An unknown id answers unknown.",
+        {"request_id": _RF_UUID},
+        required=["request_id"],
+    ),
+    _tool_def(
+        "cancel_reframe_render",
+        "Use to stop a film render by request_id. If the film finished first, the reply says so and returns "
+        "the film. After a lost reply, read get_reframe_render before trying again.",
+        {"request_id": _RF_UUID},
+        required=["request_id"],
+    ),
+]
+
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
+TOOLS.extend(_REFRAME_FILM_TOOLS)
 assert {t["name"] for t in TOOLS} == set(TOOL_NAMES)
 assert _READ_ONLY | _MUTATING == set(TOOL_NAMES)
 assert _BATCH_TOOLS <= set(TOOL_NAMES)
@@ -5215,6 +5359,10 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
             value = payload.get("sequence_id") or value
     elif name in {"create_sequence", "create_video_sequence"} and isinstance(payload, Mapping):
         kind, value = "sequence", payload.get("sequence_id")
+    elif name in _REFRAME_FILM_TOOL_NAMES:
+        kind, value = "sequence", args.get("sequence_id")
+        if value is None and isinstance(payload, Mapping):
+            value = payload.get("sequence_id")
     elif name in {"get_batch", "get_batch_items", "pause_batch", "resume_batch", "cancel_batch", "retry_batch"}:
         kind, value = "batch", args.get("job_id")
     elif name == "start_batch" and isinstance(payload, Mapping):
@@ -5416,6 +5564,15 @@ _CLOSED_ARGUMENT_KEYS = {
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size", "roll", "projection", "aspect", "width"}),
+    "create_reframe_sequence": frozenset({"request_id", "source", "name", "cameras", "fps", "range", "retry"}),
+    "get_reframe_sequence": frozenset({"sequence_id", "camera_id", "from", "to", "detail", "cursor"}),
+    "edit_reframe_sequence": frozenset({"sequence_id", "revision", "request_id", "edits", "retry"}),
+    "look_at_reframe": frozenset({"sequence_id", "camera_id", "times", "from", "to", "view", "at", "cursor"}),
+    "preflight_reframe_render": frozenset({"sequence_id", "camera_id", "format", "revision", "source_token",
+                                           "range", "width"}),
+    "render_reframe": frozenset({"preflight_id", "request_id", "retry"}),
+    "get_reframe_render": frozenset({"request_id"}),
+    "cancel_reframe_render": frozenset({"request_id"}),
     "try_edit": frozenset({"render_id", "edit_id", "target", "prompt", "variations", "strength", "pipeline", "seed",
                            "expected_current"}),
     "finish_edit": frozenset({"render_id", "edit_id", "action", "variation"}),
@@ -5559,6 +5716,14 @@ class HextileMcpServer:
             "search_library_prompts": self._search_library_prompts,
             "cancel_run": self._cancel_run,
             "look_at_render": self._look_at_render,
+            "create_reframe_sequence": self._create_reframe_sequence,
+            "get_reframe_sequence": self._get_reframe_sequence,
+            "edit_reframe_sequence": self._edit_reframe_sequence,
+            "look_at_reframe": self._look_at_reframe,
+            "preflight_reframe_render": self._preflight_reframe_render,
+            "render_reframe": self._render_reframe,
+            "get_reframe_render": self._get_reframe_render,
+            "cancel_reframe_render": self._cancel_reframe_render,
             "try_edit": self._try_edit,
             "finish_edit": self._finish_edit,
             "set_render_version": self._set_render_version,
@@ -7462,6 +7627,68 @@ class HextileMcpServer:
         reply = self.client.look_at_render(args["render_id"], body)
         pictures = _look_pictures(reply, [_view_label(view) for view in views])
         return [*pictures, _look_text({**reply, "film_width": args.get("width")})]
+
+    def _create_reframe_sequence(self, args: dict[str, Any]) -> Any:
+        return self.client.create_reframe_sequence(
+            {key: args[key] for key in ("source", "name", "cameras", "fps", "range", "request_id", "retry")
+             if key in args})
+
+    def _get_reframe_sequence(self, args: dict[str, Any]) -> Any:
+        return self.client.get_reframe_sequence(args["sequence_id"], {
+            key: args[key] for key in ("camera_id", "cursor", "from", "to", "detail") if key in args})
+
+    def _edit_reframe_sequence(self, args: dict[str, Any]) -> Any:
+        body = {"edits": args["edits"], "request_id": args["request_id"], "base_revision": args["revision"]}
+        if "retry" in args:
+            body["retry"] = args["retry"]
+        return self.client.edit_reframe_sequence(args["sequence_id"], body)
+
+    def _look_at_reframe(self, args: dict[str, Any]) -> Any:
+        body = {key: args[key] for key in ("camera_id", "times", "from", "to", "at", "cursor") if key in args}
+        view = args.get("view", "moments")
+        body["view"] = "camera" if view == "moments" else view
+        reply = self.client.look_at_reframe(args["sequence_id"], body)
+        if not isinstance(reply, dict):
+            raise HextileClientError("Invalid look response from APP", kind="other")
+        pictures: list[_McpImage] = []
+        moments = reply.get("moments") if isinstance(reply.get("moments"), list) else []
+        text = {key: value for key, value in reply.items() if key != "images"}
+        text["moments"] = [{key: value for key, value in moment.items() if key != "image"}
+                           if isinstance(moment, dict) else moment for moment in moments]
+        if view == "moments":
+            labels = [(f"t={moment.get('time')} " + " ".join(
+                f"{key} {pose[key]:g}" for key in ("pan", "tilt", "roll", "fov")
+                if isinstance(pose := moment.get("pose"), dict) and type(pose.get(key)) in (int, float)))
+                for moment in moments if isinstance(moment, dict) and moment.get("image")]
+            raw = {"images": [moment["image"] for moment in moments if isinstance(moment, dict) and moment.get("image")]}
+        else:
+            raw = reply
+            labels = [f"{view} of the source" + (f" at {args['at']}" if args.get("at") else "")
+                      for _ in (reply.get("images") or [])]
+        if raw.get("images"):
+            pictures = _look_pictures(raw, labels)
+        return [*pictures, json.dumps(text, indent=2, default=str)] if pictures else text
+
+    def _preflight_reframe_render(self, args: dict[str, Any]) -> Any:
+        reply = self.client.preflight_reframe_render({key: args[key] for key in (
+            "sequence_id", "camera_id", "format", "revision", "source_token", "range", "width") if key in args})
+        if not isinstance(reply, dict):
+            raise HextileClientError("Invalid preflight response from APP", kind="other")
+        extra = {"frames": reply.get("frame_count"), "estimated_bytes": reply.get("estimate_bytes"),
+                 "refusals": [], "can_start": True}
+        if "free_bytes" in reply:
+            extra["free_bytes"] = reply["free_bytes"]
+        return {**reply, **extra}
+
+    def _render_reframe(self, args: dict[str, Any]) -> Any:
+        return self.client.render_reframe({key: args[key] for key in ("preflight_id", "request_id", "retry")
+                                           if key in args})
+
+    def _get_reframe_render(self, args: dict[str, Any]) -> Any:
+        return self.client.get_reframe_render(args["request_id"])
+
+    def _cancel_reframe_render(self, args: dict[str, Any]) -> Any:
+        return self.client.cancel_reframe_render(args["request_id"])
 
     def _look_one(self, render_id: str, node_id: str, view: dict[str, float], label: str) -> _McpImage:
         reply = self.client.look_at_render(render_id, {"node_id": node_id, "views": [view], "size": 768})

@@ -6676,6 +6676,78 @@ class Client:
         return self._reframe_write("DELETE", self._reframe_path(render_id, shot_id), None,
                                    render_id=render_id, shot_id=shot_id)
 
+    # Animated Reframe films (T3.12): the native /api/reframe routes, one call each.
+    def _film_write(self, path: str, body: Mapping[str, Any], *, operation: str, next_step: str) -> Any:
+        try:
+            result = self.request_json("POST", path, body, timeout=LONG_OPERATION_TIMEOUT_S,
+                                       follow_redirects=False, max_bytes=2 * 1024 * 1024,
+                                       too_large_code="reframe_reply_too_large")
+            if isinstance(result, dict):
+                return result
+        except HextileClientError as exc:
+            malformed_success = exc.kind == "other" and 200 <= (exc.status_code or 0) < 300
+            if exc.kind != "app_down" and not malformed_success:
+                raise self._reframe_refusal(exc)
+        except http.client.HTTPException:
+            pass
+        raise HextileClientError(f"Reframe {operation} outcome unknown.",
+                                 kind=f"reframe_{operation}_outcome_unknown", next_step=next_step)
+
+    def _film_read(self, method: str, path: str, body: Mapping[str, Any] | None = None, *,
+                   params: Mapping[str, Any] | None = None, max_bytes: int = 512 * 1024) -> Any:
+        try:
+            return self.request_json(method, path, body, params=params, timeout=LONG_OPERATION_TIMEOUT_S,
+                                     max_bytes=max_bytes, too_large_code="reframe_reply_too_large")
+        except HextileClientError as exc:
+            raise self._reframe_refusal(exc)
+
+    @staticmethod
+    def _film_id(value: str) -> str:
+        return urllib.parse.quote(value, safe="")
+
+    def create_reframe_sequence(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/reframe/sequences"""
+        return self._film_write(
+            "/api/reframe/sequences", body, operation="create",
+            next_step="Send create_reframe_sequence again with the same request_id and retry true.")
+
+    def get_reframe_sequence(self, sequence_id: str, query: Mapping[str, Any] | None = None) -> Any:
+        """GET /api/reframe/sequences/{id}"""
+        return self._film_read("GET", f"/api/reframe/sequences/{self._film_id(sequence_id)}", params=query)
+
+    def edit_reframe_sequence(self, sequence_id: str, body: Mapping[str, Any]) -> Any:
+        """POST /api/reframe/sequences/{id}/edits"""
+        return self._film_write(
+            f"/api/reframe/sequences/{self._film_id(sequence_id)}/edits", body, operation="edit",
+            next_step="Send edit_reframe_sequence again with the same request_id and retry true, "
+                      "or read get_reframe_sequence for the current revision.")
+
+    def look_at_reframe(self, sequence_id: str, body: Mapping[str, Any]) -> Any:
+        """POST /api/reframe/sequences/{id}/look (base64 JPEGs)"""
+        return self._film_read("POST", f"/api/reframe/sequences/{self._film_id(sequence_id)}/look", body,
+                               max_bytes=48 * 1024 * 1024)
+
+    def preflight_reframe_render(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/reframe/renders/preflight"""
+        return self._film_read("POST", "/api/reframe/renders/preflight", body)
+
+    def render_reframe(self, body: Mapping[str, Any]) -> Any:
+        """POST /api/reframe/renders"""
+        return self._film_write(
+            "/api/reframe/renders", body, operation="render",
+            next_step="Send render_reframe again with the same request_id and retry true, "
+                      "or read get_reframe_render.")
+
+    def get_reframe_render(self, request_id: str) -> Any:
+        """GET /api/reframe/renders/{request_id}"""
+        return self._film_read("GET", f"/api/reframe/renders/{self._film_id(request_id)}")
+
+    def cancel_reframe_render(self, request_id: str) -> Any:
+        """POST /api/reframe/renders/{request_id}/cancel"""
+        return self._film_write(
+            f"/api/reframe/renders/{self._film_id(request_id)}/cancel", {}, operation="cancel",
+            next_step="Read get_reframe_render to see whether the render stopped.")
+
     def get_unreal_export_catalog(self) -> Any:
         return self.get_json("/api/renders/unreal-export/catalog")
 

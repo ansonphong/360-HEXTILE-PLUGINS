@@ -177,7 +177,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 226 tools
+### `hextile` MCP server — 234 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -498,6 +498,22 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `get_keyframe_curve` | Read one saved Curve by curve_id. |
 | `save_keyframe_curve` | Upsert one Curve in My Library by id (Pro; read before resending after a lost reply). |
 | `delete_keyframe_curve` | Delete one curve_id from My Library (Pro; built-in ids are read-only). |
+
+</details>
+
+<details>
+<summary><strong>Reframe film</strong> (8)</summary>
+
+| Tool | What it does |
+|:--|:--|
+| `create_reframe_sequence` | Start an animated Reframe sequence from one exact render version (retry with the same request_id). |
+| `get_reframe_sequence` | Read cameras, keys, range, revision and source_token, paged by cursor. |
+| `edit_reframe_sequence` | Apply typed camera and key edits at a known revision. |
+| `look_at_reframe` | See a camera's moments as pictures plus the moves between keys. |
+| `preflight_reframe_render` | Check a film render without starting it. |
+| `render_reframe` | Render exactly what was preflighted. |
+| `get_reframe_render` | Read a film render's progress and result. |
+| `cancel_reframe_render` | Stop a film render. |
 
 </details>
 
