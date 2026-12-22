@@ -107,7 +107,7 @@ def test_preview_returns_the_picture_and_can_show():
     content, sent = _preview(None, {"at_s": 1.5, "width": 512})
     assert len(content) == 2 and [c["path"] for c in sent] == [f"{BASE}/picture"]
     content, sent = _preview(_json({"sent": True, "project": "p1"}), {"at_s": 1.5, "width": 512, "show": True})
-    assert json.loads(content[-1]["text"]) == {"shown": True, "sent": True, "project": "p1"}
+    assert json.loads(content[-1]["text"]) == {"sent": True, "project": "p1", "message": "Sent to the page."}
     assert [(c["path"], c["body"]) for c in sent] == [
         (f"{BASE}/picture", {"sequence_id": SEQ, "target": "fulldome", "at_s": 1.5, "width": 512}),
         (f"{BASE}/show", {"sequence_id": SEQ, "target": "fulldome"})]
@@ -119,10 +119,15 @@ def test_preview_returns_the_picture_and_can_show():
 def test_preview_keeps_the_picture_whatever_becomes_of_show(show):
     content, _sent = _preview(show, {"show": True})
     said = json.loads(content[-1]["text"])
-    assert said["shown"] is False and said["message"]
+    assert said["sent"] is False and said["message"]
     if isinstance(show, tuple) and show[0] == 409:
-        assert said == {"shown": False, "code": "watch_off", "message": "Watch is off, so the page does not follow.",
+        assert said == {"sent": False, "code": "watch_off", "message": "Watch is off, so the page does not follow.",
                         "next": "Turn Watch on in the app."}
+
+
+def test_preview_takes_a_time_sent_as_text():
+    content, _sent = _preview(None, {"at_s": "1.5"})
+    assert content[-1]["text"] == "The result at 1.5 s."
 
 
 def test_a_sequence_that_does_not_exist_is_said_plainly():
@@ -156,6 +161,13 @@ def test_refusals_keep_the_apps_code_message_and_next(tool, path, args):
     assert result["isError"] is True
     assert (said["code"], said["message"], said["next_step"]) == (
         "reading_source", "The video is still being read.", "Send the same request again.")
+
+
+def test_a_refusal_that_names_next_step_keeps_it():
+    server, _, _ = _server({("POST", f"{BASE}/inspect"): _json({"detail": {
+        "code": "mcp_disabled", "message": "MCP access is disabled.", "next_step": "Enable MCP access in Settings."}}, 403)})
+    said = _payload(server.call_tool("inspect_sequence_convert", {"sequence_id": SEQ}))
+    assert said["next_step"] == "Enable MCP access in Settings."
 
 
 def test_picture_refusal_keeps_the_apps_words():

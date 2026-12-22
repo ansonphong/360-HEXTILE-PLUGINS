@@ -6774,7 +6774,7 @@ class Client:
             detail = {"message": detail}
         if not isinstance(detail, dict) or type(detail.get("message")) is not str:
             return exc
-        code, following = detail.get("code"), detail.get("next")
+        code, following = detail.get("code"), detail.get("next", detail.get("next_step"))
         return HextileClientError(detail["message"], status_code=exc.status_code, kind=exc.kind, body=exc.body,
                                   code=code if type(code) is str else None,
                                   next_step=following if type(following) is str else None)

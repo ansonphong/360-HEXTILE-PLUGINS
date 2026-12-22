@@ -27,7 +27,8 @@ turn it on. Reading and stopping still work while it is off.
 - One: `convert_sequence {"sequence_id": S, "target": "fulldome", "request_id": "temple-dome-1"}`.
   That is enough; everything else starts as in the app's own window.
 - First, when unsure: `inspect_sequence_convert {"sequence_id": S}` lists the
-  targets; with `target`, the controls and what would be written. Look once with
+  targets; with `target`, the controls and what would be written. Before a big
+  job add `"exact": true` for the frame count and size on disk. Look once with
   `preview_sequence_convert {"sequence_id": S, "target": "fulldome"}`.
 - Many: send one `convert_sequence` for each, without waiting between them. No
   batch tool and no queue: the app runs them one at a time.
@@ -76,6 +77,9 @@ PNG, JPG; EXR only from EXR), `quality` (MP4: Standard, High, Max; JPG: 1 to
 preset nearest the detail in the source; a larger one adds no detail. `quality`
 is how well the MP4 picture is kept, not its size. For a cube cross `size` is
 one face: the picture is 4 faces wide and 3 high.
+For H.265 or a fixed bitrate send `video` and no `quality`:
+`{"codec": "hevc", "rate_control": "bitrate", "bitrate": {"target_mbps": 80}}`
+(`codec` is `h264` or `hevc`). `"advanced": {"depth": "10bit"}` needs `hevc`.
 
 The finished file: for an MP4, `video_source.path` in `get_sequence`. For
 frames, `output_directory` in
@@ -110,7 +114,8 @@ A refusal has `code`, `message` and usually `next`. Tell the person the message.
   a normal SDR copy made elsewhere. Adding the video to Sequences does not
   say so; `inspect_sequence_convert` does.
 - `cubemap_shape`: a cube cross must be exactly 4:3. `unknown_source_format`:
-  pass `source_format`.
+  the `source_format` you sent is not one of the five: `equirectangular`,
+  `fulldome`, `fulldome_angular`, `cubemap_cross`, `flat`.
 - `dome_coverage_unsupported`: the dome covers less than 90 or more than 270.
 - `rate_out_of_range`: only 1 to 120 frames a second.
 - `pair_unavailable`, `unknown_target`, `unknown_setting`, `invalid_setting`,
@@ -128,9 +133,10 @@ A refusal has `code`, `message` and usually `next`. Tell the person the message.
 - `pair_unavailable` with "already": the sequence has that shape; nothing to do.
 - `not_open`, `watch_off`: only for `show`; the picture still comes back. Watch
   is a button in the app's header, beside "Claude is setting up Convert" (or your
-  name). With Convert open on the sequence it stays about 20 seconds after each
-  of your calls; otherwise it is gone at once. Tell the person to press it,
-  send again so it appears, and once more when they have pressed it.
+  name). It appears after a preview or convert call and stays about 90 seconds;
+  inspecting and reading do not bring it up. Tell the person to press it, then
+  send the preview again. If they missed it, the same preview brings it back.
+  `sent` true means the settings went to the page, not that it has drawn them.
 - `request_conflict`: the id was used with other settings. Use a new one.
 - `unknown_request`: you sent `retry` for an id the app never accepted. Send
   it without `retry`.
@@ -147,8 +153,8 @@ outside a dome's circle is always black, whatever `background` is.
   nothing is kept. It can say `stopping`
   for a while. A request still answering `reading_source` has not been accepted
   and cannot be stopped yet.
-- `result_sequence_id` is set aside at the start (`detail` shows it). There is
-  a sequence only when `result_exists` is true.
+- A row shows `result_sequence_id` only once that sequence exists. With `detail`
+  the id is there from the start, and `result_exists` says whether it is made.
 - Lost the ids: `get_sequence_convert_requests {}` gives all that run or wait;
   with `sequence_id`, everything sent for that sequence, ended ones too.
 - Stop all: read without ids, then stop every id you got. That includes

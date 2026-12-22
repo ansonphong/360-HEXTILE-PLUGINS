@@ -7922,18 +7922,18 @@ class HextileMcpServer:
     def _preview_sequence_convert(self, args: dict[str, Any]) -> Any:
         body = {key: value for key, value in args.items() if key != "show"}
         picture = _McpImage(self.client.preview_sequence_convert(body), "image/jpeg",
-                            f"The result at {args.get('at_s', 0):g} s.")
+                            f"The result at {float(args.get('at_s') or 0):g} s.")
         if args.get("show") is not True:
             return picture
         for key in ("at_s", "width"):
             body.pop(key, None)
         try:
-            shown = {"shown": True, **self.client.show_sequence_convert(body)}
+            told = {**self.client.show_sequence_convert(body), "message": "Sent to the page."}
         except HextileClientError as exc:  # the picture is made: it comes back whatever became of show
             refused = error_payload(exc)
-            shown = {"shown": False, "code": refused.get("code"), "message": refused["error"],
-                     "next": refused.get("next_step")}
-        return [picture, json.dumps(shown)]
+            told = {"sent": False, "code": refused.get("code"), "message": refused["error"],
+                    "next": refused.get("next_step")}
+        return [picture, json.dumps(told)]
 
     def _convert_sequence(self, args: dict[str, Any]) -> Any:
         return self.client.convert_sequence(args)
