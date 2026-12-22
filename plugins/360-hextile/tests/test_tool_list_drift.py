@@ -394,6 +394,7 @@ def _allow_app_mcp_sdk_import() -> None:
         from mcp.client.stdio import stdio_client  # noqa: F401
     except ImportError:
         mcp_mod = types.ModuleType("mcp")
+        mcp_mod.__spec__ = importlib.util.spec_from_loader("mcp", None)  # find_spec refuses a module without one
         mcp_mod.ClientSession = object
         mcp_mod.StdioServerParameters = object
         client_mod = types.ModuleType("mcp.client")
@@ -724,30 +725,32 @@ def test_trusted_local_file_contract() -> None:
 
 
 def _names_from_assign(source: str, target: str) -> set[str]:
-    tree = ast.parse(source)
-    for node in tree.body:
+    """The names written out in ``target``, alone or as the left side of a union."""
+    for node in ast.parse(source).body:
         if not isinstance(node, ast.Assign):
             continue
         if not any(isinstance(t, ast.Name) and t.id == target for t in node.targets):
             continue
-        value = node.value
+        value = node.value.left if isinstance(node.value, ast.BinOp) else node.value
         if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "frozenset":
-            if value.args and isinstance(value.args[0], (ast.Set, ast.Tuple, ast.List)):
-                value = value.args[0]
-        if not isinstance(value, (ast.Tuple, ast.List, ast.Set)):
-            continue
-        names: set[str] = set()
-        for elt in value.elts:
-            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-                names.add(elt.value)
-        return names
+            value = value.args[0]
+        return set(ast.literal_eval(value))
     raise AssertionError(f"{target} assign not found")
 
 
+def _pipeline_tool_names(source: str) -> set[str]:
+    """The agent tools the APP's sequence pipelines declare; ``TOOL_NAMES`` is joined with them."""
+    pipelines = next(ast.literal_eval(node.value) for node in ast.parse(source).body
+                     if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "PIPELINES")
+    return {name for entry in pipelines.values() for name in entry.get("agents", {}).get("tools", ())}
+
+
 def test_app_tool_names_ast_equals() -> None:
-    app_path = ROOT.parents[2] / "360-HEXTILE-APP" / "backend" / "api" / "routes" / "agent_events.py"
+    backend = ROOT.parents[2] / "360-HEXTILE-APP" / "backend"
+    app_path = backend / "api" / "routes" / "agent_events.py"
     assert app_path.is_file(), f"missing sibling APP inventory: {app_path}"
-    app_names = _names_from_assign(app_path.read_text(encoding="utf-8"), "TOOL_NAMES")
+    app_names = _names_from_assign(app_path.read_text(encoding="utf-8"), "TOOL_NAMES") | _pipeline_tool_names(
+        (backend / "services" / "sequence_pipelines.py").read_text(encoding="utf-8"))
     # T15.2 must publish the committed canonical inventory with its bundle.
     # A deliberately unvendored APP is a dependency failure, never false green.
     assert set(TOOL_NAMES) == app_names

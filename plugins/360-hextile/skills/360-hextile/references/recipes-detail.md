@@ -134,6 +134,29 @@ Chain: `get_live_context {"view":"focus"}` → `get_guide(name="technique.refram
 8. The Standard refusal: on Standard a fixed-camera Reframe can be created and rendered, but keys need Pro. Key edits answer HTTP 402 `license_required` ("Keyframes need Pro.") and change nothing. Tell the person before creating a moving camera and offer a fixed shot.
 9. Styles and preferences: `get_guide(name="technique.reframe-film")` names Social reel, Slow tour, Reveal and Loop. With no style named, pick one from the request's words and shape and say which. Authority runs: the person's current words, then saved preferences, then the style's row, then the general advice. Save a stated preference with `save_agent_preferences` (whole document plus `base_revision`; on 409 `preferences_changed` merge into the returned content and save once more; after a lost reply call `get_agent_preferences` first). A saved preference such as "my reels are 20 s" is used next time.
 
+## Convert sequences
+
+Every control, cost and refusal is in `get_guide(name="hextile.edit.convert")`. No batch tool and no queue: the app runs them one at a time. You send them all and follow them together.
+
+One sequence:
+
+1. `convert_sequence {"sequence_id":S,"target":"fulldome","request_id":"temple-dome-1"}`. The reply is the request's row, usually `waiting` or `running`.
+2. `get_sequence_convert_requests {"request_ids":["temple-dome-1"],"wait_s":25}` until `finished`; `result_sequence_id` is the new sequence.
+
+Many sequences: one `convert_sequence` for each with its own `request_id`, without waiting between them. A refusal concerns only that one; keep its message and go on with the rest. Then follow them all in shared reads, as in step 6 below.
+
+A folder of films:
+
+1. List the video files with your own file access. The app has no tool that lists a folder. Leave out what is not a film, and say so if a name leaves you in doubt.
+2. `list_sequences {}`: a video sequence has its file in `video_source.path`. Reuse a sequence whose path is the same file (compare without regard to case or slash direction). This keeps a second run over the same folder from adding everything twice.
+3. `create_video_sequence {"path":"D:\\Films\\temple.mp4"}` once for each of the rest. It plays the file in place and copies nothing. Without `source_format` a 2:1 film is read as 360, a square one as a dome and any other as flat, so pass `cubemap_cross` for a 4:3 cube cross and `fulldome_angular` for an Angular dome. After a lost reply, look in `list_sequences` before sending again.
+4. Look at one picture: `preview_sequence_convert {"sequence_id":S,"target":"fulldome"}` for one film that stands for the rest. A wrong coverage or a tilt shows here, before hours of work. If the films were made differently, look at one of each kind. For many or long films, tell the person first what it will take: `inspect_sequence_convert` with `target` and `exact` gives one film's frames and size on disk.
+5. `convert_sequence` for each film, with the settings you settled on and a `request_id` you can recognise, such as `films-dome-temple`. Do not wait between them. `reading_source` means that film is still being read: go on with the others, then send the same call again. Note every id with its file.
+6. `get_sequence_convert_requests {"request_ids":[all of them],"wait_s":25}`, up to 200 ids in one read. It returns when one ends. Each row has its state, `frames_done` of `frame_count` and, while running, `seconds_left`. Repeat until none is `waiting`, `running`, `stopping` or `finishing`.
+7. Report: how many were made, and each one that was refused or `failed` with the app's own `message` or `reason`. Do not retry a failure with a cause that has not changed.
+
+If the app restarted halfway, read the same ids first and send again, with new ids, only those that say `interrupted`.
+
 ## Offset a saved render
 
 1. Check `hextile.edit.offset#tool` and its `bake` operation with `get_plugin_catalog {}`. Read `edit_offset_enabled` with `get_app_preferences {}`. If an older APP omits the preference, update the APP before changing it. After the user approves a preference change, pass `{"changes":{"edit_offset_enabled":true}}` to `update_app_preferences`, then reread the catalog for effective availability.
@@ -612,7 +635,7 @@ get_sequence   # poll while queued or processing
 
 ## Video Sequences
 
-`create_video_sequence` imports a video as a play-only Sequence. It plays the file in place. Nothing is extracted or copied, and the file is never deleted. `list_sequences` and `get_sequence` show `video_source` (path, duration_s, width, height, has_audio, source_format, online) and `storage.layout` "video".
+`create_video_sequence` imports a video as a play-only Sequence. It plays the file in place. Nothing is extracted or copied, and the file is never deleted. `list_sequences` and `get_sequence` show `video_source` (path, duration_s, width, height, has_audio, source_format, online) and `storage.layout` "video". `source_format` may be `equirectangular`, `fulldome`, `fulldome_angular`, `cubemap_cross` (exactly 4:3) or `flat`; left out, the app goes by the shape: 2:1 is a 360, square a dome, anything else flat.
 
 Frame-only tools refuse a video Sequence: `upscale_sequence`, export, `start_sequence`, `resume_sequence`, `retry_sequence_failed_frames`. `list_sequence_frames` returns no frames for it.
 

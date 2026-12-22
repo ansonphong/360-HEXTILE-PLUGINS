@@ -163,6 +163,12 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Adjust a camera move and re-render → `get_reframe_sequence`, `edit_reframe_sequence` (current revision, new `request_id`), `look_at_reframe`, `preflight_reframe_render`, `render_reframe`, `get_reframe_render`.
 - Animate a camera over 360 or dome footage: create_reframe_sequence {source: {sequence_id}} -> look -> preflight -> render_reframe (mp4 keeps the sound).
 
+## Convert sequences
+
+- Convert one sequence → `convert_sequence {"sequence_id":..,"target":"fulldome","request_id":"<your own id>"}` (or `equirectangular`, `cubemap_cross`), then `get_sequence_convert_requests {"request_ids":[..],"wait_s":25}`; unsure of the settings: `preview_sequence_convert` first. Card: `get_guide(name="hextile.edit.convert")`.
+- Convert many → one `convert_sequence` for each, without waiting between them, then one shared `get_sequence_convert_requests` with all the ids. No batch tool and no queue: the app runs them one at a time.
+- Convert a folder of films → list the files yourself, reuse those already in `list_sequences`, `create_video_sequence` once for each of the rest, look at one picture, then as many; full chain in recipes-detail "Convert sequences".
+
 ## Offset
 
 - Check availability with `get_plugin_catalog {}` for `hextile.edit.offset#tool`, operation `bake`. Read `edit_offset_enabled` with `get_app_preferences {}` and change it through `update_app_preferences` when requested.
@@ -207,7 +213,7 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - "Make it in this style" → `get_guide(name="technique.commit-to-a-style")`: turn the words into two to four `prompt.styles`, for a new picture put the style into the seed; on a picture they have, a 12-tile pass brings it in everywhere and a Spot in one place, whichever they asked for. Only as many passes as they asked for, same words in each. No style named → `technique.style-variations`. Settings per model → `hextile.edit.flux2klein`, `hextile.edit.sdxl`, `hextile.edit.sd21`, `hextile.edit.sd35`, `hextile.edit.sd15`, `hextile.edit.zimage`.
 - Run → `run_workflow {..same..}`, then `get_status {"run_id":..,"wait_s":25}`.
 - Seed image → `list_360_loras`, `generate_seed`, `get_seed_job`.
-- Import a video as a play-only Sequence → `create_video_sequence {"path":..,"name"?,"source_format"?}`.
+- Import a video as a play-only Sequence → `create_video_sequence {"path":..,"name"?,"source_format"?}`; `source_format` is `equirectangular`, `fulldome`, `fulldome_angular`, `cubemap_cross` or `flat`.
 - Editable frames from a video Sequence → `make_sequence_working_copy {"sequence_id":..,"start_frame"?,"end_frame"?}`; no range means the whole video, or a refusal naming the 10000-frame limit.
 - Working copy status → `get_sequence_working_copy {"job_id":"wc_.."}` until `completed`, then use its `sequence_id`.
 - Stop a working copy → `cancel_sequence_working_copy {"job_id":"wc_.."}`.

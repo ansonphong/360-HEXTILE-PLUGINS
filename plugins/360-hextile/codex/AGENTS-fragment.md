@@ -31,6 +31,7 @@ Full one-line index with arguments: `get_guide(name="recipes")`; long examples: 
 14. Export a render file → `preflight_file_export` then `export_render_file`.
 15. Settings, GPU, models, license → `get_app_preferences`, `get_gpu_diagnostics`, `get_model_readiness`, `get_license_status`.
 16. Reframe a 360 render into a sequence, or adjust a camera move and re-render → recipes in `get_guide(name="recipes")`, full chain in `recipes-detail` "Reframe sequence"; camera work and styles in the card `get_guide(name="technique.reframe-film")`.
+17. Convert a sequence, many, or a folder of films between 360, dome and cube cross → `convert_sequence` once for each, then `get_sequence_convert_requests`; card `get_guide(name="hextile.edit.convert")`, a folder in `recipes-detail` "Convert sequences".
 
 Drive **360 Hextile** (desktop app) while it is running on this machine. Tools talk to `http://127.0.0.1:8000` through the `hextile` MCP server. **The server owns config authority** — merge, `HextileConfig` validation, and queueing happen in the app, not in this plugin.
 
@@ -222,6 +223,11 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `render_reframe` | Render exactly what was preflighted; same request_id with retry returns the first answer | **yes** |
 | `get_reframe_render` | Read a Reframe render's progress, finished sequence, or why it stopped | no |
 | `cancel_reframe_render` | Stop a Reframe render; a sequence that finished first is returned | **yes** |
+| `inspect_sequence_convert` | See what a sequence can be converted to, the controls and what would be written | no |
+| `preview_sequence_convert` | See one picture of a conversion before starting it; `show` also sends the settings to the open page | no |
+| `convert_sequence` | Convert a sequence (360, dome, cube cross, flat as source) into a new one; the same request_id is never made twice | **yes** |
+| `get_sequence_convert_requests` | Follow conversions: many ids, one sequence, or all that run or wait | no |
+| `stop_sequence_convert` | Stop conversions that run or wait | **yes** |
 | `delete_reframe_shot` | Delete one explicitly confirmed Quick Shot by render and shot id | **yes** |
 | `apply_render_offset` | Apply a spherical rotation to an exact saved source node. The agent may choose this on a picture the user asked it to make or finish, and says what it did; otherwise ask first. | **yes** |
 | `list_render_offsets` | Inspect a bounded page of committed Offset nodes and reconcile an uncertain write | no |

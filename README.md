@@ -177,7 +177,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 234 tools
+### `hextile` MCP server — 239 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -514,6 +514,19 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `render_reframe` | Render exactly what was preflighted. |
 | `get_reframe_render` | Read a Reframe render's progress and result. |
 | `cancel_reframe_render` | Stop a Reframe render. |
+
+</details>
+
+<details>
+<summary><strong>Convert</strong> (5)</summary>
+
+| Tool | What it does |
+|:--|:--|
+| `inspect_sequence_convert` | See what a sequence can be converted to and what would be written. |
+| `preview_sequence_convert` | See one picture of a conversion before starting it. |
+| `convert_sequence` | Convert a sequence between 360, dome and cube cross into a new sequence. |
+| `get_sequence_convert_requests` | Follow conversions, many at once. |
+| `stop_sequence_convert` | Stop conversions that run or wait. |
 
 </details>
 
