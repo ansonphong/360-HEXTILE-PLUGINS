@@ -196,6 +196,8 @@ If the app restarted halfway, read the same ids first and send again, with new i
 
 ## Fractal (open Fractal first)
 
+Fractal is an optional Alpha plugin and may be off (`create_fractal_enabled: false` in `get_app_preferences`, or 403 `create_source_disabled`). Say so and ask before turning it on in Settings → Plugins or with `update_app_preferences`.
+
 All writes copy the `witness` block from `get_fractal_context` unchanged and add a `client_request_id`. `get_fractal_context` replies `Fractal workshop is not mounted.` (503) until a Fractal scene is open; ask the user to open one (a ticket for a closed workshop is refused at once; see `recipes`).
 
 - To see what is open → `get_fractal_context {}`.

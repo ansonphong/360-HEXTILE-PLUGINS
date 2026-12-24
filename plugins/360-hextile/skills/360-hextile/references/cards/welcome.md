@@ -66,7 +66,7 @@ subjects so they suit the person.
 - "Make the open Shader move with this song." (with the file)
 - "Save this moment as an 8K still." or "Render it as a video."
 
-There is also the Fractal Workshop, and work on image sequences, for those who ask.
+There is also work on image sequences, for those who ask. Fractal is an optional Alpha plugin that may be off; mention it only when asked.
 
 ## What helps them feel at ease
 
