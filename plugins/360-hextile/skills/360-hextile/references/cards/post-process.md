@@ -1,10 +1,19 @@
 # post-process
 kind: tool
-synopsis: Grades a 360 still (brightness, contrast and similar effects over the whole image, no tiles, no diffusion) through run_workflow with builtin post-process-still; gives a new render; the input is untouched.
+synopsis: Grain, texture and other non-live effects on a 360 still (also grading) through run_workflow with builtin post-process-still; gives a new render. For live colour grading of a render see the effects card; the input is untouched.
+
+## First: is it a live effect?
+
+Colour effects that `list_effects` shows go on the render's own stack (`effects`
+card): changed at any time, no new render, baked only by Commit. Use this card
+for effects the stack cannot hold, which need Commit as their own step (here:
+a run that writes a new picture), or when a separate graded render is wanted.
+The run reads the file you give it, without that render's live effects; to keep
+them, commit or export first.
 
 ## What it does
 
-Today grading runs as a workflow. `run_workflow` with the builtin template
+`run_workflow` with the builtin template
 `post-process-still` (pipeline `edit`, mode `whole_image`) reads one image,
 applies a list of effects over the whole picture at once and writes the result
 as a NEW render with its own `run_id`. There are no tiles and no diffusion:
@@ -96,4 +105,4 @@ A grade is a new render, so undo is simply using the input, which is
 unchanged. Keep the input path or render id and version next to the new
 `run_id` so you can return to it.
 
-See `technique.finish-with-post-process` for the measured finishes and `GET /api/post-process/hooks` as the live source for current effect IDs, parameters, defaults, ranges and events.
+See `effects`, `technique.finish-with-post-process` for the measured finishes and `GET /api/post-process/hooks` as the live source for current effect IDs, parameters, defaults, ranges and events.

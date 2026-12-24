@@ -1,10 +1,24 @@
 # technique.finish-with-post-process
 kind: technique
-synopsis: Finishing a 360 still with whole-image Post Process effects: how to run them on a new render, the 33 effects (live GET /api/post-process/hooks), which suit which styles, measured finishes, and when to leave a picture alone.
+synopsis: Finishing a 360 still: which effects are live on the render and which need their own Commit, the 33 older effects (live GET /api/post-process/hooks), which suit which styles, measured finishes, and when to leave a picture alone.
 
 ## What it does
 
 Post Process effects run over the whole finished picture at once, after diffusion: colour, tone, grain and texture. They repaint nothing and make a **new render**, not a draft: undo is simply keeping on using the old render. `post-process-still` saves a new render. Compare it with the original before choosing which to use.
+
+## Live first
+
+`list_effects` is the truth for which effects are live. Today these go on the
+render's stack with `edit_render_effects` (`effects` card), with no new render:
+`color_lut` (as `hextile.colour/lut`), `brightness_contrast`, `levels`,
+`white_balance`, `vibrance`, `hsl_adjustment`, `channel_mixer`, `split_toning`,
+`aces_tonemap` (as `hextile.colour/tone_map`). Every other effect below,
+`gradient_map` included unless `list_effects` shows it, needs Commit as its own
+step: the run below. Parameter lists below are the older processors'; for the
+stack use what `list_effects` returns.
+
+The run reads the file you give it, without live effects. For grain over a live
+grade, export a PNG (it carries the stack) and use that file as the input.
 
 ## How to run a finish
 
