@@ -216,6 +216,10 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `read_reframe_shot` | Read one shot's saved pose or bounded JPEG preview | no |
 | `look_at_library_items` | See 1-8 renders or sequences: a picture, current name and prompt of each, for naming | no |
 | `rename_library_items` | Give up to 50 renders and sequences new display names; returns previous names for undo | **yes** |
+| `list_effects` | Every live effect a render's stack can hold, with its values and ranges | no |
+| `get_render_effects` | Read a render's effect stack, what cannot be drawn and why | no |
+| `edit_render_effects` | Add, remove, reorder, switch off or adjust effects; the open window follows and no pixels change | **yes** |
+| `commit_render_effects` | Bake the effects that are on into a new current version | **yes** |
 | `look_at_render` | See a render: panorama, around sheet or close views, plus recent versions | no |
 | `try_edit` | Try a Spot or Tile fix as drafts; returns before and after pictures | no |
 | `finish_edit` | Keep one draft as the current version, discard, or cancel a running edit | no |

@@ -5401,10 +5401,10 @@ _EFFECTS_TOOLS = [
         required=["render_id", "node_id", "effects_counter", "effects_boot"],
     ),
 ]
-TOOLS.extend(_EFFECTS_TOOLS)
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
 TOOLS.extend(_LIBRARY_NAMING_TOOLS)
+TOOLS.extend(_EFFECTS_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
 TOOLS.extend(_REFRAME_FILM_TOOLS)
 TOOLS.extend(_CONVERT_TOOLS)
