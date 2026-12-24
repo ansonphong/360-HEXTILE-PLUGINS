@@ -4913,7 +4913,7 @@ _EFFECTS_NEXT_STEP = {
     "parent_not_final": "Wait for the parent node to finish, then try again.",
     "no_recorded_effects": "Choose a committed node that was baked with effects.",
     "load_failed": "Read the stack again and check the app logs before trying again.",
-    "commit_failed": "Read the stack and render graph again; the commit did not land.",
+    "commit_failed": "The commit may have landed all the same: read the stack with get_render_effects before trying again.",
     "effect_refused": "Fix the field named in path and send the request again.",
 }
 
