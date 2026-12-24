@@ -4896,6 +4896,111 @@ def _render_transform_refusal(exc: HextileClientError, operation: _RenderTransfo
     )
 
 
+_EFFECTS_GRAPH_MAX_BYTES = 8 * 1024 * 1024
+_EFFECTS_NEXT_STEP = {
+    "effects_changed_meanwhile": "Read the stack again with get_render_effects, then send your change with the new effects_counter and effects_boot.",
+    "gpu_busy": "Wait for the graphics card to be free, then try again when it is done.",
+    "nothing_on": "Turn on at least one effect with edit_render_effects before committing.",
+    "effect_unavailable": "Turn off or remove the unavailable effect named in the message, then try again.",
+    "layers_pending": "Commit Layers first, then try again.",
+    "preview_open": "Commit or discard the open preview first, then try again.",
+    "render_running": "Wait for the running render to finish, then try again.",
+    "busy": "Another operation is running on this Render; try again when it is done.",
+    "head_moved": "Read the stack and render again; the current node changed meanwhile.",
+    "node_unavailable": "Read the stack and render again and use its current node.",
+    "parent_gone": "Choose another baked node; the node this effect came from is gone.",
+    "parent_draft": "Choose a final node to load from.",
+    "parent_not_final": "Wait for the parent node to finish, then try again.",
+    "no_recorded_effects": "Choose a committed node that was baked with effects.",
+    "load_failed": "Read the stack again and check the app logs before trying again.",
+    "commit_failed": "Read the stack and render graph again; the commit did not land.",
+    "effect_refused": "Fix the field named in path and send the request again.",
+}
+
+
+def _effects_refusal(exc: HextileClientError, *, action: str) -> HextileClientError:
+    """Turn the effects wire refusal into code, message, next_step and the fields it named."""
+    if exc.kind in {ENDPOINT_UNVERIFIED, UNSUPPORTED_CONNECTIVITY}:
+        return exc
+    if exc.kind == "app_down":
+        if action in {"edit", "commit", "load"}:
+            message = ("No answer came back, so it is not known whether the change landed. "
+                       "Read the stack with get_render_effects before sending again.")
+            return HextileClientError(
+                message, status_code=None, kind="app_down", code="outcome_unknown",
+                next_step="Read the stack with get_render_effects before sending again.")
+        return exc
+    if exc.kind != "http":
+        return exc
+    try:
+        parsed = json.loads(exc.body or "")
+        detail = parsed.get("detail") if isinstance(parsed, dict) else None
+    except (ValueError, TypeError):
+        detail = None
+    status = exc.status_code
+    extras: dict[str, Any] = {}
+    code: Optional[str] = None
+    message: Optional[str] = None
+    if isinstance(detail, dict):
+        raw_code = detail.get("code")
+        code = raw_code if type(raw_code) is str and _REFUSAL_CODE.fullmatch(raw_code) else None
+        raw_message = detail.get("message") or detail.get("error")
+        message = raw_message if type(raw_message) is str and raw_message.strip() else None
+        if type(detail.get("path")) is str:
+            extras["path"] = detail["path"]
+        for key in ("held_by", "effect_id", "name", "reason", "effects",
+                    "effects_counter", "effects_boot"):
+            if key in detail:
+                extras[key] = detail[key]
+    elif type(detail) is str and detail.strip():
+        message = detail
+    next_step: Optional[str] = None
+    if status == 404:
+        if code is None:
+            code = "render_not_found" if message and "render" in message.lower() else "effects_unavailable"
+        message = message or "Render not found"
+        next_step = ("Check the render_id with list_runs."
+                     if code == "render_not_found"
+                     else "Update 360 Hextile to a version with effect stacks, then try again.")
+    elif status == 402:
+        code = code or "license_required"
+        message = message or "The APP license does not allow this operation."
+        next_step = "Check the license in 360 Hextile, then try again."
+    elif status == 403:
+        code = code or "mcp_disabled"
+        message = message or "MCP access is disabled in Settings."
+        next_step = "Enable MCP in 360 Hextile Settings, then try again."
+    elif status == 400:
+        code = code or "effect_refused"
+        message = message or "The effect operation was refused"
+        next_step = "Fix the field named in path and send the request again."
+    elif status == 422:
+        code = code or "invalid_request"
+        message = message or "The APP refused the request as invalid."
+        next_step = "Check the arguments and send again."
+    elif status is not None and status >= 500:
+        code = code or "effect_failed"
+        message = message or "The effect operation failed."
+        next_step = _EFFECTS_NEXT_STEP.get(code, "Read the stack again and check the app logs.")
+    else:
+        code = code or "effect_refused"
+        message = message or "The effect operation was refused."
+    next_step = (_EFFECTS_NEXT_STEP.get(code) or next_step
+                 or "Read the stack with get_render_effects, then try again.")
+    if code == "gpu_busy":
+        message = message or "The graphics card is busy"
+        next_step = "Wait for the graphics card to be free, then try again when it is done."
+    elif not message:
+        message = code
+    receipt = {"code": code, "message": message, "next_step": next_step}
+    error = HextileClientError(
+        message, status_code=status, kind="http", body=exc.body,
+        code=code, receipt=receipt, next_step=next_step)
+    if extras:
+        error.recovery_values = extras
+    return error
+
+
 def _valid_render_transform_operation_verdict(verdict: Any) -> bool:
     if type(verdict) is not dict or type(verdict.get("available")) is not bool or "reason" not in verdict:
         return False
@@ -9078,6 +9183,56 @@ class Client:
         return self.request_json("POST", f"/api/renders/{rid}/look", body,
                                  timeout=LONG_OPERATION_TIMEOUT_S, max_bytes=48 * 1024 * 1024,
                                  too_large_code="look_too_large")
+
+    def get_effects_catalog(self) -> Any:
+        """GET /api/effects/catalog — every effect's listing and form schema."""
+        try:
+            return self.get_json("/api/effects/catalog")
+        except HextileClientError as exc:
+            raise _effects_refusal(exc, action="catalog") from exc
+
+    def get_render_effects(self, render_id: str) -> Any:
+        """GET /api/renders/{id}/effects — the saved block, counter and boot value."""
+        rid = urllib.parse.quote(render_id, safe="")
+        try:
+            return self.get_json(f"/api/renders/{rid}/effects")
+        except HextileClientError as exc:
+            raise _effects_refusal(exc, action="read") from exc
+
+    def edit_render_effects(self, render_id: str, ops: list[Any]) -> Any:
+        """POST /api/renders/{id}/effects — one operation list, landing whole or not at all."""
+        rid = urllib.parse.quote(render_id, safe="")
+        try:
+            return self.post_json(f"/api/renders/{rid}/effects", {"ops": ops})
+        except HextileClientError as exc:
+            raise _effects_refusal(exc, action="edit") from exc
+
+    def get_effects_graph(self, render_id: str) -> Any:
+        """GET /api/renders/{id}/graph — bounded read, used to count a node's recorded effects."""
+        rid = urllib.parse.quote(render_id, safe="")
+        try:
+            return self.get_json(
+                f"/api/renders/{rid}/graph", max_bytes=_EFFECTS_GRAPH_MAX_BYTES,
+                too_large_code="effects_graph_too_large")
+        except HextileClientError as exc:
+            raise _effects_refusal(exc, action="read") from exc
+
+    def load_render_effects(self, render_id: str, body: Mapping[str, Any]) -> Any:
+        """POST /api/renders/{id}/effects/load — put a baked node's effects back in the stack."""
+        rid = urllib.parse.quote(render_id, safe="")
+        try:
+            return self.post_json(f"/api/renders/{rid}/effects/load", body)
+        except HextileClientError as exc:
+            raise _effects_refusal(exc, action="load") from exc
+
+    def commit_render_effects(self, render_id: str, body: Mapping[str, Any]) -> Any:
+        """POST /api/renders/{id}/effects/commit — bake the effects that are on into a new node."""
+        rid = urllib.parse.quote(render_id, safe="")
+        try:
+            return self.post_json(
+                f"/api/renders/{rid}/effects/commit", body, timeout=LONG_OPERATION_TIMEOUT_S)
+        except HextileClientError as exc:
+            raise _effects_refusal(exc, action="commit") from exc
 
     def try_edit(self, body: Mapping[str, Any]) -> Any:
         """POST /api/agent-edits → edit state; waits up to body.wait_s on the app side."""

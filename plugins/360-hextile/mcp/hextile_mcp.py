@@ -9,10 +9,11 @@ Catalog + persist + run + monitor + config + seed + models + guides + live conte
 
 from __future__ import annotations
 
+import base64
+import copy
 import difflib
 import hashlib
 import http.client
-import base64
 import json
 import math
 import os
@@ -239,6 +240,10 @@ TOOL_NAMES = (
     "delete_keyframe_curve",
     "look_at_library_items",
     "rename_library_items",
+    "list_effects",
+    "get_render_effects",
+    "edit_render_effects",
+    "commit_render_effects",
     "look_at_render",
     "try_edit",
     "finish_edit",
@@ -317,6 +322,8 @@ _READ_ONLY = frozenset(
         "list_reframe_shots",
         "read_reframe_shot",
         "look_at_library_items",
+        "list_effects",
+        "get_render_effects",
         "look_at_render",
         "get_reframe_sequence",
         "look_at_reframe",
@@ -415,6 +422,8 @@ _MUTATING = frozenset(
         "import_batch_outputs",
         "export_to_unreal_project",
         "export_render_file",
+        "edit_render_effects",
+        "commit_render_effects",
         "capture_reframe_shot",
         "delete_reframe_shot",
         "create_reframe_sequence",
@@ -3242,7 +3251,9 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "preflight_unreal_export",
-        "Use to check an Unreal export before running it. Pass render_id and unreal_project (plus optional projection, size, hdri and so on, same as the Export dialog). Advisory; writes nothing.",
+        "Use to check an Unreal export before running it. Pass render_id and unreal_project (plus optional projection, size, hdri and so on, same as the Export dialog). The export includes the Render's "
+        "effects that are on: needs_gpu is true when drawing them needs the graphics card, effects names "
+        "them, and a blocker 'effect_unavailable: <name>' means an effect cannot be drawn. Advisory; writes nothing.",
         {
             "render_id": {"type": "string"},
             "projection": {"type": "string"},
@@ -3262,7 +3273,9 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "export_to_unreal_project",
         "Use to send one render into a paired Unreal project. Pass render_id and unreal_project (run "
-        "preflight_unreal_export first). Needs Unreal Engine (HDRI) set up. One 300s attempt; does not "
+        "preflight_unreal_export first). Needs Unreal Engine (HDRI) set up. The export includes the "
+        "Render's effects that are on; the preflight's needs_gpu says whether the card is needed and a "
+        "blocker 'effect_unavailable: <name>' refuses and names the effect. One 300s attempt; does not "
         "write Content from the plugin.",
         {
             "render_id": {"type": "string"},
@@ -3284,7 +3297,10 @@ TOOLS: list[dict[str, Any]] = [
         "preflight_file_export",
         "Use to check exporting a render node to an image file in a folder. Pass render_id, "
         "source_node_id, folder_path, output_name, projection and encoding. Returns source_revision, "
-        "output_fingerprint, exact paths and blockers for export_render_file. output_name includes the extension (x.png); source_node_id is the render row's head. Writes nothing.",
+        "output_fingerprint, exact paths and blockers for export_render_file. output_name includes the extension (x.png); source_node_id is the render row's head. The export includes the Render's effects "
+        "that are on: needs_gpu is true when the export needs the graphics card (effects on, or a "
+        "re-encode), effects names the effects that are on, and a blocker 'effect_unavailable: <name>' "
+        "means an effect cannot be drawn so export_render_file refuses and names it. Writes nothing.",
         _FILE_EXPORT_PROPERTIES,
         required=list(_FILE_EXPORT_REQUIRED),
     ),
@@ -3292,7 +3308,10 @@ TOOLS: list[dict[str, Any]] = [
         "export_render_file",
         "Use to export a render node as an image file. Pass everything from preflight_file_export plus "
         "its source_revision and output_fingerprint, and get fresh user approval. Never overwrites. One "
-        "300s attempt: after a lost connection, inspect the destination folder before trying again.",
+        "300s attempt: after a lost connection, inspect the destination folder before trying again. "
+        "Exports include the Render's effects that are on, the same as the window. The preflight's "
+        "needs_gpu says whether the card is needed; a blocker 'effect_unavailable: <name>' means the "
+        "export refuses and names the effect that cannot be drawn.",
         {
             **_FILE_EXPORT_PROPERTIES,
             "source_revision": {"type": "string"},
@@ -4906,8 +4925,10 @@ _AGENT_EDIT_TOOLS = [
         "look_at_render",
         "Use to see a render before or after an edit: the whole panorama, an around sheet, or close views at "
         "a direction. Pass render_id and 1-6 views; node_id picks a version (default current). Returns one "
-        "picture per view, then the version looked at and recent versions. Saves nothing. "
-        "Optional roll, projection (gnomonic or stereographic), aspect [w, h] and width cut each close view in a "
+        "picture per view, then the version looked at, its effects and recent versions. Saves nothing. "
+        "The pictures include the Render's effects that are on: effects_drawn is true when the pictures "
+        "carry them, effects names the effects that are on, and effects_reason says why they were not "
+        "drawn (or is null). Optional roll, projection (gnomonic or stereographic), aspect [w, h] and width cut each close view in a "
         "finished sequence's shape; with width the reply adds sharpest_fov_deg per close view. "
         "Next: try_edit to fix what is weak. Cards: get_guide() lists them; process: get_guide(name=\"make-360\").",
         {"render_id": _REFRAME_RENDER_ID,
@@ -5277,6 +5298,109 @@ _CONVERT_TOOLS = [
 ]
 _CONVERT_TOOL_NAMES = frozenset(tool["name"] for tool in _CONVERT_TOOLS)
 
+_EFFECT_LUT_SCHEMA = {
+    "type": "object",
+    "description": "A LUT from the library as {name, category}, or one already in this Render's "
+                   "folder as {sha256, name?}.",
+}
+_EFFECT_OP_SCHEMA = {
+    "type": "object",
+    "description": "One stack operation. add {effect, version?, before?, params?, off?, lut?}; remove {id}; "
+                   "move {id, before}; set_off {id, off}; set_value {address, value}; "
+                   "set_asset {id, slot, lut}; duplicate {id, new_id?}; paste {effects, before?, from_render?}; "
+                   "replace_on {effects, from_render?}; load_from_node {node_id, effects_counter, "
+                   "effects_boot, ids?, check?} which must be the only operation. Omit id/new_id (and row ids "
+                   "in effects) and the tool makes them before sending.",
+    "properties": {
+        "op": {"type": "string", "enum": [
+            "add", "remove", "move", "set_off", "set_value", "set_asset", "duplicate",
+            "paste", "replace_on", "load_from_node"]},
+        "id": {"type": "string", "pattern": "^fx_[0-9a-f]{20}$",
+               "description": "Effect id; optional on add and duplicate (new_id), where the tool makes it."},
+        "new_id": {"type": "string", "pattern": "^fx_[0-9a-f]{20}$",
+                   "description": "New id for duplicate; the tool makes it when absent."},
+        "effect": {"type": "string", "description": "Catalog effect id (add)."},
+        "version": {"type": "array", "minItems": 2, "maxItems": 2,
+                    "items": {"type": "integer", "minimum": 0},
+                    "description": "[major, minor]; omit for the newest."},
+        "before": {"type": ["string", "null"],
+                   "description": "Effect id to insert or move before; null or absent for the end."},
+        "params": {"type": "object", "description": "{name: {value}} for add."},
+        "off": {"type": "boolean", "description": "Off state for add or set_off."},
+        "lut": _EFFECT_LUT_SCHEMA,
+        "address": {"type": "string", "description": "fx/<id>/<parameter> for set_value."},
+        "value": {"description": "New parameter value for set_value."},
+        "slot": {"type": "string", "description": "Asset slot, usually lut, for set_asset."},
+        "effects": {"type": "array", "items": {"type": "object"},
+                    "description": "Effect rows for paste or replace_on; omit row id and the tool makes one."},
+        "from_render": {"type": "string", "description": "Render id a pasted effect comes from."},
+        "node_id": {"type": "string", "description": "Baked node for load_from_node."},
+        "effects_counter": {"type": "integer", "minimum": 0,
+                            "description": "Stack number seen in get_render_effects for load_from_node."},
+        "effects_boot": {"type": "string",
+                         "description": "Stack boot value seen in get_render_effects for load_from_node."},
+        "ids": {"type": "array", "items": {"type": "string", "pattern": "^fx_[0-9a-f]{20}$"},
+                "description": "Optional new ids for load_from_node; the tool makes one per recorded effect when absent."},
+        "check": {"type": "boolean",
+                  "description": "load_from_node only: true writes nothing and answers {ok, replaces, from_node}."},
+    },
+    "required": ["op"],
+    "additionalProperties": False,
+}
+_EFFECTS_TOOLS = [
+    _tool_def(
+        "list_effects",
+        "Use to read the effect catalog: every effect's id, version, name, group, unit_range, parameters "
+        "(id, type, default, min/max) and where it can be used (renders). Read it before edit_render_effects "
+        "add; parameters show the defaults that set_value does not save. Read-only, no GPU, no Render needed. "
+        "Next: get_render_effects to read a Render's stack, then edit_render_effects or commit_render_effects.",
+        {},
+    ),
+    _tool_def(
+        "get_render_effects",
+        "Use to read one Render's saved effect stack before editing or committing. Returns the whole block "
+        "(effects.stack rows in drawing order, with available:false and reason on rows that cannot be used), "
+        "effects_counter, effects_boot, unavailable (each effect that cannot be drawn and why) and next_step. "
+        "Read-only, no GPU. Next: edit_render_effects to change the stack, or commit_render_effects to bake "
+        "the effects that are on. Pass the counter and boot value to commit; if the stack changed meanwhile "
+        "the refusal carries the new block.",
+        {"render_id": _REFRAME_RENDER_ID},
+        required=["render_id"],
+    ),
+    _tool_def(
+        "edit_render_effects",
+        "Use to change one Render's effect stack in one call: ops is a list of 1 to 64 operations applied in "
+        "order and landing whole or not at all. Operations: add {effect, version?, before?, params?, off?, lut?}, "
+        "remove {id}, move {id, before}, set_off {id, off}, set_value {address, value}, set_asset {id, slot, lut}, "
+        "duplicate {id}, paste {effects, before?, from_render?}, replace_on {effects, from_render?}, and "
+        "load_from_node {node_id, effects_counter, effects_boot, check?} which must be the only operation. "
+        "before is an effect id or null for the end. The tool makes every new effect's id before it sends "
+        "(add, duplicate new_id, and rows in paste/replace_on without an id), so the same call sent again "
+        "after a lost answer changes nothing. set_value at the default is not saved. Returns the whole block, "
+        "unavailable effects with reasons, and next_step; load_from_node also returns head and "
+        "headline_refreshed, or with check {ok, replaces, from_node}. A bad operation is refused whole with "
+        "the field named in path. Next: get_render_effects or commit_render_effects.",
+        {"render_id": _REFRAME_RENDER_ID,
+         "ops": {"type": "array", "minItems": 1, "maxItems": 64, "items": _EFFECT_OP_SCHEMA}},
+        required=["render_id", "ops"],
+    ),
+    _tool_def(
+        "commit_render_effects",
+        "Use to bake a Render's effects that are on into a new current node. Pass render_id, node_id (the "
+        "open node), and effects_counter and effects_boot from get_render_effects. Commit draws with the "
+        "effects (needs the GPU) and removes the baked effects from the stack. Returns the whole block, "
+        "unavailable effects with reasons, the new node and next_step. gpu_busy says what holds the card "
+        "and to try again when it is done; effect_unavailable names the effect. After a lost answer read the "
+        "stack with get_render_effects: a new current node with params.effects and those effects gone from "
+        "the stack show that it landed; a second Commit then says nothing is on.",
+        {"render_id": _REFRAME_RENDER_ID,
+         "node_id": {"type": "string", "minLength": 1},
+         "effects_counter": {"type": "integer", "minimum": 0},
+         "effects_boot": {"type": "string", "minLength": 1}},
+        required=["render_id", "node_id", "effects_counter", "effects_boot"],
+    ),
+]
+TOOLS.extend(_EFFECTS_TOOLS)
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
 TOOLS.extend(_LIBRARY_NAMING_TOOLS)
@@ -5593,7 +5717,8 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
     elif (name in _LAYER_TOOLS or name in _SPOT_CLONE_TOOLS or name in _QUEUED_PASS_TOOLS
           or name in _REFRAME_PROPERTIES or name in _RENDER_TRANSFORM_PROPERTIES
           or name in {"export_render_file", "export_to_unreal_project", "look_at_render", "try_edit",
-                      "finish_edit", "set_render_version"}):
+                      "finish_edit", "set_render_version", "get_render_effects", "edit_render_effects",
+                      "commit_render_effects"}):
         kind, value = "render", args.get("render_id")
     if type(value) is str and _ACTIVITY_ID.fullmatch(value):
         return {"kind": kind, "id": value}
@@ -5799,8 +5924,18 @@ def _library_words(config: Any) -> dict[str, Any]:
 
 
 def _look_text(reply: dict[str, Any]) -> str:
+    effects = [str(name) for name in (reply.get("effects") or []) if isinstance(name, str)]
+    if effects and reply.get("effects_drawn") is True:
+        effect_line = "Effects drawn: " + ", ".join(effects)
+    elif effects:
+        reason = reply.get("effects_reason") or "no reason given"
+        effect_line = "Effects not drawn (" + ", ".join(effects) + "): " + str(reason)
+    elif reply.get("effects_reason") and reply.get("effects_drawn") is not True:
+        effect_line = "Effects not drawn: " + str(reply.get("effects_reason"))
+    else:
+        effect_line = "Effects: none on"
     lines = [f"Version looked at: {reply.get('node_id')}",
-             f"Panorama: {reply.get('width')} x {reply.get('height')} px", "Versions:"]
+             f"Panorama: {reply.get('width')} x {reply.get('height')} px", effect_line, "Versions:"]
     for item in reply.get("versions") or []:
         marks = (" (current)" if item.get("current") else "") + (" (draft)" if item.get("status") == "draft" else "")
         lines.append(f"- {item.get('id')} from {item.get('parent')}, {item.get('op')}{marks}")
@@ -5849,6 +5984,10 @@ _CLOSED_ARGUMENT_KEYS = {
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
     **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _LIBRARY_NAMING_TOOLS},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size", "roll", "projection", "aspect", "width"}),
+    "list_effects": frozenset(),
+    "get_render_effects": frozenset({"render_id"}),
+    "edit_render_effects": frozenset({"render_id", "ops"}),
+    "commit_render_effects": frozenset({"render_id", "node_id", "effects_counter", "effects_boot"}),
     "create_reframe_sequence": frozenset({"request_id", "source", "name", "cameras", "fps", "range", "retry"}),
     "get_reframe_sequence": frozenset({"sequence_id", "camera_id", "from", "to", "detail", "cursor"}),
     "edit_reframe_sequence": frozenset({"sequence_id", "base_revision", "request_id", "edits", "retry"}),
@@ -5958,6 +6097,205 @@ def _server_build() -> dict[str, str]:
     return dict(_SERVER_BUILD)
 
 
+_EFFECT_ID_RE = re.compile(r"^fx_[0-9a-f]{20}$")
+_EFFECT_OP_FIELDS = {
+    "add": frozenset({"op", "id", "effect", "version", "before", "params", "off", "lut"}),
+    "remove": frozenset({"op", "id"}),
+    "move": frozenset({"op", "id", "before"}),
+    "set_off": frozenset({"op", "id", "off"}),
+    "set_value": frozenset({"op", "address", "value"}),
+    "set_asset": frozenset({"op", "id", "slot", "lut"}),
+    "duplicate": frozenset({"op", "id", "new_id"}),
+    "paste": frozenset({"op", "effects", "before", "from_render"}),
+    "replace_on": frozenset({"op", "effects", "from_render"}),
+    "load_from_node": frozenset({"op", "node_id", "effects_counter", "effects_boot", "ids", "check"}),
+}
+_EFFECT_OP_REQUIRED = {
+    "add": ("effect",),
+    "remove": ("id",),
+    "move": ("id",),
+    "set_off": ("id", "off"),
+    "set_value": ("address", "value"),
+    "set_asset": ("id", "slot", "lut"),
+    "duplicate": ("id",),
+    "paste": ("effects",),
+    "replace_on": ("effects",),
+    "load_from_node": ("node_id", "effects_counter", "effects_boot"),
+}
+_EFFECTS_READ_NEXT = (
+    "Change the stack with edit_render_effects, or bake the effects that are on with "
+    "commit_render_effects. Turn off or remove any effect listed in unavailable before committing.")
+_EFFECTS_EDIT_NEXT = (
+    "Read the stack with get_render_effects to check it, or commit the effects that are on with "
+    "commit_render_effects.")
+_EFFECTS_COMMIT_NEXT = (
+    "The new node is current. Use look_at_render to see it; exports include the effects that remain on, "
+    "if any.")
+
+
+def _effects_local_refusal(message: str, path: str) -> HextileClientError:
+    error = HextileClientError(
+        message, status_code=400, kind="other", code="effect_refused",
+        next_step="Fix the field named in path and send the request again.")
+    error.recovery_values = {"path": path}
+    return error
+
+
+def _effects_made_id(render_id: str, name: str, at: Any, material: Mapping[str, Any]) -> str:
+    """A stable id from the call itself, so sending the same call again changes nothing."""
+    blob = json.dumps(
+        {"render_id": render_id, "op": name, "at": at, "fields": material},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "fx_" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:20]
+
+
+def _effects_render_id(args: Mapping[str, Any]) -> str:
+    render_id = args.get("render_id")
+    if type(render_id) is not str or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", render_id) is None:
+        raise HextileClientError(
+            "render_id must be 1 to 128 letters, digits, _ or -.",
+            status_code=422, kind="other", code="invalid_arguments",
+            next_step="Pass the render id from list_runs.")
+    return render_id
+
+
+def _effects_unavailable(block: Any) -> list[dict[str, Any]]:
+    rows = block.get("stack") if isinstance(block, Mapping) else None
+    if not isinstance(rows, list):
+        return []
+    return [
+        {"id": row.get("id"), "effect": row.get("effect"), "reason": row.get("reason")}
+        for row in rows
+        if isinstance(row, Mapping) and row.get("available") is False
+    ]
+
+
+def _effects_answer(reply: Any, next_step: str) -> dict[str, Any]:
+    if not isinstance(reply, Mapping):
+        raise HextileClientError("Malformed effects response from APP", status_code=502, kind="other")
+    answer = dict(reply)
+    answer["unavailable"] = _effects_unavailable(answer.get("effects"))
+    answer["next_step"] = next_step
+    return answer
+
+
+def _recorded_effect_count(graph: Any, node_id: str) -> int:
+    nodes = graph.get("nodes") if isinstance(graph, Mapping) else None
+    if not isinstance(nodes, list):
+        return 0
+    for node in nodes:
+        if not isinstance(node, Mapping) or node.get("id") != node_id:
+            continue
+        params = node.get("params")
+        block = params.get("effects") if isinstance(params, Mapping) else None
+        rows = block.get("stack") if isinstance(block, Mapping) else block if isinstance(block, list) else None
+        return len(rows) if isinstance(rows, list) else 0
+    return 0
+
+
+def _prepare_effect_ops(
+    client: Client, render_id: str, ops: Any,
+) -> tuple[str, Any, bool]:
+    """Check one operation list and make every new id before it is sent."""
+    if type(ops) is not list or not 1 <= len(ops) <= 64:
+        raise _effects_local_refusal("ops must be a list of 1 to 64 operations", "ops")
+    for index, op in enumerate(ops):
+        path = f"ops[{index}]"
+        if type(op) is not dict:
+            raise _effects_local_refusal("operation must be an object", path)
+        name = op.get("op")
+        if type(name) is not str or name not in _EFFECT_OP_FIELDS:
+            raise _effects_local_refusal("unknown operation", path + ".op")
+        unknown = sorted(set(op) - _EFFECT_OP_FIELDS[name])
+        if unknown:
+            raise _effects_local_refusal("unknown operation field", path + "." + unknown[0])
+        for key in _EFFECT_OP_REQUIRED[name]:
+            if key not in op:
+                raise _effects_local_refusal("missing operation field", path + "." + key)
+    loads = [index for index, op in enumerate(ops) if op.get("op") == "load_from_node"]
+    if loads:
+        if len(ops) != 1:
+            raise _effects_local_refusal(
+                "load_from_node must be the only operation", f"ops[{loads[0]}].op")
+        return _prepare_load_op(client, render_id, ops[0], "ops[0]")
+
+    prepared: list[dict[str, Any]] = []
+    for index, op in enumerate(ops):
+        name = op["op"]
+        path = f"ops[{index}]"
+        if name == "add":
+            fields = {key: copy.deepcopy(op[key])
+                      for key in ("effect", "version", "before", "params", "off", "lut") if key in op}
+            ident = op.get("id")
+            if ident is None:
+                ident = _effects_made_id(render_id, "add", index, fields)
+            prepared.append({"op": "add", "id": ident, **fields})
+        elif name == "duplicate":
+            new_id = op.get("new_id")
+            if new_id is None:
+                new_id = _effects_made_id(render_id, "duplicate", index, {"id": op["id"]})
+            prepared.append({"op": "duplicate", "id": op["id"], "new_id": new_id})
+        elif name in ("paste", "replace_on"):
+            effects = op["effects"]
+            if type(effects) is not list:
+                raise _effects_local_refusal("effects must be a list", path + ".effects")
+            rows: list[dict[str, Any]] = []
+            for offset, row in enumerate(effects):
+                row_path = f"{path}.effects[{offset}]"
+                if type(row) is not dict:
+                    raise _effects_local_refusal("effect row must be an object", row_path)
+                twin = copy.deepcopy(row)
+                if twin.get("id") is None:
+                    material = {k: v for k, v in twin.items() if k != "id"}
+                    twin["id"] = _effects_made_id(
+                        render_id, name, [index, offset],
+                        {"from_render": op.get("from_render"), "before": op.get("before"),
+                         "row": material})
+                rows.append(twin)
+            out: dict[str, Any] = {"op": name, "effects": rows}
+            if "before" in op:
+                out["before"] = op["before"]
+            if "from_render" in op:
+                out["from_render"] = op["from_render"]
+            prepared.append(out)
+        else:
+            prepared.append(copy.deepcopy(op))
+    return "ops", prepared, False
+
+
+def _prepare_load_op(
+    client: Client, render_id: str, op: Mapping[str, Any], path: str,
+) -> tuple[str, dict[str, Any], bool]:
+    if type(op["node_id"]) is not str or not op["node_id"]:
+        raise _effects_local_refusal("node_id must be non-empty text", path + ".node_id")
+    counter = op["effects_counter"]
+    if type(counter) is not int or isinstance(counter, bool) or counter < 0:
+        raise _effects_local_refusal(
+            "effects_counter must be a non-negative integer", path + ".effects_counter")
+    if type(op["effects_boot"]) is not str or not op["effects_boot"]:
+        raise _effects_local_refusal("effects_boot must be non-empty text", path + ".effects_boot")
+    check = op.get("check", False)
+    if type(check) is not bool:
+        raise _effects_local_refusal("check must be true or false", path + ".check")
+    ids = op.get("ids")
+    if ids is not None:
+        if type(ids) is not list or not all(type(item) is str for item in ids):
+            raise _effects_local_refusal("ids must be a list of strings", path + ".ids")
+    else:
+        graph = client.get_effects_graph(render_id)
+        count = _recorded_effect_count(graph, op["node_id"])
+        ids = [_effects_made_id(render_id, "load_from_node", [op["node_id"], index], {})
+               for index in range(count)]
+    body = {
+        "node_id": op["node_id"],
+        "effects_counter": counter,
+        "effects_boot": op["effects_boot"],
+        "ids": list(ids),
+        "check": check,
+    }
+    return "load", body, check
+
+
 class HextileMcpServer:
     def __init__(
         self,
@@ -6017,6 +6355,10 @@ class HextileMcpServer:
             "look_at_library_items": self._look_at_library_items,
             "rename_library_items": self._rename_library_items,
             "look_at_render": self._look_at_render,
+            "list_effects": self._list_effects,
+            "get_render_effects": self._get_render_effects,
+            "edit_render_effects": self._edit_render_effects,
+            "commit_render_effects": self._commit_render_effects,
             "create_reframe_sequence": self._create_reframe_sequence,
             "get_reframe_sequence": self._get_reframe_sequence,
             "edit_reframe_sequence": self._edit_reframe_sequence,
@@ -7994,6 +8336,65 @@ class HextileMcpServer:
         if failed:
             reply["next_step"] = "Send the failed items again; a repeated rename is safe."
         return reply
+
+    def _list_effects(self, args: dict[str, Any]) -> Any:
+        reply = self.client.get_effects_catalog()
+        if not isinstance(reply, Mapping) or not isinstance(reply.get("effects"), list):
+            raise HextileClientError("Malformed effect catalog from APP", status_code=502, kind="other")
+        return {
+            **reply,
+            "next_step": ("Use an effect id and version with edit_render_effects add; read "
+                          "get_render_effects first to see the Render's stack."),
+        }
+
+    def _get_render_effects(self, args: dict[str, Any]) -> Any:
+        render_id = _effects_render_id(args)
+        reply = self.client.get_render_effects(render_id)
+        return _effects_answer(reply, _EFFECTS_READ_NEXT)
+
+    def _edit_render_effects(self, args: dict[str, Any]) -> Any:
+        render_id = _effects_render_id(args)
+        kind, payload, check = _prepare_effect_ops(self.client, render_id, args.get("ops"))
+        if kind == "load":
+            reply = self.client.load_render_effects(render_id, payload)
+            if check:
+                if not isinstance(reply, Mapping):
+                    raise HextileClientError("Malformed effects load check from APP",
+                                             status_code=502, kind="other")
+                return {
+                    **reply,
+                    "next_step": ("Send the same load_from_node operation with check false to apply "
+                                  "it; the tool makes the same ids again."),
+                }
+            return _effects_answer(
+                reply,
+                "The node is now current and the stack holds its recorded effects. Read the stack "
+                "with get_render_effects, or commit them with commit_render_effects.")
+        reply = self.client.edit_render_effects(render_id, payload)
+        return _effects_answer(reply, _EFFECTS_EDIT_NEXT)
+
+    def _commit_render_effects(self, args: dict[str, Any]) -> Any:
+        render_id = _effects_render_id(args)
+        node_id = args.get("node_id")
+        if type(node_id) is not str or not node_id:
+            raise HextileClientError(
+                "node_id must be non-empty text", status_code=422, kind="other",
+                code="invalid_arguments", next_step="Pass the open node id from get_render_effects.")
+        counter = args.get("effects_counter")
+        if type(counter) is not int or isinstance(counter, bool) or counter < 0:
+            raise HextileClientError(
+                "effects_counter must be a non-negative integer", status_code=422, kind="other",
+                code="invalid_arguments",
+                next_step="Read the stack with get_render_effects and pass its effects_counter.")
+        boot = args.get("effects_boot")
+        if type(boot) is not str or not boot:
+            raise HextileClientError(
+                "effects_boot must be non-empty text", status_code=422, kind="other",
+                code="invalid_arguments",
+                next_step="Read the stack with get_render_effects and pass its effects_boot.")
+        reply = self.client.commit_render_effects(render_id, {
+            "node_id": node_id, "effects_counter": counter, "effects_boot": boot})
+        return _effects_answer(reply, _EFFECTS_COMMIT_NEXT)
 
     def _look_at_render(self, args: dict[str, Any]) -> Any:
         views = args.get("views")
