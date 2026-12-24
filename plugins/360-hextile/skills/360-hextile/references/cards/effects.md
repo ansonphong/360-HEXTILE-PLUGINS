@@ -13,8 +13,8 @@ Unreal and gallery uploads carry the effects that are on. The node's own file
 **`list_effects` is the truth for what is live.** It returns every effect's id,
 version, parameters (type, default, min, max, options). Today:
 `hextile.colour/` `brightness_contrast`, `levels`, `white_balance`, `vibrance`,
-`hsl_adjustment`, `channel_mixer`, `split_toning`, `tone_map`, `lut`. Gradient
-Map joins only if `list_effects` shows it.
+`hsl_adjustment`, `channel_mixer`, `split_toning`, `tone_map`, `lut`,
+`gradient_map`.
 
 Any other effect (grain, bloom, blur, sharpen, noise and the rest of the older
 processors) cannot go in the stack. It needs Commit as its own step: see
@@ -30,6 +30,25 @@ processors) cannot go in the stack. It needs Commit as its own step: see
 - A row listed in `unavailable` cannot be drawn; Commit and export refuse and
   name it. Turn it off or remove it.
 - A value equal to the default is not saved, so it is missing from the row.
+
+## Gradient map
+
+It reads the picture only (`source`: `luminance`, `r`, `g`, `b` or `a`). A map
+driven by a depth map is the older processed "Gradient Map", which needs its own
+Commit. `gradient` is the whole ramp: 1 to 16 stops, each `id`
+(`[a-z][a-z0-9_]*`, unique), `at` (0 to 1, strictly rising), `color` `[r,g,b]`
+(0 to 1) and optional `alpha` (0 to 1). A hard edge is two stops a hair apart.
+`blend_mode` starts as `soft_light`; `normal` shows the ramp's own colours.
+
+```json
+{"render_id": "<render>", "ops": [
+  {"op": "set_value", "address": "fx/<gradient map id>/gradient", "value": [
+    {"id": "deep", "at": 0.0, "color": [0.04, 0.10, 0.16]},
+    {"id": "sea", "at": 0.5, "color": [0.10, 0.45, 0.50]},
+    {"id": "foam", "at": 0.501, "color": [0.91, 0.84, 0.72], "alpha": 0.8}
+  ]}
+]}
+```
 
 ## Worked example
 

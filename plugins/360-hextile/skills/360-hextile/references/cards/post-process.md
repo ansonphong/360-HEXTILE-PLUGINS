@@ -4,7 +4,7 @@ synopsis: Grain, texture and other non-live effects on a 360 still (also grading
 
 ## First: is it a live effect?
 
-Colour effects that `list_effects` shows go on the render's own stack (`effects`
+Colour effects that `list_effects` shows (gradient map included) go on the render's own stack (`effects`
 card): changed at any time, no new render, baked only by Commit. Use this card
 for effects the stack cannot hold, which need Commit as their own step (here:
 a run that writes a new picture), or when a separate graded render is wanted.

@@ -12,9 +12,9 @@ Post Process effects run over the whole finished picture at once, after diffusio
 render's stack with `edit_render_effects` (`effects` card), with no new render:
 `color_lut` (as `hextile.colour/lut`), `brightness_contrast`, `levels`,
 `white_balance`, `vibrance`, `hsl_adjustment`, `channel_mixer`, `split_toning`,
-`aces_tonemap` (as `hextile.colour/tone_map`). Every other effect below,
-`gradient_map` included unless `list_effects` shows it, needs Commit as its own
-step: the run below. Parameter lists below are the older processors'; for the
+`aces_tonemap` (as `hextile.colour/tone_map`), `gradient_map` (picture sources
+only; a depth-driven map is the older processed one). Every other effect below
+needs Commit as its own step: the run below. Parameter lists below are the older processors'; for the
 stack use what `list_effects` returns.
 
 The run reads the file you give it, without live effects. For grain over a live
