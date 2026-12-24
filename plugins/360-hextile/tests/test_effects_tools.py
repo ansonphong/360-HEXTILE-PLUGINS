@@ -312,27 +312,30 @@ def test_get_render_effects_returns_the_block_and_unavailable_reasons() -> None:
 # ---------------------------------------------------------------------- edits
 
 @pytest.mark.parametrize("name", list(OPS))
-def test_every_operation_sent_twice_gives_one_change(name: str) -> None:
+def test_a_lost_answer_returns_ops_that_change_nothing_when_sent_again(name: str) -> None:
     stack = _FakeStack()
+    lost = [True]
 
-    def post(body: dict[str, Any]) -> tuple[int, bytes]:
+    def post(body: dict[str, Any]) -> Any:
         for op in body["ops"]:
             stack.apply(op)
-        return _json(200, stack.state())
+        return "down" if lost and lost.pop() else _json(200, stack.state())
 
     server, calls = _server({("POST", STACK): post})
     args = {"render_id": RENDER, "ops": [copy.deepcopy(OPS[name])]}
-    first = server.call_tool("edit_render_effects", args)
-    assert not first["isError"], first
+    dropped = server.call_tool("edit_render_effects", args)
+    assert dropped["isError"], dropped
+    error = _payload(dropped)
+    assert error["code"] == "outcome_unknown" and "ops returned here" in error["next_step"]
     once = stack.state()
     assert once["effects"]["stack"] != INITIAL, name
     assert stack.counter == 1
+
+    first = server.call_tool("edit_render_effects", {"render_id": RENDER, "ops": error["ops"]})
+    assert not first["isError"], first
     assert _payload(first)["effects"] == once["effects"]
     assert _payload(first)["unavailable"] == []
     assert _payload(first)["next_step"]
-
-    second = server.call_tool("edit_render_effects", args)
-    assert not second["isError"], second
     assert stack.state() == once
     assert stack.counter == 1, name
 
@@ -349,6 +352,23 @@ def test_every_operation_sent_twice_gives_one_change(name: str) -> None:
             row["id"] for row in _payload(first)["effects"]["stack"]
             if row["id"] not in (FX_A, FX_B, FX_C)
         ]
+
+
+def test_asking_for_the_same_effect_twice_adds_two() -> None:
+    stack = _FakeStack()
+
+    def post(body: dict[str, Any]) -> tuple[int, bytes]:
+        for op in body["ops"]:
+            stack.apply(op)
+        return _json(200, stack.state())
+
+    server, _calls = _server({("POST", STACK): post})
+    args = {"render_id": RENDER, "ops": [{"op": "add", "effect": "hextile.colour/levels"}]}
+    before = len(stack.state()["effects"]["stack"])
+    for _ in range(2):
+        assert not server.call_tool("edit_render_effects", args)["isError"]
+    rows = stack.state()["effects"]["stack"]
+    assert len(rows) == before + 2 and rows[-1]["id"] != rows[-2]["id"]
 
 
 def test_supplied_ids_are_kept_and_missing_ids_are_made() -> None:
@@ -479,7 +499,7 @@ def test_load_from_node_is_one_operation_that_makes_its_ids() -> None:
     checked = server.call_tool("edit_render_effects", {
         "render_id": RENDER, "ops": [{**op, "check": True}]})
     assert not checked["isError"], checked
-    assert saved["bodies"][-1]["ids"] == body["ids"]
+    assert len(saved["bodies"][-1]["ids"]) == 2 and saved["bodies"][-1]["check"] is True
     check_answer = _payload(checked)
     assert check_answer["ok"] is True
     assert check_answer["replaces"] == ["Levels"]

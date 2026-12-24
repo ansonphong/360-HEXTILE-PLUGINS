@@ -5375,8 +5375,9 @@ _EFFECTS_TOOLS = [
         "duplicate {id}, paste {effects, before?, from_render?}, replace_on {effects, from_render?}, and "
         "load_from_node {node_id, effects_counter, effects_boot, check?} which must be the only operation. "
         "before is an effect id or null for the end. The tool makes every new effect's id before it sends "
-        "(add, duplicate new_id, and rows in paste/replace_on without an id), so the same call sent again "
-        "after a lost answer changes nothing. set_value at the default is not saved. Returns the whole block, "
+        "(add, duplicate new_id, and rows in paste/replace_on without an id), so asking twice adds twice. "
+        "After a lost answer (outcome_unknown) read the stack; if the change is missing, send the ops that "
+        "the error returned: they carry the ids already sent, so nothing is added twice. set_value at the default is not saved. Returns the whole block, "
         "unavailable effects with reasons, and next_step; load_from_node also returns head and "
         "headline_refreshed, or with check {ok, replaces, from_node}. A bad operation is refused whole with "
         "the field named in path. Next: get_render_effects or commit_render_effects.",
@@ -6141,12 +6142,9 @@ def _effects_local_refusal(message: str, path: str) -> HextileClientError:
     return error
 
 
-def _effects_made_id(render_id: str, name: str, at: Any, material: Mapping[str, Any]) -> str:
-    """A stable id from the call itself, so sending the same call again changes nothing."""
-    blob = json.dumps(
-        {"render_id": render_id, "op": name, "at": at, "fields": material},
-        sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return "fx_" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:20]
+def _effects_new_id() -> str:
+    """A fresh id. A lost answer hands the sent ids back, so only that repeat is recognised."""
+    return "fx_" + uuid.uuid4().hex[:20]
 
 
 def _effects_render_id(args: Mapping[str, Any]) -> str:
@@ -6228,12 +6226,12 @@ def _prepare_effect_ops(
                       for key in ("effect", "version", "before", "params", "off", "lut") if key in op}
             ident = op.get("id")
             if ident is None:
-                ident = _effects_made_id(render_id, "add", index, fields)
+                ident = _effects_new_id()
             prepared.append({"op": "add", "id": ident, **fields})
         elif name == "duplicate":
             new_id = op.get("new_id")
             if new_id is None:
-                new_id = _effects_made_id(render_id, "duplicate", index, {"id": op["id"]})
+                new_id = _effects_new_id()
             prepared.append({"op": "duplicate", "id": op["id"], "new_id": new_id})
         elif name in ("paste", "replace_on"):
             effects = op["effects"]
@@ -6246,11 +6244,7 @@ def _prepare_effect_ops(
                     raise _effects_local_refusal("effect row must be an object", row_path)
                 twin = copy.deepcopy(row)
                 if twin.get("id") is None:
-                    material = {k: v for k, v in twin.items() if k != "id"}
-                    twin["id"] = _effects_made_id(
-                        render_id, name, [index, offset],
-                        {"from_render": op.get("from_render"), "before": op.get("before"),
-                         "row": material})
+                    twin["id"] = _effects_new_id()
                 rows.append(twin)
             out: dict[str, Any] = {"op": name, "effects": rows}
             if "before" in op:
@@ -6284,8 +6278,7 @@ def _prepare_load_op(
     else:
         graph = client.get_effects_graph(render_id)
         count = _recorded_effect_count(graph, op["node_id"])
-        ids = [_effects_made_id(render_id, "load_from_node", [op["node_id"], index], {})
-               for index in range(count)]
+        ids = [_effects_new_id() for _ in range(count)]
     body = {
         "node_id": op["node_id"],
         "effects_counter": counter,
@@ -8356,7 +8349,9 @@ class HextileMcpServer:
         render_id = _effects_render_id(args)
         kind, payload, check = _prepare_effect_ops(self.client, render_id, args.get("ops"))
         if kind == "load":
-            reply = self.client.load_render_effects(render_id, payload)
+            reply = self._sent_effects(
+                lambda: self.client.load_render_effects(render_id, payload),
+                [{"op": "load_from_node", **payload}])
             if check:
                 if not isinstance(reply, Mapping):
                     raise HextileClientError("Malformed effects load check from APP",
@@ -8364,14 +8359,27 @@ class HextileMcpServer:
                 return {
                     **reply,
                     "next_step": ("Send the same load_from_node operation with check false to apply "
-                                  "it; the tool makes the same ids again."),
+                                  "it."),
                 }
             return _effects_answer(
                 reply,
                 "The node is now current and the stack holds its recorded effects. Read the stack "
                 "with get_render_effects, or commit them with commit_render_effects.")
-        reply = self.client.edit_render_effects(render_id, payload)
+        reply = self._sent_effects(
+            lambda: self.client.edit_render_effects(render_id, payload), payload)
         return _effects_answer(reply, _EFFECTS_EDIT_NEXT)
+
+    @staticmethod
+    def _sent_effects(send: Any, ops: list[dict[str, Any]]) -> Any:
+        """Send once; when no answer came back, give the caller the exact ops with their ids."""
+        try:
+            return send()
+        except HextileClientError as exc:
+            if exc.code == "outcome_unknown":
+                exc.next_step = ("Read the stack with get_render_effects. If the change is missing, send "
+                                 "the ops returned here unchanged: their ids stop anything being added twice.")
+                exc.recovery_values = {"ops": ops}
+            raise
 
     def _commit_render_effects(self, args: dict[str, Any]) -> Any:
         render_id = _effects_render_id(args)
