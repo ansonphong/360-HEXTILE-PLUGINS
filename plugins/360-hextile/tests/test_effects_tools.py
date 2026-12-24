@@ -16,6 +16,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+import jsonschema
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -352,6 +353,15 @@ def test_a_lost_answer_returns_ops_that_change_nothing_when_sent_again(name: str
             row["id"] for row in _payload(first)["effects"]["stack"]
             if row["id"] not in (FX_A, FX_B, FX_C)
         ]
+
+
+def test_set_asset_lut_null_is_allowed_and_sent_through() -> None:
+    op = {"op": "set_asset", "id": FX_C, "slot": "lut", "lut": None}
+    args = {"render_id": RENDER, "ops": [op]}
+    jsonschema.validate(args, _tool("edit_render_effects")["inputSchema"])
+    server, calls = _server({("POST", STACK): _json(200, _FakeStack().state())})
+    assert not server.call_tool("edit_render_effects", args)["isError"]
+    assert _native(calls)[0]["body"] == {"ops": [op]}
 
 
 def test_asking_for_the_same_effect_twice_adds_two() -> None:

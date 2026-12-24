@@ -19,7 +19,8 @@ lists every guide and card; `get_guide(name="<id>")` reads one, such as `hextile
 5. **Repairs** (`spot`, or one tile with `tiles`) for what is still unclear: local, though
    one recorded keep returned a smaller whole picture (cause unknown); check the size after.
 6. **Post Process and output.** Grade (`post-process`) only when the look asked for
-   needs it; effects go last because a later pass would paint over them.
+   needs it; effects go last because a later pass would paint over them. For live colour on the
+   render itself (no new picture), use the `effects` card.
 
 Any step can be skipped, repeated or replaced; build the sequence this picture needs,
 checking what each step takes, saves, costs and needs permission for. A use not seen

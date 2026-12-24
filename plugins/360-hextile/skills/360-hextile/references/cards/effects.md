@@ -26,9 +26,7 @@ processors) cannot go in the stack. It needs Commit as its own step: see
 - At most 16 effects in one stack.
 - Eye off (`set_off`) keeps a row and its values; it is not drawn, exported or
   committed.
-- A LUT effect with no LUT chosen changes nothing and blocks nothing. LUT names:
-  `call_hextile_api {"method":"GET","path":"/api/luts"}`, then
-  `{"op":"set_asset","id":"<fx id>","slot":"lut","lut":{"name":"<name>","category":"<category>"}}`.
+- A LUT effect with no LUT chosen changes nothing and blocks nothing.
 - A row listed in `unavailable` cannot be drawn; Commit and export refuse and
   name it. Turn it off or remove it.
 - A value equal to the default is not saved, so it is missing from the row.
@@ -39,8 +37,8 @@ Four effects, look, change one value, commit, export. `<render>` is a render id
 from `list_runs`.
 
 1. `list_effects {}`
-2. `look_at_render {"render_id":"<render>","views":["panorama"]}`. The reply's
-   `Version looked at:` is the **node id**; `get_render_effects` does not give it.
+2. `look_at_render {"render_id":"<render>","views":["panorama"]}`. Keep the
+   **node id** from `Version looked at:`.
 3. Add four (they apply in this order):
 
 ```json

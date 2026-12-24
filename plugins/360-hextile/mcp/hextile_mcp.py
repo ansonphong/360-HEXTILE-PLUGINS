@@ -3297,7 +3297,7 @@ TOOLS: list[dict[str, Any]] = [
         "preflight_file_export",
         "Use to check exporting a render node to an image file in a folder. Pass render_id, "
         "source_node_id, folder_path, output_name, projection and encoding. Returns source_revision, "
-        "output_fingerprint, exact paths and blockers for export_render_file. output_name includes the extension (x.png); source_node_id is the render row's head. The export includes the Render's effects "
+        "output_fingerprint, exact paths and blockers for export_render_file. output_name includes the extension (x.png); source_node_id is the version to export; for the current one use the 'Version looked at' line of look_at_render called without node_id. The export includes the Render's effects "
         "that are on: needs_gpu is true when the export needs the graphics card (effects on, or a "
         "re-encode), effects names the effects that are on, and a blocker 'effect_unavailable: <name>' "
         "means an effect cannot be drawn so export_render_file refuses and names it. Writes nothing.",
@@ -5299,9 +5299,9 @@ _CONVERT_TOOLS = [
 _CONVERT_TOOL_NAMES = frozenset(tool["name"] for tool in _CONVERT_TOOLS)
 
 _EFFECT_LUT_SCHEMA = {
-    "type": "object",
+    "type": ["object", "null"],
     "description": "A LUT from the library as {name, category}, or one already in this Render's "
-                   "folder as {sha256, name?}.",
+                   "folder as {sha256, name?}. null is for set_asset only and clears the LUT.",
 }
 _EFFECT_OP_SCHEMA = {
     "type": "object",
@@ -5374,7 +5374,8 @@ _EFFECTS_TOOLS = [
         "remove {id}, move {id, before}, set_off {id, off}, set_value {address, value}, set_asset {id, slot, lut}, "
         "duplicate {id}, paste {effects, before?, from_render?}, replace_on {effects, from_render?}, and "
         "load_from_node {node_id, effects_counter, effects_boot, check?} which must be the only operation. "
-        "before is an effect id or null for the end. The tool makes every new effect's id before it sends "
+        "before is an effect id or null for the end. LUT names and categories come from "
+        "call_hextile_api {method: GET, path: /api/luts}; set_asset with lut null clears the LUT. The tool makes every new effect's id before it sends "
         "(add, duplicate new_id, and rows in paste/replace_on without an id), so asking twice adds twice. "
         "After a lost answer (outcome_unknown) read the stack; if the change is missing, send the ops that "
         "the error returned: they carry the ids already sent, so nothing is added twice. set_value at the default is not saved. Returns the whole block, "
@@ -5388,7 +5389,8 @@ _EFFECTS_TOOLS = [
     _tool_def(
         "commit_render_effects",
         "Use to bake a Render's effects that are on into a new current node. Pass render_id, node_id (the "
-        "open node), and effects_counter and effects_boot from get_render_effects. Commit draws with the "
+        "current node: the 'Version looked at' line of look_at_render called without node_id; "
+        "get_render_effects does not return it), and effects_counter and effects_boot from get_render_effects. Commit draws with the "
         "effects (needs the GPU) and removes the baked effects from the stack. Returns the whole block, "
         "unavailable effects with reasons, the new node and next_step. gpu_busy says what holds the card "
         "and to try again when it is done; effect_unavailable names the effect. After a lost answer read the "
@@ -8387,7 +8389,7 @@ class HextileMcpServer:
         if type(node_id) is not str or not node_id:
             raise HextileClientError(
                 "node_id must be non-empty text", status_code=422, kind="other",
-                code="invalid_arguments", next_step="Pass the open node id from get_render_effects.")
+                code="invalid_arguments", next_step="Pass the 'Version looked at' id from look_at_render as node_id.")
         counter = args.get("effects_counter")
         if type(counter) is not int or isinstance(counter, bool) or counter < 0:
             raise HextileClientError(
