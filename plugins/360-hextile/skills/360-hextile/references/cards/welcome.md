@@ -59,6 +59,10 @@ subjects so they suit the person.
 **A series**
 - "Make four pictures that belong together: one style, four different places."
 
+**Tidy the Library**
+- "Look at my latest renders and give them good names."
+- "These six belong together: give them a series name."
+
 **Shaders**
 - "Make this one calmer: slower, more mist, warmer light."
 - "Add a slider for how fast the clouds move."

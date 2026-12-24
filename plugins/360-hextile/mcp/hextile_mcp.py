@@ -237,6 +237,8 @@ TOOL_NAMES = (
     "get_keyframe_curve",
     "save_keyframe_curve",
     "delete_keyframe_curve",
+    "look_at_library_items",
+    "rename_library_items",
     "look_at_render",
     "try_edit",
     "finish_edit",
@@ -314,6 +316,7 @@ _READ_ONLY = frozenset(
         "preflight_file_export",
         "list_reframe_shots",
         "read_reframe_shot",
+        "look_at_library_items",
         "look_at_render",
         "get_reframe_sequence",
         "look_at_reframe",
@@ -398,6 +401,7 @@ _MUTATING = frozenset(
         "resume_sequence",
         "retry_sequence_failed_frames",
         "stop_sequence",
+        "rename_library_items",
         "rename_sequence",
         "set_sequence_lifecycle",
         "set_sequence_tags",
@@ -656,6 +660,10 @@ _PROMPTS: tuple[tuple[str, str, str], ...] = (
      "I'd like a series of 360 pictures that belong together: one style, different places. Ask me for the "
      "theme, suggest a style and how many, and tell me roughly how long it will take before you start. "
      "(Guide: get_guide(name=\"make-360\"))"),
+    ("name-my-renders", "Give renders and sequences good names",
+     "Look at my latest renders and give the ones that still have file names or ids short, interesting names. "
+     "Give pictures that belong together one series name. Show me the old and new names when you are done. "
+     "(Guide: get_guide(name=\"technique.auto-rename\"))"),
     ("build-a-shader", "Make a new Shader or change the open one",
      "I'd like to work on a Shader. If one is open, look at it and suggest three ways to take it further. "
      "If not, ask me what I'd like to see moving and make a new one. (Guide: get_guide(name=\"recipes\"))"),
@@ -4860,6 +4868,39 @@ _TEMPLATE_OVERRIDES = {
                        "description": "Blend silhouette cutoff."},
     },
 }
+_LIBRARY_ITEM = {"kind": {"type": "string", "enum": ["render", "sequence"]},
+                 "id": {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,128}$",
+                        "description": "render_id or sequence_id"}}
+_LIBRARY_LOOK_MAX = 8
+_LIBRARY_RENAME_MAX = 50
+_LIBRARY_NAMING_TOOLS = [
+    _tool_def(
+        "look_at_library_items",
+        "Use to see what renders and sequences are before naming, sorting or describing them. Pass items (1-8 of "
+        "{kind, id}, ids from list_runs or list_sequences). Returns per item one picture, its current name and "
+        "its prompt, styles and pipeline. pictures=false returns the words only, for a model that cannot see. "
+        "Read-only, no GPU. Next: rename_library_items. Naming guide: get_guide(name=\"technique.auto-rename\").",
+        {"items": {"type": "array", "minItems": 1, "maxItems": _LIBRARY_LOOK_MAX,
+                   "items": {"type": "object", "additionalProperties": False, "required": ["kind", "id"],
+                             "properties": _LIBRARY_ITEM}},
+         "pictures": {"type": "boolean", "default": True}},
+        required=["items"],
+    ),
+    _tool_def(
+        "rename_library_items",
+        "Use to give renders and sequences new display names, one or up to 50 in a call. You choose each name: see "
+        "the pictures first with look_at_library_items. Only the shown name changes; files, folders and ids stay. "
+        "Returns per item renamed, unchanged or failed, with previous_name; to undo, send the previous names back. "
+        "After a lost reply, sending the same call again is safe. Naming guide: "
+        "get_guide(name=\"technique.auto-rename\").",
+        {"items": {"type": "array", "minItems": 1, "maxItems": _LIBRARY_RENAME_MAX,
+                   "items": {"type": "object", "additionalProperties": False, "required": ["kind", "id", "name"],
+                             "properties": {**_LIBRARY_ITEM,
+                                            "name": {"type": "string", "minLength": 1, "maxLength": 120,
+                                                     "description": "New name; for a render without / or \\."}}}}},
+        required=["items"],
+    ),
+]
 _AGENT_EDIT_TOOLS = [
     _tool_def(
         "look_at_render",
@@ -5238,6 +5279,7 @@ _CONVERT_TOOL_NAMES = frozenset(tool["name"] for tool in _CONVERT_TOOLS)
 
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
+TOOLS.extend(_LIBRARY_NAMING_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
 TOOLS.extend(_REFRAME_FILM_TOOLS)
 TOOLS.extend(_CONVERT_TOOLS)
@@ -5708,6 +5750,54 @@ def _look_pictures(reply: Any, labels: list[str]) -> list[_McpImage]:
         raise HextileClientError("Invalid look image from APP", kind="other") from exc
 
 
+def _library_items(value: Any, maximum: int, *, named: bool = False) -> list[dict[str, str]]:
+    """The whole list is checked before anything is read or renamed."""
+    def refuse(message: str) -> HextileClientError:
+        return HextileClientError(message, kind="other", status_code=422, code="invalid_arguments",
+                                  next_step="Nothing was changed. Correct the list and send it again.")
+
+    if type(value) is not list or not 1 <= len(value) <= maximum:
+        raise refuse(f"items must list 1 to {maximum} items")
+    rows: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for index, item in enumerate(value):
+        at = f"items[{index}]"
+        if type(item) is not dict or set(item) != ({"kind", "id", "name"} if named else {"kind", "id"}):
+            raise refuse(f"{at} takes exactly kind, id" + (" and name" if named else ""))
+        kind, item_id = item["kind"], item["id"]
+        if kind not in ("render", "sequence") or type(item_id) is not str \
+                or re.fullmatch(_LIBRARY_ITEM["id"]["pattern"], item_id) is None:
+            raise refuse(f"{at} needs kind render or sequence and an id from list_runs or list_sequences")
+        if (kind, item_id) in seen:
+            raise refuse(f"{at} repeats {kind} {item_id}")
+        seen.add((kind, item_id))
+        row = {"kind": kind, "id": item_id}
+        if named:
+            name = item["name"].strip() if type(item["name"]) is str else ""
+            if not 1 <= len(name) <= 120:
+                raise refuse(f"{at} name must be 1 to 120 characters")
+            if any(ord(ch) < 32 for ch in name) or kind == "render" and ("/" in name or "\\" in name):
+                raise refuse(f"{at} name must not contain line breaks or, for a render, / or \\")
+            row["name"] = name
+        rows.append(row)
+    return rows
+
+
+def _library_words(config: Any) -> dict[str, Any]:
+    """The words an item was made from; empty for imports, videos and other items without a prompt."""
+    config = config if isinstance(config, dict) else {}
+    prompt = config.get("prompt") if isinstance(config.get("prompt"), dict) else {}
+    words: dict[str, Any] = {}
+    if isinstance(prompt.get("global"), str) and prompt["global"].strip():
+        words["prompt"] = " ".join(prompt["global"].split())[:600]
+    styles = [row["text"].strip() for row in prompt.get("styles") or ()
+              if isinstance(row, dict) and row.get("enabled") is not False
+              and isinstance(row.get("text"), str) and row["text"].strip()]
+    if styles:
+        words["styles"] = [text[:120] for text in styles[:8]]
+    return words
+
+
 def _look_text(reply: dict[str, Any]) -> str:
     lines = [f"Version looked at: {reply.get('node_id')}",
              f"Panorama: {reply.get('width')} x {reply.get('height')} px", "Versions:"]
@@ -5757,6 +5847,7 @@ _CLOSED_ARGUMENT_KEYS = {
     **_DISCOVERY_ARGUMENT_KEYS,
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
+    **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _LIBRARY_NAMING_TOOLS},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size", "roll", "projection", "aspect", "width"}),
     "create_reframe_sequence": frozenset({"request_id", "source", "name", "cameras", "fps", "range", "retry"}),
     "get_reframe_sequence": frozenset({"sequence_id", "camera_id", "from", "to", "detail", "cursor"}),
@@ -5923,6 +6014,8 @@ class HextileMcpServer:
             "list_runs": self._list_runs,
             "search_library_prompts": self._search_library_prompts,
             "cancel_run": self._cancel_run,
+            "look_at_library_items": self._look_at_library_items,
+            "rename_library_items": self._rename_library_items,
             "look_at_render": self._look_at_render,
             "create_reframe_sequence": self._create_reframe_sequence,
             "get_reframe_sequence": self._get_reframe_sequence,
@@ -7830,6 +7923,77 @@ class HextileMcpServer:
 
     def _search_library_prompts(self, args: dict[str, Any]) -> Any:
         return self.client.search_library_prompts(args)
+
+    def _look_at_library_items(self, args: dict[str, Any]) -> Any:
+        items = _library_items(args.get("items"), _LIBRARY_LOOK_MAX)
+        pictures = args.get("pictures", True)
+        if type(pictures) is not bool:
+            raise HextileClientError("pictures must be true or false", kind="other", status_code=422)
+        content: list[_McpImage] = []
+        rows: list[dict[str, Any]] = []
+        for item in items:
+            row: dict[str, Any] = dict(item)
+            rows.append(row)
+            try:
+                state = self.client.get_library_item(item["kind"], item["id"])
+            except HextileClientError as exc:
+                if exc.kind == "app_down":
+                    raise
+                row["error"] = str(exc)[:200]
+                continue
+            row["name"] = state.get("name")
+            for key in ("pipeline", "producer", "total_frames"):
+                if state.get(key) is not None:
+                    row[key] = state[key]
+            config = state.get("config")
+            if item["kind"] == "render":
+                try:
+                    config = self.client.get_render_config(item["id"])
+                except HextileClientError:
+                    config = None  # An import may have no saved recipe; its picture still names it.
+            row.update(_library_words(config))
+            if not pictures:
+                continue
+            try:
+                picture = (_look_pictures(self.client.look_at_render(
+                    item["id"], {"views": ["panorama"], "size": 768}), ["panorama"])[0].png
+                    if item["kind"] == "render" else self.client.get_sequence_picture(item["id"], state))
+                content.append(_McpImage(picture, "image/jpeg", f"{item['kind']} {item['id']}: {row['name']}"))
+            except HextileClientError as exc:
+                if exc.kind == "app_down":
+                    raise
+                row["picture"] = "unavailable: name it from its words"
+        text = json.dumps({"items": rows}, indent=2, ensure_ascii=False)
+        return [*content, text] if content else text
+
+    def _rename_library_items(self, args: dict[str, Any]) -> Any:
+        items = _library_items(args.get("items"), _LIBRARY_RENAME_MAX, named=True)
+        rows: list[dict[str, Any]] = []
+        stopped = ""
+        for item in items:
+            row: dict[str, Any] = dict(item)
+            rows.append(row)
+            if stopped:
+                row.update(result="failed", error=stopped)
+                continue
+            try:
+                previous = self.client.get_library_item(item["kind"], item["id"]).get("name")
+                row["previous_name"] = previous
+                if previous == item["name"]:
+                    row["result"] = "unchanged"
+                    continue
+                self.client.rename_library_item(item["kind"], item["id"], item["name"])
+                row["result"] = "renamed"
+            except HextileClientError as exc:
+                row.update(result="failed", error=str(exc)[:200])
+                if exc.kind == "app_down":  # The rest would only wait for the same answer.
+                    stopped = "Not sent: the app stopped answering."
+        failed = sum(row["result"] == "failed" for row in rows)
+        reply: dict[str, Any] = {"renamed": sum(row["result"] == "renamed" for row in rows),
+                                 "failed": failed, "items": rows}
+        if failed:
+            reply["next_step"] = "Send the failed items again; a repeated rename is safe."
+        return reply
 
     def _look_at_render(self, args: dict[str, Any]) -> Any:
         views = args.get("views")

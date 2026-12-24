@@ -199,6 +199,13 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Only when the user asks for this look. Use `apply_render_kaleidoscope {"render_id":..,"parent_id":..,"mode":"radial","segments":12}` for radial slices, or use `"mode":"spherical"` with a spherical preset such as `"2_3_5"`.
 - After a lost reply, call `list_render_kaleidoscopes {"render_id":..,"parent_id":..}` with the original source. Compare mode, parameters and creation time before reporting the outcome. Never replay an uncertain bake.
 
+## Name renders and sequences
+
+- Name one or many → `look_at_library_items {"items":[{"kind":"render","id":R}]}` (1-8 per call; pictures, current names, prompts), choose the names, then `rename_library_items {"items":[{"kind":"render","id":R,"name":"Lantern Harbor"}]}` (1-50). Card: `get_guide(name="technique.auto-rename")`.
+- Name a series → look at all of them first, then `Series Name - Variation` for each in one `rename_library_items`.
+- Undo → `rename_library_items` with each row's `previous_name`.
+- Cannot see pictures → `look_at_library_items` with `"pictures":false` and name from the prompt.
+
 ## Agent preferences
 
 - Remember a preference → `get_agent_preferences {}`, edit its returned `content` object, then `save_agent_preferences {"content":<whole document>,"base_revision":"<revision from the read>"}`. Send the whole document (not a patch); on 409 `preferences_changed`, merge your change into the returned current `content` and save once more with its `revision`.

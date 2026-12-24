@@ -177,7 +177,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 239 tools
+### `hextile` MCP server — 241 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -423,6 +423,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `capture_reframe_shot` | Save one Quick Shot with the specified source node and camera pose. |
 | `list_reframe_shots` | List saved shots for a render with a bounded page and continuation cursor. |
 | `read_reframe_shot` | Read a saved shot's camera pose or bounded JPEG preview. |
+| `look_at_library_items` | See 1-8 renders or sequences with their names and prompts, for naming. |
+| `rename_library_items` | Rename up to 50 renders and sequences; returns previous names for undo. |
 | `look_at_render` | Look at a render as pictures: panorama, around sheet or close views, plus recent versions. |
 | `try_edit` | Try a Spot or Tile fix as drafts and get before and after pictures. |
 | `finish_edit` | Keep, discard or cancel a try_edit. |

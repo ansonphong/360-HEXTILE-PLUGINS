@@ -9522,6 +9522,42 @@ class Client:
         except HextileClientError as exc:
             raise self._upscale_refusal(exc) from exc
 
+    def get_library_item(self, kind: str, item_id: str) -> dict[str, Any]:
+        """One render or sequence without its frame list."""
+        ident = urllib.parse.quote(item_id, safe="")
+        reply = (self.get_json(f"/api/renders/{ident}") if kind == "render"
+                 else self.get_json(f"/api/sequences/{ident}", params={"include_frames": "false"}))
+        if not isinstance(reply, dict):
+            raise HextileClientError("Invalid library item from APP", kind="other")
+        return reply
+
+    def rename_library_item(self, kind: str, item_id: str, name: str) -> Any:
+        """The Library's own rename; it changes the display name and tells open views."""
+        family = "renders" if kind == "render" else "sequences"
+        return self.request_json("PATCH", f"/api/{family}/{urllib.parse.quote(item_id, safe='')}/name", {"name": name})
+
+    def get_sequence_picture(self, sequence_id: str, state: Mapping[str, Any]) -> bytes:
+        """The cover the user chose, else the middle frame, else the first frame or poster."""
+        sid = urllib.parse.quote(sequence_id, safe="")
+        total = state.get("total_frames")
+        frames = [total // 2] if type(total) is int and total > 1 and state.get("kind") not in ("video", "animated") else []
+        paths = [f"/api/sequences/{sid}/cover"] if state.get("cover_rev") else []
+        paths += [f"/api/sequences/{sid}/frame-thumbnail/{index}?width=768&height=768" for index in (*frames, 0)]
+        headers = {**_REQUEST_HEADERS.get(), "X-Hextile-Agent": "mcp", "Accept": "image/jpeg"}
+        opener = self._opener or urllib.request.urlopen
+        cap = 8 * 1024 * 1024
+        for path in paths:
+            try:
+                with opener(urllib.request.Request(self._url(path), headers=headers), timeout=self.timeout) as response:
+                    data = response.read(cap + 1)
+            except urllib.error.HTTPError:
+                continue
+            except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+                raise HextileClientError(APP_DOWN_MSG, kind="app_down") from exc
+            if len(data) <= cap and data.startswith(b"\xff\xd8"):
+                return data
+        raise HextileClientError("This sequence has no picture yet.", status_code=404, kind="other")
+
     def rename_sequence(self, sequence_id: str, name: str) -> Any:
         """Metadata-only rename; GET this same sequence after an uncertain reply."""
         if type(name) is not str or not 1 <= len(name.strip()) <= 120:

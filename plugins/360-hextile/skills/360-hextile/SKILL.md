@@ -1,6 +1,6 @@
 ---
 name: 360-hextile
-description: "Drive 360 Hextile workflows from an AI coding agent. Use when the person greets 360 Hextile (\"Hi 360 Hextile\", \"hello Hextile\") or asks what it can do, or when generating 360° panoramas, listing or saving workflow templates, overriding prompts, dry-run validation, 360-LoRA seeds, polling or listing renders, Batch jobs over many local images, or reading bundled automation guides."
+description: "Drive 360 Hextile workflows from an AI coding agent. Use when the person greets 360 Hextile (\"Hi 360 Hextile\", \"hello Hextile\") or asks what it can do, or when generating 360° panoramas, listing or saving workflow templates, overriding prompts, dry-run validation, 360-LoRA seeds, polling or listing renders, naming or renaming renders and sequences, Batch jobs over many local images, or reading bundled automation guides."
 ---
 
 # 360 Hextile — Agent Skill
@@ -35,6 +35,7 @@ Full one-line index with arguments: `get_guide(name="recipes")`; long examples: 
 15. Settings, GPU, models, license → `get_app_preferences`, `get_gpu_diagnostics`, `get_model_readiness`, `get_license_status`.
 16. Reframe a 360 render into a sequence, or adjust a camera move and re-render → recipes in `get_guide(name="recipes")`, full chain in `recipes-detail` "Reframe sequence"; camera work and styles in the card `get_guide(name="technique.reframe-film")`.
 17. Convert a sequence, many, or a folder of videos between 360, dome and cube cross → `convert_sequence` once for each, then `get_sequence_convert_requests`; card `get_guide(name="hextile.edit.convert")`, a folder in `recipes-detail` "Convert sequences".
+18. Name or auto-rename renders and sequences, single or as a series → `look_at_library_items`, choose the names, `rename_library_items`; card `get_guide(name="technique.auto-rename")`.
 
 Drive **360 Hextile** (desktop app) while it is running on this machine. Tools talk to `http://127.0.0.1:8000` through the `hextile` MCP server. **The server owns config authority** — merge, `HextileConfig` validation, and queueing happen in the app, not in this plugin.
 
@@ -213,6 +214,8 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `capture_reframe_shot` | Save a Quick Shot for an explicit render, source node, and camera pose | **yes** |
 | `list_reframe_shots` | List saved Quick Shots newest first with a bounded page and continuation cursor | no |
 | `read_reframe_shot` | Read one shot's saved pose or bounded JPEG preview | no |
+| `look_at_library_items` | See 1-8 renders or sequences: a picture, current name and prompt of each, for naming | no |
+| `rename_library_items` | Give up to 50 renders and sequences new display names; returns previous names for undo | **yes** |
 | `look_at_render` | See a render: panorama, around sheet or close views, plus recent versions | no |
 | `try_edit` | Try a Spot or Tile fix as drafts; returns before and after pictures | no |
 | `finish_edit` | Keep one draft as the current version, discard, or cancel a running edit | no |
