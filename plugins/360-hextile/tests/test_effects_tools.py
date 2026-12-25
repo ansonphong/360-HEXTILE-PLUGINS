@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -241,7 +242,7 @@ def test_descriptors_schemas_and_annotations() -> None:
     assert {"list_effects", "get_render_effects"} <= _READ_ONLY
     assert {"edit_render_effects", "commit_render_effects"} <= _MUTATING
     assert not ({"edit_render_effects", "commit_render_effects"} & _DESTRUCTIVE)
-    assert set(_tool("list_effects")["inputSchema"]["properties"]) == set()
+    assert set(_tool("list_effects")["inputSchema"]["properties"]) == {"effect"}
     assert _tool("get_render_effects")["inputSchema"]["required"] == ["render_id"]
     assert _tool("edit_render_effects")["inputSchema"]["required"] == ["render_id", "ops"]
     assert _tool("commit_render_effects")["inputSchema"]["required"] == [
@@ -286,9 +287,26 @@ def test_list_effects_reads_the_catalog() -> None:
     result = server.call_tool("list_effects", {})
     assert not result["isError"]
     answer = _payload(result)
-    assert answer["effects"] == catalog["effects"]
+    listed = {key: value for key, value in catalog["effects"][0].items() if key != "form"}
+    assert answer["effects"] == [listed]
     assert answer["next_step"]
     assert _native(calls) == [{"method": "GET", "path": CATALOG, "query": "", "body": None}]
+    one = server.call_tool("list_effects", {"effect": "hextile.colour/levels"})
+    assert _payload(one)["effects"] == [listed]
+    unknown = server.call_tool("list_effects", {"effect": "hextile.colour/nope"})
+    assert unknown["isError"] and "hextile.colour/levels" in _payload(unknown)["next_step"]
+
+
+def test_a_bad_export_folder_is_named_with_its_cause(tmp_path: Path) -> None:
+    server, calls = _server({})
+    args = {"render_id": RENDER, "source_node_id": NODE, "output_name": "a.png",
+            "projection": "equirectangular", "encoding": "png"}
+    missing = str(tmp_path / "nope")
+    for folder, cause in ((missing, "does not exist"), ("exports", "must be an absolute path")):
+        result = server.call_tool("preflight_file_export", {**args, "folder_path": folder})
+        message = result["content"][0]["text"]
+        assert result["isError"] and cause in message and folder.split(os.sep)[-1] in message
+    assert _native(calls) == []
 
 
 def test_get_render_effects_returns_the_block_and_unavailable_reasons() -> None:

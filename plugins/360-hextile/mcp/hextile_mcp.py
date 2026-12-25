@@ -3297,7 +3297,7 @@ TOOLS: list[dict[str, Any]] = [
         "preflight_file_export",
         "Use to check exporting a render node to an image file in a folder. Pass render_id, "
         "source_node_id, folder_path, output_name, projection and encoding. Returns source_revision, "
-        "output_fingerprint, exact paths and blockers for export_render_file. output_name includes the extension (x.png); source_node_id is the version to export; for the current one use the 'Version looked at' line of look_at_render called without node_id. The export includes the Render's effects "
+        "output_fingerprint, exact paths and blockers for export_render_file. folder_path must already exist and no tool creates it, so run this before starting work that ends in an export, and again after the last change. output_name includes the extension (x.png); source_node_id is the version to export; for the current one use the 'Version looked at' line of look_at_render called without node_id. The export includes the Render's effects "
         "that are on: needs_gpu is true when the export needs the graphics card (effects on, or a "
         "re-encode), effects names the effects that are on, and a blocker 'effect_unavailable: <name>' "
         "means an effect cannot be drawn so export_render_file refuses and names it. Writes nothing.",
@@ -3307,7 +3307,8 @@ TOOLS: list[dict[str, Any]] = [
     _tool_def(
         "export_render_file",
         "Use to export a render node as an image file. Pass everything from preflight_file_export plus "
-        "its source_revision and output_fingerprint, and get fresh user approval. Never overwrites. One "
+        "its source_revision and output_fingerprint, and get fresh user approval. The folder must already "
+        "exist; no tool creates it. Never overwrites. One "
         "300s attempt: after a lost connection, inspect the destination folder before trying again. "
         "Exports include the Render's effects that are on, the same as the window. The preflight's "
         "needs_gpu says whether the card is needed; a blocker 'effect_unavailable: <name>' means the "
@@ -5351,10 +5352,12 @@ _EFFECTS_TOOLS = [
     _tool_def(
         "list_effects",
         "Use to read the effect catalog: every effect's id, version, name, group, unit_range, parameters "
-        "(id, type, default, min/max) and where it can be used (renders). Read it before edit_render_effects "
+        "(id, kind, unit, default, min/max, options) and where it can be used (renders). Pass effect for one "
+        "effect only. Read it before edit_render_effects "
         "add; parameters show the defaults that set_value does not save. Read-only, no GPU, no Render needed. "
         "Next: get_render_effects to read a Render's stack, then edit_render_effects or commit_render_effects.",
-        {},
+        {"effect": {"type": "string",
+                    "description": "One effect id, such as hextile.colour/levels; omit for all."}},
     ),
     _tool_def(
         "get_render_effects",
@@ -5987,7 +5990,7 @@ _CLOSED_ARGUMENT_KEYS = {
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
     **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _LIBRARY_NAMING_TOOLS},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size", "roll", "projection", "aspect", "width"}),
-    "list_effects": frozenset(),
+    "list_effects": frozenset({"effect"}),
     "get_render_effects": frozenset({"render_id"}),
     "edit_render_effects": frozenset({"render_id", "ops"}),
     "commit_render_effects": frozenset({"render_id", "node_id", "effects_counter", "effects_boot"}),
@@ -7287,8 +7290,13 @@ class HextileMcpServer:
                 or _WINDOWS_DEVICE_STEM.match(leaf)):
             raise HextileClientError("unsafe output_name", kind="other")
         folder = Path(args["folder_path"])
-        if not folder.is_absolute() or not folder.is_dir():
-            raise HextileClientError("folder_path must be an existing absolute folder", kind="other")
+        named = f'The folder "{args["folder_path"]}"'
+        if not folder.is_absolute():
+            raise HextileClientError(f"{named} must be an absolute path.", kind="other")
+        if not folder.is_dir():
+            problem = ("is a file, not a folder: choose a folder." if folder.exists() else
+                       "does not exist: ask the person to create it, or choose one that does.")
+            raise HextileClientError(f"{named} {problem}", kind="other")
         parent = folder.resolve(strict=True)
         destination = parent / leaf
         if destination.resolve(strict=False).parent != parent:
@@ -8336,8 +8344,19 @@ class HextileMcpServer:
         reply = self.client.get_effects_catalog()
         if not isinstance(reply, Mapping) or not isinstance(reply.get("effects"), list):
             raise HextileClientError("Malformed effect catalog from APP", status_code=502, kind="other")
+        # "form" repeats every parameter for the window's controls; an agent needs them once.
+        effects = [{key: value for key, value in row.items() if key != "form"} for row in reply["effects"]]
+        wanted = args.get("effect")
+        if wanted is not None:
+            known = [row.get("id") for row in effects]
+            effects = [row for row in effects if row.get("id") == wanted]
+            if not effects:
+                raise HextileClientError(
+                    f'There is no effect "{wanted}".', status_code=422, kind="other",
+                    code="invalid_arguments", next_step="Use one of: " + ", ".join(map(str, known)) + ".")
         return {
             **reply,
+            "effects": effects,
             "next_step": ("Use an effect id and version with edit_render_effects add; read "
                           "get_render_effects first to see the Render's stack."),
         }

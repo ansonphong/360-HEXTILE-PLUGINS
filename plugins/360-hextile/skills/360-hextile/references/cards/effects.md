@@ -55,7 +55,10 @@ Commit. `gradient` is the whole ramp: 1 to 16 stops, each `id`
 Four effects, look, change one value, commit, export. `<render>` is a render id
 from `list_runs`.
 
-1. `list_effects {}`
+1. `list_effects {}` (or one: `{"effect":"hextile.colour/levels"}`). Exporting at
+   the end? The folder must already exist and no tool creates it: run
+   `preflight_file_export` (step 7, current node id) now, so a bad folder shows
+   before the work.
 2. `look_at_render {"render_id":"<render>","views":["panorama"]}`. Keep the
    **node id** from `Version looked at:`.
 3. Add four (they apply in this order):
@@ -91,12 +94,16 @@ from `list_runs`.
 6. `commit_render_effects {"render_id":"<render>","node_id":"<node id from step 2>","effects_counter":<n>,"effects_boot":"<boot>"}`,
    with the counter and boot from the **last** reply (step 5). The reply's
    `node.id` is the new current version and the four rows are gone from the stack.
-7. `preflight_file_export {"render_id":"<render>","source_node_id":"<node.id>","folder_path":"<existing folder>","output_name":"graded.png","projection":"equirectangular","encoding":"png"}`.
+7. After the commit, `preflight_file_export {"render_id":"<render>","source_node_id":"<node.id>","folder_path":"<existing folder>","output_name":"graded.png","projection":"equirectangular","encoding":"png"}`.
    With `blockers` empty, get the person's yes, then `export_render_file` with
    the same arguments plus its `source_revision` and `output_fingerprint`.
 
 Commit is not needed to export: an export of the current version carries the
 effects that are on.
+
+A warm faded-film look (the example above has cool shadows): `levels` `out_black`
+0.12, `out_white` 0.95; `vibrance` -0.25; `white_balance` `temperature` 7600;
+`split_toning` `shadow_hue` 20, `highlight_hue` 42.
 
 ## Commit and going back
 
