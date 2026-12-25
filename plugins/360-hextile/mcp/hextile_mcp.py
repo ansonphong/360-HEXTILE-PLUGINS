@@ -240,6 +240,9 @@ TOOL_NAMES = (
     "delete_keyframe_curve",
     "look_at_library_items",
     "rename_library_items",
+    "import_image_as_render",
+    "make_depth_map",
+    "save_depth_map",
     "list_effects",
     "get_render_effects",
     "edit_render_effects",
@@ -409,6 +412,9 @@ _MUTATING = frozenset(
         "retry_sequence_failed_frames",
         "stop_sequence",
         "rename_library_items",
+        "import_image_as_render",
+        "make_depth_map",
+        "save_depth_map",
         "rename_sequence",
         "set_sequence_lifecycle",
         "set_sequence_tags",
@@ -538,6 +544,7 @@ _CONTROL_TOOLS = frozenset(
         "cancel_reframe_render",
         "get_sequence_convert_requests",
         "stop_sequence_convert",
+        "make_depth_map",
     }
 )
 _LAYER_TOOLS = frozenset({
@@ -803,7 +810,8 @@ def _load_card(card_id: str) -> Optional[dict[str, Any]]:
 
 
 _REPEATABLE = frozenset({"create_reframe_sequence", "edit_reframe_sequence", "render_reframe",
-                                      "cancel_reframe_render", "convert_sequence", "stop_sequence_convert"})
+                                      "cancel_reframe_render", "convert_sequence", "stop_sequence_convert",
+                                      "import_image_as_render", "make_depth_map", "save_depth_map"})
 
 
 def _annotations(name: str) -> dict[str, bool]:
@@ -4395,14 +4403,16 @@ SHADER_EXTENSION_TOOLS = [
     _tool_def("shader_stage_resource", "Use to prepare an image, video, folder or frame sequence for a Shader input (step 1 of 2; step 2 "
                                        "is shader_set_resource; the Shader must be on screen). Pass shader, project_context_witness (freshness token, from "
                                        "get_live_context(view=\"shader\")), base and source (a Render node, a Sequence range, or absolute "
-                                       "local file, folder or ordered frame paths). Either every frame is kept or the stage fails. "
+                                       "local file, folder or ordered frame paths). A Render node needs only render_id and node_id; "
+                                       "artifact_witness (sha256: plus the hash of its PNG) is an optional check that it "
+                                       "is still the picture you saw. Either every frame is kept or the stage fails. "
                                        "Returns the staged token for shader_set_resource. Omit expected_working_digest: it defaults to "
                                        "base.document_hash from shader_get_asset_state/shader_list_assets.",
               {**_NATIVE_SHADER_TARGET, "base": _NATIVE_SHADER_BASE,
                "expected_working_digest": {"oneOf": [_WORKING_DIGEST, {"type": "null"}]},
                "source": {"oneOf": [
                    _shader_closed({"kind": {"const": "render_node"}, "render_id": _NATIVE_HISTORY_CHECKPOINT,
-                       "node_id": _NATIVE_HISTORY_CHECKPOINT, "artifact_witness": _SHADER_DIGEST}),
+                       "node_id": _NATIVE_HISTORY_CHECKPOINT, "artifact_witness": _SHADER_DIGEST}, ("artifact_witness",)),
                    _shader_closed({"kind": {"const": "sequence_range"}, "sequence_id": _NATIVE_HISTORY_CHECKPOINT,
                        "start_index": {"type": "integer", "minimum": 0}, "end_index": {"type": "integer", "minimum": 0},
                        "fps_num": {"type": "integer", "minimum": 1}, "fps_den": {"type": "integer", "minimum": 1}}),
@@ -4921,6 +4931,53 @@ _LIBRARY_NAMING_TOOLS = [
         required=["items"],
     ),
 ]
+_DEPTH_NODE = {"type": "string", "pattern": r"^[A-Za-z0-9_-]{1,128}$",
+               "description": "A version of the render; omit for the current one."}
+_LIBRARY_DEPTH_TOOLS = [
+    _tool_def(
+        "import_image_as_render",
+        "Use to bring one 360 image file on disk into the Library as a new, editable render. Pass path and a new "
+        "request_id; call once per file. The file is copied, never changed. Returns render_id and node_id for every "
+        "next step, name, width and height. The same request_id is never imported twice (already_imported), so after "
+        "a lost reply send the same call again; a new request_id always makes another render. "
+        "Next: make_depth_map, or shader_stage_resource with source {kind:\"render_node\", render_id, node_id}. "
+        "Card: get_guide(name=\"import-and-depth\").",
+        {"path": {**_ABS_PATH, "description": "Absolute path as the computer running 360 Hextile sees it, for example "
+                                              "D:\\pictures\\dome.png (not /mnt/d/...). PNG, JPG, WebP, HDR or EXR."},
+         "request_id": _CANONICAL_UUID,
+         "name": {"type": "string", "minLength": 1, "maxLength": 120,
+                  "description": "Library name, without / or \\. Default: the file name without its extension."},
+         "source_format": {"type": "string", "enum": ["equirectangular", "fulldome", "fulldome_angular", "cubemap_cross"],
+                           "default": "equirectangular",
+                           "description": "What the file is. The others are converted to equirectangular on the graphics card."},
+         "fov": {"type": "number", "minimum": 10, "maximum": 360,
+                 "description": "Degrees a dome picture covers; default 180. Domes only."}},
+        required=["path", "request_id"],
+    ),
+    _tool_def(
+        "make_depth_map",
+        "Use to make sure a saved render has a depth map. Pass render_id. Starts the app's depth model when there is "
+        "none yet and waits up to wait_s for it, also while the graphics card is busy with something else. state done "
+        "means the depth map is there (made false: it already was); running or gpu_busy means call again with the same "
+        "arguments, which joins the job and never starts a second one. One at a time: finish one render before the "
+        "next. Next: save_depth_map. Card: get_guide(name=\"import-and-depth\").",
+        {"render_id": _REFRAME_RENDER_ID, "node_id": _DEPTH_NODE,
+         "wait_s": {"type": "integer", "minimum": 0, "maximum": 25, "default": 25}},
+        required=["render_id"],
+    ),
+    _tool_def(
+        "save_depth_map",
+        "Use to save a render's depth map as a file. Pass render_id and an absolute path in an existing folder: .png "
+        "writes a 16-bit greyscale picture, .exr the original float distances. Never overwrites: another file with "
+        "that name is refused, the same depth map already there returns already_saved, so repeating a call is safe. "
+        "Card: get_guide(name=\"import-and-depth\").",
+        {"render_id": _REFRAME_RENDER_ID, "node_id": _DEPTH_NODE,
+         "path": {**_ABS_PATH, "description": "Absolute .png or .exr path as the computer running 360 Hextile sees it."},
+         "orientation": {"type": "string", "enum": ["far-bright", "near-bright"],
+                         "description": "Which end is white, for .png only. Default far-bright."}},
+        required=["render_id", "path"],
+    ),
+]
 _AGENT_EDIT_TOOLS = [
     _tool_def(
         "look_at_render",
@@ -5409,6 +5466,7 @@ _EFFECTS_TOOLS = [
 TOOLS.extend(_PALETTE_TOOLS)
 TOOLS.extend(_KEYFRAME_CURVE_TOOLS)
 TOOLS.extend(_LIBRARY_NAMING_TOOLS)
+TOOLS.extend(_LIBRARY_DEPTH_TOOLS)
 TOOLS.extend(_EFFECTS_TOOLS)
 TOOLS.extend(_AGENT_EDIT_TOOLS)
 TOOLS.extend(_REFRAME_FILM_TOOLS)
@@ -5724,8 +5782,10 @@ def _activity_subject(name: str, args: Mapping[str, Any], payload: Any = None) -
           or name in _REFRAME_PROPERTIES or name in _RENDER_TRANSFORM_PROPERTIES
           or name in {"export_render_file", "export_to_unreal_project", "look_at_render", "try_edit",
                       "finish_edit", "set_render_version", "get_render_effects", "edit_render_effects",
-                      "commit_render_effects"}):
+                      "commit_render_effects", "make_depth_map", "save_depth_map"}):
         kind, value = "render", args.get("render_id")
+    elif name == "import_image_as_render":
+        kind, value = "render", payload.get("render_id") if isinstance(payload, Mapping) else None
     if type(value) is str and _ACTIVITY_ID.fullmatch(value):
         return {"kind": kind, "id": value}
     return {"kind": kind}
@@ -5988,7 +6048,7 @@ _CLOSED_ARGUMENT_KEYS = {
     **_DISCOVERY_ARGUMENT_KEYS,
     **{name: frozenset(properties) for name, properties in _REFRAME_PROPERTIES.items()},
     **{name: frozenset(properties) for name, properties in _RENDER_TRANSFORM_PROPERTIES.items()},
-    **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in _LIBRARY_NAMING_TOOLS},
+    **{tool["name"]: frozenset(tool["inputSchema"]["properties"]) for tool in (*_LIBRARY_NAMING_TOOLS, *_LIBRARY_DEPTH_TOOLS)},
     "look_at_render": frozenset({"render_id", "node_id", "views", "size", "roll", "projection", "aspect", "width"}),
     "list_effects": frozenset({"effect"}),
     "get_render_effects": frozenset({"render_id"}),
@@ -6352,6 +6412,9 @@ class HextileMcpServer:
             "cancel_run": self._cancel_run,
             "look_at_library_items": self._look_at_library_items,
             "rename_library_items": self._rename_library_items,
+            "import_image_as_render": lambda args: self.client.import_image_as_render(args),
+            "make_depth_map": self._make_depth_map,
+            "save_depth_map": self._save_depth_map,
             "look_at_render": self._look_at_render,
             "list_effects": self._list_effects,
             "get_render_effects": self._get_render_effects,
@@ -8424,6 +8487,58 @@ class HextileMcpServer:
         reply = self.client.commit_render_effects(render_id, {
             "node_id": node_id, "effects_counter": counter, "effects_boot": boot})
         return _effects_answer(reply, _EFFECTS_COMMIT_NEXT)
+
+    def _make_depth_map(self, args: dict[str, Any]) -> Any:
+        wait_s = args.get("wait_s", 25)
+        if type(wait_s) is not int or not 0 <= wait_s <= 25:
+            raise HextileClientError("wait_s must be an integer from 0 to 25", kind="other", status_code=422,
+                                     code="invalid_arguments", next_step="Pass wait_s as an integer from 0 to 25.")
+        start = time.monotonic()
+        render_id = args["render_id"]
+        node_id = args.get("node_id") or self.client.get_current_node(render_id)
+        reply: dict[str, Any] = {"render_id": render_id, "node_id": node_id}
+        ours = False  # a job for this version was started or seen running during this call
+        waiting = wait_s > 0 and self._wait_lock.acquire(blocking=False)
+        try:
+            while True:
+                job = self.client.get_depth_job(render_id, node_id)
+                if job.get("state") == "running":
+                    ours, state = True, "running"
+                else:
+                    # Read after the job, so one that ended in between is seen as its depth map.
+                    depth = self.client.get_depth(render_id, node_id)
+                    if depth.get("state") in ("direct", "review"):
+                        return {**reply, "state": "done", "made": ours, "depth_node_id": depth.get("source_node_id"),
+                                "waited_s": round(time.monotonic() - start, 1), "next_step": "save_depth_map"}
+                    if ours:
+                        raise HextileClientError(
+                            f"The depth map was not made: {job.get('error') or job.get('state') or 'no reason given'}",
+                            kind="other", status_code=409,
+                            code="depth_cancelled" if job.get("state") == "cancelled" else "depth_failed",
+                            next_step="Nothing was saved. Call make_depth_map again to try once more.")
+                    if job.get("error"):
+                        reply["previous_error"] = str(job["error"])[:300]
+                    ours = self.client.start_depth(render_id, node_id)
+                    state = "running" if ours else "gpu_busy"
+                remaining = wait_s - (time.monotonic() - start)
+                if not waiting or remaining <= 0 or self._wait_shutdown.wait(min(1.0, remaining)):
+                    return {**reply, "state": state, "waited_s": round(time.monotonic() - start, 1),
+                            "next_step": "Call make_depth_map again with the same render_id and node_id."}
+                self._notify_progress(getattr(self._wait_progress, "token", None),
+                                      min(100.0, 100.0 * (time.monotonic() - start) / wait_s), state)
+        except HextileClientError as exc:
+            if exc.kind == "app_down" and exc.next_step is None:
+                exc.next_step = ("Call make_depth_map again with the same arguments once the app answers: it joins a "
+                                 "running job or finds the finished depth map.")
+            raise
+        finally:
+            if waiting:
+                self._wait_lock.release()
+
+    def _save_depth_map(self, args: dict[str, Any]) -> Any:
+        node_id = args.get("node_id") or self.client.get_current_node(args["render_id"])
+        return self.client.save_depth_map(args["render_id"], node_id,
+                                          {key: args[key] for key in ("path", "orientation") if key in args})
 
     def _look_at_render(self, args: dict[str, Any]) -> Any:
         views = args.get("views")

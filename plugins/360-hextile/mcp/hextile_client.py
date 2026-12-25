@@ -6894,7 +6894,8 @@ class Client:
             raise HextileClientError("Malformed Convert reply from the APP.", kind="other")
         return result
 
-    def _convert_write(self, path: str, body: Mapping[str, Any], *, lost: str, next_step: str) -> Any:
+    def _convert_write(self, path: str, body: Mapping[str, Any], *, lost: str, next_step: str,
+                       lost_code: str = "convert_outcome_unknown") -> Any:
         """A write whose reply was lost says so and how to find out; a refusal is passed on as it is."""
         try:
             result = self.request_json("POST", path, body, timeout=LONG_OPERATION_TIMEOUT_S, follow_redirects=False,
@@ -6909,8 +6910,7 @@ class Client:
                 raise self._convert_refusal(exc) from exc
         except http.client.HTTPException:
             pass
-        raise HextileClientError(lost, kind="convert_outcome_unknown", code="convert_outcome_unknown",
-                                 next_step=next_step)
+        raise HextileClientError(lost, kind=lost_code, code=lost_code, next_step=next_step)
 
     def inspect_sequence_convert(self, body: Mapping[str, Any]) -> Any:
         return self._convert_read("/api/convert/inspect", body)
@@ -6954,6 +6954,94 @@ class Client:
         return self._convert_write(
             "/api/convert/requests/stop", body, lost="No answer came back, so it is not known whether these stopped.",
             next_step="Read get_sequence_convert_requests with the same request_ids.")
+
+    # Image in, depth map out. Refusals and lost replies read like Convert's.
+    @staticmethod
+    def _needs_newer_app(exc: HextileClientError) -> HextileClientError:
+        """A route this app does not have is said plainly; every other refusal is passed on."""
+        if exc.status_code == 405 or exc.status_code == 404 and '"Not Found"' in (exc.body or ""):
+            return HextileClientError("The running 360 Hextile is older than this tool.", status_code=exc.status_code,
+                                      kind="upgrade", code="app_too_old",
+                                      next_step="Ask the user to restart or update 360 Hextile, then try again.")
+        return exc
+
+    def import_image_as_render(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """POST /api/renders/import-image"""
+        try:
+            return self._convert_write(
+                "/api/renders/import-image", body, lost_code="import_outcome_unknown",
+                lost="No answer came back, so it is not known whether the image was imported.",
+                next_step="Send exactly the same import_image_as_render again with the same request_id: it is "
+                          "never imported twice. If the app was closed, open it first.")
+        except HextileClientError as exc:
+            raise self._needs_newer_app(exc) from exc
+
+    def save_depth_map(self, render_id: str, node_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
+        """POST /api/renders/{render_id}/nodes/{node_id}/depth/save"""
+        try:
+            return self._convert_write(
+                self._depth_path(render_id, node_id, "save"), body, lost_code="save_outcome_unknown",
+                lost="No answer came back, so it is not known whether the file was saved.",
+                next_step="Send exactly the same save_depth_map again: a file that is already there and complete "
+                          "is reported as already_saved.")
+        except HextileClientError as exc:
+            raise self._needs_newer_app(exc) from exc
+
+    @staticmethod
+    def _depth_path(render_id: str, node_id: str, action: str) -> str:
+        return (f"/api/renders/{urllib.parse.quote(render_id, safe='')}/nodes/"
+                f"{urllib.parse.quote(node_id, safe='')}/depth/{action}")
+
+    def get_current_node(self, render_id: str) -> str:
+        """The render's current version."""
+        try:
+            graph = self.get_json(f"/api/renders/{urllib.parse.quote(render_id, safe='')}/graph",
+                                  max_bytes=_EFFECTS_GRAPH_MAX_BYTES)
+        except HextileClientError as exc:
+            raise self._convert_refusal(exc) from exc
+        head = graph.get("head") if isinstance(graph, dict) else None
+        if type(head) is not str or not head:
+            raise HextileClientError("This render has no current version.", status_code=409, kind="other")
+        return head
+
+    def get_depth(self, render_id: str, node_id: str) -> dict[str, Any]:
+        """The depth map that fits this version, its own or an ancestor's: {state, entry?, source_node_id?}."""
+        try:
+            reply = self.get_json(
+                f"/api/renders/{urllib.parse.quote(render_id, safe='')}/nodes/"
+                f"{urllib.parse.quote(node_id, safe='')}/channels/resolved", params={"type": "depth"})
+        except HextileClientError as exc:
+            raise self._convert_refusal(exc) from exc
+        if not isinstance(reply, dict):
+            raise HextileClientError("Invalid depth reply from APP", kind="other")
+        return reply
+
+    def get_depth_job(self, render_id: str, node_id: str) -> dict[str, Any]:
+        """The app's last depth job when it was for this version: {state, stage_index?, error?}."""
+        try:
+            reply = self.get_json(self._depth_path(render_id, node_id, "status"))
+        except HextileClientError as exc:
+            raise self._convert_refusal(exc) from exc
+        if not isinstance(reply, dict):
+            raise HextileClientError("Invalid depth status from APP", kind="other")
+        return reply
+
+    def start_depth(self, render_id: str, node_id: str) -> bool:
+        """Start the app's depth job. False while the graphics card is busy: ask again later."""
+        try:
+            self.post_json(self._depth_path(render_id, node_id, "generate"))
+        except HextileClientError as exc:
+            if exc.status_code == 409 and "GPU is busy" in (exc.body or ""):
+                return False
+            refusal = self._convert_refusal(exc)
+            if exc.status_code == 412:
+                refusal.code = "depth_model_missing"
+                refusal.next_step = (
+                    'With the user\'s approval: install_model {"pipeline_id":"depth","model_id":"da-2","bundle":false} '
+                    "(about 1.4 GB), or repair_model with the same ids when it was installed before. Follow "
+                    "get_model_download_queue, then call make_depth_map again.")
+            raise refusal from exc
+        return True
 
     def get_unreal_export_catalog(self) -> Any:
         return self.get_json("/api/renders/unreal-export/catalog")
@@ -8141,7 +8229,7 @@ class Client:
                   "sequence_range": {"sequence_id", "start_index", "end_index", "fps_num", "fps_den"},
                   "local_path": set()}
         if (not isinstance(source, Mapping) or source.get("kind") not in fields
-                or fields[source["kind"]] - source.keys()
+                or fields[source["kind"]] - source.keys() - {"artifact_witness"}
                 or set(source) - fields[source["kind"]] - {"kind"}
                 - ({"path", "paths", "fps_num", "fps_den"} if source["kind"] == "local_path" else set())):
             raise HextileClientError("Invalid closed Shader resource source", status_code=422, kind="other")
