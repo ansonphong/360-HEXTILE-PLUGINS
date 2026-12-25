@@ -177,7 +177,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 248 tools
+### `hextile` MCP server — 245 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -425,9 +425,6 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `read_reframe_shot` | Read a saved shot's camera pose or bounded JPEG preview. |
 | `look_at_library_items` | See 1-8 renders or sequences with their names and prompts, for naming. |
 | `rename_library_items` | Rename up to 50 renders and sequences; returns previous names for undo. |
-| `import_image_as_render` | Import one 360 image file on disk as a new render, once per request_id. |
-| `make_depth_map` | Make sure a render has a depth map, waiting for the depth model. |
-| `save_depth_map` | Save a render's depth map as a 16-bit PNG or EXR file. |
 | `list_effects` | List every live effect with its values and ranges. |
 | `get_render_effects` | Read a render's effect stack and what cannot be drawn. |
 | `edit_render_effects` | Add, remove, reorder, switch off or adjust effects without changing pixels. |

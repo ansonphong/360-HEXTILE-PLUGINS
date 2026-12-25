@@ -33,7 +33,6 @@ Full one-line index with arguments: `get_guide(name="recipes")`; long examples: 
 16. Reframe a 360 render into a sequence, or adjust a camera move and re-render → recipes in `get_guide(name="recipes")`, full chain in `recipes-detail` "Reframe sequence"; camera work and styles in the card `get_guide(name="technique.reframe-film")`.
 17. Convert a sequence, many, or a folder of videos between 360, dome and cube cross → `convert_sequence` once for each, then `get_sequence_convert_requests`; card `get_guide(name="hextile.edit.convert")`, a folder in `recipes-detail` "Convert sequences".
 18. Name or auto-rename renders and sequences, single or as a series → `look_at_library_items`, choose the names, `rename_library_items`; card `get_guide(name="technique.auto-rename")`.
-19. Import 360 image files as renders, make and save their depth maps, link one to a Shader input → `import_image_as_render`, `make_depth_map`, `save_depth_map`; card `get_guide(name="import-and-depth")`.
 
 Drive **360 Hextile** (desktop app) while it is running on this machine. Tools talk to `http://127.0.0.1:8000` through the `hextile` MCP server. **The server owns config authority** — merge, `HextileConfig` validation, and queueing happen in the app, not in this plugin.
 
@@ -214,9 +213,6 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `read_reframe_shot` | Read one shot's saved pose or bounded JPEG preview | no |
 | `look_at_library_items` | See 1-8 renders or sequences: a picture, current name and prompt of each, for naming | no |
 | `rename_library_items` | Give up to 50 renders and sequences new display names; returns previous names for undo | **yes** |
-| `import_image_as_render` | Import one 360 image file on disk as a new render; the same request_id is never imported twice | **yes** |
-| `make_depth_map` | Make sure a render has a depth map; starts the depth model once and waits up to 25 s per call | **yes** |
-| `save_depth_map` | Save a render's depth map as a 16-bit PNG or EXR file; never overwrites | **yes** |
 | `list_effects` | Every live effect a render's stack can hold, with its values and ranges | no |
 | `get_render_effects` | Read a render's effect stack, what cannot be drawn and why | no |
 | `edit_render_effects` | Add, remove, reorder, switch off or adjust effects; the open window follows and no pixels change | **yes** |

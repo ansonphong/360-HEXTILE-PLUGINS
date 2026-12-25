@@ -206,12 +206,6 @@ Steps, data tracks and recovery: recipes-detail "Shader Audio". `O` = the `owner
 - Undo → `rename_library_items` with each row's `previous_name`.
 - Cannot see pictures → `look_at_library_items` with `"pictures":false` and name from the prompt.
 
-## Import images, depth maps
-
-- Image file on disk to a render → `import_image_as_render {"path":"D:\\pictures\\dome.png","request_id":U}`, once per file; returns `render_id` and `node_id`. Lost reply: the same call with the same `request_id`. Card: `get_guide(name="import-and-depth")`.
-- Depth map → `make_depth_map {"render_id":R}`; repeat the same call while `state` is `running` or `gpu_busy`. Then `save_depth_map {"render_id":R,"path":"D:\\pictures\\dome depth.png"}` (`.png` 16-bit, `.exr` float).
-- Link the render to a Shader input (Shader on screen) → `shader_stage_resource` with `"source":{"kind":"render_node","render_id":R,"node_id":N}`, then `shader_set_resource` `action:"attach"`, `slot_id:"input1"`.
-
 ## Agent preferences
 
 - Remember a preference → `get_agent_preferences {}`, edit its returned `content` object, then `save_agent_preferences {"content":<whole document>,"base_revision":"<revision from the read>"}`. Send the whole document (not a patch); on 409 `preferences_changed`, merge your change into the returned current `content` and save once more with its `revision`.
