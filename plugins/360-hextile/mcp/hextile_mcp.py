@@ -3968,8 +3968,8 @@ _SHADER_MEDIA_TOOLS = [
     _tool_def("find_shader_media",
         "Use to find an image, sequence or video to put in a Shader input, before shader_edit_input. "
         "Read-only. Pass words (what it is called or what you remember of the name), kind (image, sequence, "
-        "video or all) and where: here (this Project), recent, or an absolute folder or file path as the app "
-        "sees it. Returns hits with source, name, project, kind, versions, frames, fps, width, height, shape, "
+        "video or all) and where: here (this Project, then the recent ones if no name matches), recent, or an "
+        "absolute folder or file path as the app sees it. Returns hits with source, name, project, kind, versions, frames, fps, width, height, shape, "
         "created_at, usable and why_not {code, message} or null; pass a hit's source unchanged to "
         "shader_edit_input. Follow next_cursor for more; total counts the matches; skipped names folders that could not be read. "
         "Example: {\"words\":\"clouds\",\"kind\":\"image\",\"where\":\"here\"}. "
