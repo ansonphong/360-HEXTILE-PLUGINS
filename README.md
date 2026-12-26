@@ -282,8 +282,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `shader_copy_revision` | Save an independent copy of one exact retained revision or checkpoint, preserving credits, Looks and resources. |
 | `shader_history_retention` | Preview or compact Shader history. Compact deletes unpinned revision folders and is not recoverable. |
 | `shader_get_project_conventions` | Read bounded Project Shader convention profiles and digest. |
-| `shader_stage_resource` | Stage an exact Render node, complete Sequence range, or absolute local file/folder/ordered frame paths. Use `shader_edit_input` instead. |
-| `shader_set_resource` | Attach, replace, locate, remove, or change typed settings of one exact Shader input through the native CAS writer. Use `shader_edit_input` instead. |
+| `shader_stage_resource` | Retired. Changes nothing; answers with the `shader_edit_input` call to send instead. |
+| `shader_set_resource` | Retired. Changes nothing; answers with the `shader_edit_input` call to send instead. |
 | `shader_get_library_organization` | Read the active Project or My Library folder revision and bounded folder membership for exact moves and remove confirmation. |
 | `shader_organize_library` | Create, rename, remove or move Shader folders/items, including one atomic move-many and native Undo. |
 | `shader_set_tags` | Assign or remove one existing personal Tag for one exact Shader through the native tag registry. |

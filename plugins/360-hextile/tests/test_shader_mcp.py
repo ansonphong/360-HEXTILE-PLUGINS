@@ -3474,7 +3474,8 @@ def test_v2_receipts_compile_credits_and_named_fields(monkeypatch) -> None:
     assert "filled for you" in described["shader_checkpoint"]
     assert "filled for you" in described["shader_rename_asset"]
     assert 'operation:"delete"' in described["shader_delete_asset"]
-    assert "action and slot_id" in described["shader_set_resource"]
+    for name in ("shader_stage_resource", "shader_set_resource"):
+        assert described[name].startswith("Retired") and "shader_edit_input" in described[name]
     assert "optional title and space" in described["shader_create_asset"]
     assert "(optional title;" in described["shader_create_asset"]
     skill = (ROOT / "skills" / "shader" / "SKILL.md").read_text(encoding="utf-8")

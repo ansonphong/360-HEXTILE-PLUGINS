@@ -4488,13 +4488,7 @@ SHADER_EXTENSION_TOOLS = [
               ["shader", "project_context_witness", "base", "action", "mode"]),
     _tool_def("shader_get_project_conventions", "Use to read the Project's Shader conventions (convention profiles) and their digest. Pass project_context_witness (freshness token, from get_live_context(view=\"shader\")).",
               {"project_context_witness": _SHADER_TEXT}, ["project_context_witness"]),
-    _tool_def("shader_stage_resource", "Use shader_edit_input instead for attaching media. This two-step tool stays for an exact Render "
-                                       "node, Sequence range or local files and needs the Shader on screen. Prepare an image, video, folder or frame sequence for a Shader input (step 1 of 2; step 2 "
-                                       "is shader_set_resource). Pass shader, project_context_witness (freshness token, from "
-                                       "get_live_context(view=\"shader\")), base and source (a Render node, a Sequence range, or absolute "
-                                       "local file, folder or ordered frame paths). Either every frame is kept or the stage fails. "
-                                       "Returns the staged token for shader_set_resource. Omit expected_working_digest: it defaults to "
-                                       "base.document_hash from shader_get_asset_state/shader_list_assets.",
+    _tool_def("shader_stage_resource", "Retired: use find_shader_media and shader_edit_input. It changes nothing and answers with the shader_edit_input call to send instead.",
               {**_NATIVE_SHADER_TARGET, "base": _NATIVE_SHADER_BASE,
                "expected_working_digest": {"oneOf": [_WORKING_DIGEST, {"type": "null"}]},
                "source": {"oneOf": [
@@ -4511,14 +4505,7 @@ SHADER_EXTENSION_TOOLS = [
                "projection": {"enum": ["equirectangular", "flat"]}, "filter": {"enum": ["linear", "nearest", "mipmap"]},
                "edge_u": {"enum": ["clamp", "repeat"]}, "edge_v": {"enum": ["clamp", "repeat"]}},
               ["shader", "project_context_witness", "base", "source"]),
-    _tool_def("shader_set_resource", "Use shader_edit_input instead to attach, replace, locate or remove a Shader image input, or change its settings. This two-step tool stays for the staged-token flow. Pass "
-                                     "shader, project_context_witness (freshness token, from get_live_context(view=\"shader\")), base, "
-                                     "request_id, action and slot_id; attach, replace and locate also need staged_token from "
-                                     "shader_stage_resource. Library Shader: library_intent \"saved\" and confirmation_scope "
-                                     "{operation:\"shader_set_resource\", shader}. After a lost reply recover with the original "
-                                     "request_id. Attach to input1 needs no slot-creation step. Omit "
-                                     "expected_working_digest: it defaults to base.document_hash from "
-                                     "shader_get_asset_state/shader_list_assets.",
+    _tool_def("shader_set_resource", "Retired: use shader_edit_input. It changes nothing and answers with the shader_edit_input call to send instead.",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
                "action": {"enum": ["attach", "replace", "locate", "remove", "settings"]},
                "slot_id": {"type": "string", "pattern": "^input[1-9][0-9]*$"},
