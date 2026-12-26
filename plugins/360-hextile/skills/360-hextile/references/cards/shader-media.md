@@ -90,7 +90,7 @@ the same `request_id` again.
 
 `find_shader_media` lists them, but `usable` is false with `why_not`
 `clips_not_ready`. Say plainly that they are not available through this tool
-yet. Do not describe range, time, clips or proxies.
+yet.
 
 ## Refusals
 
@@ -108,18 +108,24 @@ One line each: the code, what it means, what to do.
   choose `mode` `linked` first.
 - `shape_differs`: the picture has a different shape than the input. Send the
   `use` edit again with the `projection` you want: `equirectangular` or `flat`.
-- `lease_required`: removing an input the code reads needs control of the code.
-  Take control of the code first, then try again.
+- `lease_required`: the person holds the code, and removing an input the code
+  reads needs it. Ask them to hand the code back in the Workshop, then send the
+  same call again.
 - `read_only`: this Shader cannot be edited here. Use `shader_save_as` first.
 - `clips_not_ready`: sequences and videos cannot be changed here yet.
 - `request_conflict`: that `request_id` was already used with a different body.
   Reuse the first payload with it, or send a new `request_id`.
-- `project_question`: the Project this picture comes from moved or was copied.
-  Ask the person which folder is meant.
-- `project_moved`: the Project is gone from its known place. Ask the person
-  where it is now.
-- `project_is_copy`: more than one folder has this Project's id. Ask the person
-  which folder is meant.
+- `project_question`: the Project this picture comes from moved, or more than one
+  folder has its id. Ask the person the question in `next_step`; they can answer
+  it in the Add image window. Then send the same call again.
+- `another_project`, `file_differs`: the folder or file given to `locate` is not
+  the same Project or picture. Ask again, or use `use` to take the other picture.
+- `source_needed`: that input has no known source to locate. Send a `use` edit.
+- `use_windows_path`: the path is not in the app's form. `next_step` has the call
+  with the right one.
+- `texture_size`, `memory`: the picture is too large. Send `use` again with a
+  smaller `resolution` (`8k` or `4k`).
+- `already_done`: that call was carried out before. Read the inputs.
 - `project_needs_opening`: that Project was not opened yet. Ask the person to
   open it once in 360 Hextile, then try again.
 
