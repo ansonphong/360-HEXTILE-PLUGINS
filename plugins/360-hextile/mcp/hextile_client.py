@@ -2096,17 +2096,18 @@ _INPUT_EDGES = frozenset({"clamp", "repeat"})
 _INPUT_ACTIONS = frozenset({"use", "mode", "automatic", "update", "unlink", "settings", "remove"})
 _INPUT_ROW_KEYS = frozenset({"input", "new", "kind", "name", "mode", "automatic", "source",
                              "taken", "size", "state", "reads"})
-_INPUT_ROW_OPTIONAL_KEYS = frozenset({"actions", "reason"})
 
 
 def _valid_input_source(value: Any) -> bool:
     """A hit's source object, sent back unchanged."""
-    if type(value) is dict:
-        try:
-            return len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")) <= 4096
-        except (TypeError, ValueError, UnicodeError, RecursionError):
-            return False
-    return False
+    return type(value) is dict and _small_json(value, 4096)
+
+
+def _small_json(value: Any, limit: int) -> bool:
+    try:
+        return len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")) <= limit
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        return False
 
 
 def _valid_input_size(value: Any) -> bool:
@@ -2115,11 +2116,13 @@ def _valid_input_size(value: Any) -> bool:
 
 
 def _valid_input_row(row: Any, *, state: bool = False) -> bool:
-    """One Shader input row. Asset state adds actions and, when offline or missing, reason."""
-    if type(row) is not dict or not _INPUT_ROW_KEYS <= row.keys():
+    """One Shader input row. Asset state adds actions, now and, when offline or missing, reason.
+
+    A field this client does not know is let through: a newer app must not make a saved edit look failed.
+    """
+    if type(row) is not dict or not _INPUT_ROW_KEYS <= row.keys() or not _small_json(row, 16384):
         return False
-    allowed = _INPUT_ROW_KEYS | (_INPUT_ROW_OPTIONAL_KEYS if state else frozenset())
-    if row.keys() - allowed:
+    if any(key in row and row[key] is not None and type(row[key]) is not dict for key in ("settings", "now")):
         return False
     if state and "actions" not in row:
         return False

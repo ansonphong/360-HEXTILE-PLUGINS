@@ -2218,7 +2218,9 @@ _FILE_SOURCE = {"kind": "file", "home": "file", "name": "sky.png", "file": {"pat
 def _input_row(**changes: Any) -> dict[str, Any]:
     row = {"input": "input1", "new": False, "kind": "image", "name": "sky.png", "mode": "copy",
            "automatic": False, "source": _FILE_SOURCE, "taken": {"digest": "sha256:" + "d" * 64, "at": "2026-12-20T10:00:00Z"},
-           "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes"}
+           "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes",
+           "settings": {"projection": "equirectangular", "filter": "linear", "edge_u": "repeat", "edge_v": "clamp",
+                        "resolution": "full", "time_mode": "hold", "end_mode": "hold", "hold_index": 0, "fps": None}}
     row.update(changes)
     return row
 
@@ -5352,7 +5354,9 @@ def _media_hit(**extra: Any) -> dict[str, Any]:
 def _media_input(**extra: Any) -> dict[str, Any]:
     row = {"input": "input1", "new": False, "kind": "image", "name": "sky.png", "mode": "copy",
            "automatic": False, "source": _FILE_SOURCE, "taken": {"digest": "sha256:" + "d" * 64, "at": "2026-12-20T10:00:00Z"},
-           "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes"}
+           "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes",
+           "settings": {"projection": "equirectangular", "filter": "linear", "edge_u": "repeat", "edge_v": "clamp",
+                        "resolution": "full", "time_mode": "hold", "end_mode": "hold", "hold_index": 0, "fps": None}}
     row.update(extra)
     return row
 
