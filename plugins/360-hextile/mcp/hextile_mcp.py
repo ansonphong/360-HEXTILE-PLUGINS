@@ -3989,7 +3989,7 @@ _SHADER_MEDIA_TOOLS = [
         "how_to_show and jobs. Pass a fresh UUID request_id, shader {origin, shaderId}, and one form: "
         "edits (1 to 16) or locate {input, path}. Edits are closed objects; input is input1, input2 ... or "
         "new:<name> to make a new one: {op:\"use\", input, source, mode?, automatic?, resolution?, projection?} (source is a hit's "
-        "source from find_shader_media), {op:\"mode\", input, mode, automatic?} (copy, linked or direct), "
+        "source from find_shader_media; a new input without a mode is a linked copy that updates by itself), {op:\"mode\", input, mode, automatic?} (copy, linked or direct), "
         "{op:\"automatic\", input, on}, {op:\"update\", input}, {op:\"unlink\", input}, {op:\"settings\", input, "
         "filter?, edge_u?, edge_v?}, {op:\"remove\", input}. For another size or shape send use again with resolution or projection. range and time are not "
         "offered yet. locate takes an absolute folder or file path as the app sees it. replace and remove keep "
@@ -7648,7 +7648,11 @@ class HextileMcpServer:
 
     def _shader_get_preview(self, args: dict[str, Any]) -> Any:
         result = self.client.get_shader_preview(args)
-        return _McpImage(result) if isinstance(result, bytes) else result
+        if isinstance(result, bytes):
+            return _McpImage(result)
+        if result.get("state") == "ready":
+            return {**result, "next_step": "Call again with image:true to see it, then shader_release_preview."}
+        return result
 
     def _shader_release_preview(self, args: dict[str, Any]) -> Any:
         return self.client.release_shader_preview(args)
