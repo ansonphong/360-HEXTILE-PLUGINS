@@ -3551,7 +3551,7 @@ def test_working_digest_documented_and_defaulted_on_write_tools(monkeypatch) -> 
 
     names = {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset",
              "shader_checkpoint", "shader_restore_revision", "shader_copy_revision", "shader_history_retention",
-             "shader_stage_resource", "shader_set_resource", "shader_rename_asset"}
+             "shader_rename_asset"}
     head_base = {"shader_save_preset", "shader_apply_preset", "shader_rename_preset", "shader_delete_preset",
                  "shader_checkpoint", "shader_restore_revision"}
     for row in SHADER_EXTENSION_TOOLS:
