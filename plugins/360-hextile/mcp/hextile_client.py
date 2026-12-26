@@ -2096,7 +2096,7 @@ _INPUT_RESOLUTIONS = frozenset({"full", "4k", "8k", "12k", "16k"})
 _INPUT_PROJECTIONS = frozenset({"equirectangular", "flat"})
 _INPUT_FILTERS = frozenset({"linear", "nearest", "mipmap"})
 _INPUT_EDGES = frozenset({"clamp", "repeat"})
-_INPUT_ACTIONS = frozenset({"use", "mode", "automatic", "update", "unlink", "settings", "remove"})
+_INPUT_ACTIONS = frozenset({"use", "mode", "automatic", "update", "unlink", "settings", "remove", "locate"})
 _INPUT_ROW_KEYS = frozenset({"input", "new", "kind", "name", "mode", "automatic", "source",
                              "taken", "size", "state", "reads"})
 

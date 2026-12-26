@@ -27,7 +27,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "mcp"))
 
-from hextile_client import Client, HextileClientError  # noqa: E402
+from hextile_client import Client, HextileClientError, _valid_input_row  # noqa: E402
 from hextile_mcp import TOOLS, HextileMcpServer  # noqa: E402
 
 
@@ -5470,6 +5470,12 @@ def test_find_shader_media_posts_the_closed_body_and_checks_hits(monkeypatch) ->
     server._mcp_enabled_until = float("inf")
     result = server.call_tool("find_shader_media", {"words": "", "kind": "all", "where": "here"})
     assert result["isError"] is False
+
+
+def test_the_row_of_an_input_whose_source_is_away_is_read() -> None:
+    row = _media_input(state="offline", now=None, reason="The Project this picture comes from was not found.",
+                       actions=["locate", "use", "automatic", "unlink", "settings", "remove"])
+    assert _valid_input_row(row, state=True)
 
 
 @pytest.mark.parametrize(("edit", "says"), [
