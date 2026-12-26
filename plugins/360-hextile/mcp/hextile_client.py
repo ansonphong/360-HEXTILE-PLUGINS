@@ -2100,9 +2100,7 @@ _INPUT_ROW_OPTIONAL_KEYS = frozenset({"actions", "reason"})
 
 
 def _valid_input_source(value: Any) -> bool:
-    """A hit's source: a path or opaque token, sent back unchanged."""
-    if type(value) is str:
-        return 1 <= len(value) <= 4096 and "\x00" not in value
+    """A hit's source object, sent back unchanged."""
     if type(value) is dict:
         try:
             return len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")) <= 4096
@@ -2133,9 +2131,9 @@ def _valid_input_row(row: Any, *, state: bool = False) -> bool:
             and type(row["kind"]) is str and 0 < len(row["kind"]) <= 64
             and (row["name"] is None or type(row["name"]) is str and len(row["name"]) <= 256)
             and row["mode"] in _INPUT_MODES
-            and type(row["automatic"]) is bool
+            and (row["automatic"] is None or type(row["automatic"]) is bool)
             and (row["source"] is None or _valid_input_source(row["source"]))
-            and (row["taken"] is None or type(row["taken"]) in (str, int) and len(str(row["taken"])) <= 128)
+            and (row["taken"] is None or _valid_input_source(row["taken"]))
             and _valid_input_size(row["size"])
             and row["state"] in _INPUT_STATES
             and row["reads"] in _INPUT_READS
@@ -2144,7 +2142,16 @@ def _valid_input_row(row: Any, *, state: bool = False) -> bool:
 
 
 def _valid_state_inputs(value: Any) -> bool:
-    return type(value) is list and len(value) <= 64 and all(_valid_input_row(row, state=True) for row in value)
+    """Full rows, or the id, member and filter of an app from before shader_edit_input."""
+    return type(value) is list and len(value) <= 64 and all(
+        _valid_input_row(row, state=True) or _valid_compact_input(row) for row in value)
+
+
+def _valid_compact_input(row: Any) -> bool:
+    return (type(row) is dict and set(row) == {"id", "member", "filter"}
+            and type(row["id"]) is str and 1 <= len(row["id"]) <= 64
+            and type(row["member"]) is str and 1 <= len(row["member"]) <= 128
+            and row["filter"] in {"linear", "nearest", "mipmap", None})
 
 
 def _valid_input_rows(value: Any) -> bool:
@@ -2197,7 +2204,7 @@ def _valid_input_edit(value: Any) -> bool:
         "automatic": ({"op", "input", "on"}, set()),
         "update": ({"op", "input"}, set()),
         "unlink": ({"op", "input"}, set()),
-        "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v", "resolution", "projection"}),
+        "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v"}),
         "remove": ({"op", "input"}, set()),
     }.get(op)
     if fields is None:
@@ -8079,7 +8086,8 @@ class Client:
             params["include"] = ",".join(include)
         if cursor is not None:
             params["cursor"] = cursor
-        data = self._shader_request("GET", "/api/shaders/agent-operations/asset-state", params=params)
+        data = self._shader_request("GET", "/api/shaders/agent-operations/asset-state", params=params,
+                                    headers=_SHADER_INPUTS_HEADERS)
         timeline_reply = "timelines" in include or isinstance(data, dict) and any(
             key in data for key in (*_TIMELINE_STATE_FIELDS, "timeline_content", "timeline_content_read",
                                     "selection_fallback"))
@@ -8439,7 +8447,7 @@ class Client:
                                next_step="Pass words, kind and where; where may be here, recent or an absolute path.")
         where = args["where"]
         if (args["kind"] not in {"image", "sequence", "video", "all"}
-                or type(args["words"]) is not str or len(args["words"]) > 256
+                or type(args["words"]) is not str or len(args["words"]) > 128
                 or type(where) is not str or not 1 <= len(where) <= 4096
                 or not (where in {"here", "recent"} or _absolute_task_path(where))):
             raise HextileClientError("Invalid find_shader_media arguments", status_code=422, kind="other",
@@ -8450,7 +8458,7 @@ class Client:
             raise HextileClientError("The app needs a Windows path such as E:\\media, not /mnt/e/...",
                                      status_code=422, kind="other", code="invalid_arguments",
                                      next_step="Send E:\\media\\... as the app sees it, or here or recent.")
-        if "cursor" in args and (type(args["cursor"]) is not str or not 1 <= len(args["cursor"]) <= 160):
+        if "cursor" in args and (type(args["cursor"]) is not str or not 1 <= len(args["cursor"]) <= 4096):
             raise HextileClientError("Invalid find_shader_media cursor", status_code=422, kind="other",
                                      code="invalid_arguments", next_step="Pass next_cursor as returned, or omit it.")
         try:
@@ -8463,16 +8471,16 @@ class Client:
         hits = result["hits"]
         if (type(hits) is not list or len(hits) > 100
                 or type(result["total"]) is not int or result["total"] < 0
-                or type(result["skipped"]) is not int or result["skipped"] < 0
+                or type(result["skipped"]) is not list or not all(type(row) is dict for row in result["skipped"])
                 or result["next_cursor"] is not None and (type(result["next_cursor"]) is not str
-                                                          or len(result["next_cursor"]) > 160)):
+                                                          or len(result["next_cursor"]) > 4096)):
             raise HextileClientError("Invalid media search result", kind="other")
         for row in hits:
             what = row.get("why_not") if type(row) is dict else None
             if (type(row) is not dict
                     or not {"source", "name", "project", "kind", "versions", "frames", "fps", "width", "height",
                             "shape", "created_at", "usable"} <= row.keys()
-                    or row["kind"] not in {"image", "sequence", "video"}
+                    or row["kind"] not in {"render", "image", "sequence", "video"}
                     or type(row["usable"]) is not bool
                     or what is not None and (type(what) is not dict or set(what) != {"code", "message"})
                     or len(json.dumps(row, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 8192):

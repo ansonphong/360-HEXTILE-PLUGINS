@@ -2211,9 +2211,13 @@ def test_shader_recheck_update_is_absent() -> None:
     assert "shader_edit" in TOOL_NAMES
 
 
+# What the app answers for a file on this computer.
+_FILE_SOURCE = {"kind": "file", "home": "file", "name": "sky.png", "file": {"path": "D:\\media\\sky.png"}}
+
+
 def _input_row(**changes: Any) -> dict[str, Any]:
     row = {"input": "input1", "new": False, "kind": "image", "name": "sky.png", "mode": "copy",
-           "automatic": False, "source": "D:\\media\\sky.png", "taken": "2026-12-20T10:00:00Z",
+           "automatic": False, "source": _FILE_SOURCE, "taken": {"digest": "sha256:" + "d" * 64, "at": "2026-12-20T10:00:00Z"},
            "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes"}
     row.update(changes)
     return row
@@ -2228,6 +2232,8 @@ def test_asset_state_accepts_the_input_rows_with_actions() -> None:
     assert _native_read_result(state, kind="state")["inputs"][0]["actions"][0] == "use"
     bare = {key: value for key, value in state.items() if key != "inputs"}
     assert "inputs" not in _native_read_result(bare, kind="state")
+    state["inputs"] = [{"id": "input1", "member": "still", "filter": "linear"}, _input_row(automatic=None, actions=[])]
+    assert len(_native_read_result(state, kind="state")["inputs"]) == 2
     offline = _input_row(state="offline", reads="no", actions=["use"], reason="The file moved or was renamed.")
     state["inputs"] = [offline]
     assert _native_read_result(state, kind="state")["inputs"][0]["reason"].startswith("The file")
@@ -5334,8 +5340,8 @@ _BASE_ONE = {"kind": "saved", "working_revision": 1,
 
 
 def _media_hit(**extra: Any) -> dict[str, Any]:
-    hit = {"source": "D:\\media\\sky.png", "name": "sky.png", "project": "Shore",
-           "kind": "image", "versions": 1, "frames": 1, "fps": None, "width": 2048,
+    hit = {"source": _FILE_SOURCE, "name": "sky.png", "project": "Shore",
+           "kind": "image", "versions": None, "frames": None, "fps": None, "width": 2048,
            "height": 1024, "shape": "equirectangular", "created_at": "2026-12-20T10:00:00Z",
            "usable": True, "why_not": None}
     hit.update(extra)
@@ -5344,7 +5350,7 @@ def _media_hit(**extra: Any) -> dict[str, Any]:
 
 def _media_input(**extra: Any) -> dict[str, Any]:
     row = {"input": "input1", "new": False, "kind": "image", "name": "sky.png", "mode": "copy",
-           "automatic": False, "source": "D:\\media\\sky.png", "taken": "2026-12-20T10:00:00Z",
+           "automatic": False, "source": _FILE_SOURCE, "taken": {"digest": "sha256:" + "d" * 64, "at": "2026-12-20T10:00:00Z"},
            "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes"}
     row.update(extra)
     return row
@@ -5384,7 +5390,7 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(bad, media["inputSchema"])
     # One form at a time: edits or locate, never both or neither.
-    use = {"op": "use", "input": "input1", "source": "D:\\media\\sky.png", "mode": "linked",
+    use = {"op": "use", "input": "input1", "source": _FILE_SOURCE, "mode": "linked",
            "automatic": True, "resolution": "8k", "projection": "equirectangular"}
     edits = [use,
              {"op": "mode", "input": "input2", "mode": "direct", "automatic": False},
@@ -5392,7 +5398,7 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
              {"op": "update", "input": "input1"},
              {"op": "unlink", "input": "new:sky"},
              {"op": "settings", "input": "input1", "filter": "mipmap", "edge_u": "repeat",
-              "edge_v": "clamp", "resolution": "4k", "projection": "flat"},
+              "edge_v": "clamp"},
              {"op": "remove", "input": "input3"}]
     form_a = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "edits": edits}
     form_b = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
@@ -5406,6 +5412,8 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
                 {**form_a, "edits": [{**use, "mode": "stream"}]},
                 {**form_a, "edits": [{**use, "extra": 1}]},
                 {**form_a, "edits": [{"op": "settings", "input": "input1", "filter": "box"}]},
+                {**form_a, "edits": [{"op": "settings", "input": "input1", "resolution": "4k"}]},
+                {**form_a, "edits": [{**use, "source": "D:\\media\\sky.png"}]},
                 {**form_a, "edits": [{"op": "automatic", "input": "input1", "on": 1}]},
                 {**form_a, "edits": [{"op": "update", "input": "input1", "mode": "copy"}]},
                 {**form_b, "locate": {"input": "new:sky", "path": "D:\\media\\sky.png"}},
@@ -5434,20 +5442,20 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
 
 
 def test_find_shader_media_posts_the_closed_body_and_checks_hits(monkeypatch) -> None:
-    client, sent = _capture(monkeypatch, {"hits": [_media_hit(), _media_hit(usable=False, why_not={
-        "code": "missing_file", "message": "The file is gone."})], "next_cursor": "c2", "total": 3, "skipped": 1})
+    client, sent = _capture(monkeypatch, {"hits": [_media_hit(kind="render", versions={"step": "head"}), _media_hit(usable=False, why_not={
+        "code": "missing_file", "message": "The file is gone."})], "next_cursor": "c2", "total": 3, "skipped": [{"name": "Old", "why": "This Project folder cannot be read."}]})
     args = {"words": "sky", "kind": "image", "where": "D:\\media", "cursor": "c1"}
     result = client.find_shader_media(args)
     assert sent[-1] == ("POST", "/api/shaders/agent-operations/find-media", args)
     assert result["hits"][1]["why_not"]["code"] == "missing_file" and result["next_cursor"] == "c2"
-    for bad in ({"hits": [{"source": "x"}], "next_cursor": None, "total": 0, "skipped": 0},
-                {"hits": [_media_hit(kind="audio")], "next_cursor": None, "total": 1, "skipped": 0},
-                {"hits": [], "next_cursor": None, "total": -1, "skipped": 0},
+    for bad in ({"hits": [{"source": "x"}], "next_cursor": None, "total": 0, "skipped": []},
+                {"hits": [_media_hit(kind="audio")], "next_cursor": None, "total": 1, "skipped": []},
+                {"hits": [], "next_cursor": None, "total": -1, "skipped": []},
                 {"hits": [], "next_cursor": None, "total": 0}):
         client, _sent = _capture(monkeypatch, bad)
         with pytest.raises(HextileClientError, match="Invalid media search result"):
             client.find_shader_media({"words": "", "kind": "all", "where": "recent"})
-    client, sent = _capture(monkeypatch, {"hits": [], "next_cursor": None, "total": 0, "skipped": 0})
+    client, sent = _capture(monkeypatch, {"hits": [], "next_cursor": None, "total": 0, "skipped": []})
     for bad in ({"words": "", "kind": "audio", "where": "here"}, {"words": "", "kind": "all", "where": "somewhere"},
                 {"words": "", "kind": "all"}, {**{"words": "", "kind": "all", "where": "here"}, "extra": 1}):
         with pytest.raises(HextileClientError):
@@ -5463,7 +5471,7 @@ def test_shader_edit_input_saves_returns_base_and_reports_refusals(monkeypatch) 
     from hextile_client import error_payload
     client, sent = _capture(monkeypatch, _edit_input_reply())
     args = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
-            "edits": [{"op": "use", "input": "input1", "source": "D:\\media\\sky.png"}]}
+            "edits": [{"op": "use", "input": "input1", "source": _FILE_SOURCE}]}
     result = client.edit_shader_input(args)
     assert sent[-1] == ("POST", "/api/shaders/agent-operations/edit-input", args)
     assert result["base"] == {**_BASE_ONE, "working_revision": 2}
@@ -5625,7 +5633,7 @@ def test_agent_caller_header_is_the_process_session_on_every_app_call(monkeypatc
                              "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64},
                              "capability": {}, "writable": True, "save_state": "saved"})
         if url.endswith("/find-media"):
-            return Response({"hits": [], "next_cursor": None, "total": 0, "skipped": 0})
+            return Response({"hits": [], "next_cursor": None, "total": 0, "skipped": []})
         raise AssertionError(f"unexpected {url}")
     client = Client(base_url="http://127.0.0.1:9", opener=opener)
     server = HextileMcpServer(client=client)

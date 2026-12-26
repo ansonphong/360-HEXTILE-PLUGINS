@@ -1069,10 +1069,7 @@ _PACKAGE_EDIT = {"oneOf": [
 # range and time are not offered yet; the app refuses clips_not_ready.
 _SHADER_INPUT_REF = {"type": "string", "pattern": r"^(?:input[1-9][0-9]{0,5}|new:[^\x00-\x1f]{1,64})$"}
 _SHADER_INPUT_SLOT = {"type": "string", "pattern": r"^input[1-9][0-9]{0,5}$"}
-_SHADER_INPUT_SOURCE = {"oneOf": [
-    {"type": "string", "minLength": 1, "maxLength": 4096},
-    {"type": "object"},
-]}
+_SHADER_INPUT_SOURCE = {"type": "object", "description": "A hit's source from find_shader_media, unchanged."}
 _SHADER_INPUT_MODE = {"enum": ["copy", "linked", "direct"]}
 _SHADER_INPUT_RESOLUTION = {"enum": ["full", "4k", "8k", "12k", "16k"]}
 _SHADER_INPUT_PROJECTION = {"enum": ["equirectangular", "flat"]}
@@ -1089,9 +1086,8 @@ _SHADER_INPUT_EDIT = {"oneOf": [
     _shader_closed({"op": {"const": "update"}, "input": _SHADER_INPUT_REF}),
     _shader_closed({"op": {"const": "unlink"}, "input": _SHADER_INPUT_REF}),
     _shader_closed({"op": {"const": "settings"}, "input": _SHADER_INPUT_REF,
-                    "filter": _SHADER_INPUT_FILTER, "edge_u": _SHADER_INPUT_EDGE, "edge_v": _SHADER_INPUT_EDGE,
-                    "resolution": _SHADER_INPUT_RESOLUTION, "projection": _SHADER_INPUT_PROJECTION},
-                   ("filter", "edge_u", "edge_v", "resolution", "projection")),
+                    "filter": _SHADER_INPUT_FILTER, "edge_u": _SHADER_INPUT_EDGE, "edge_v": _SHADER_INPUT_EDGE},
+                   ("filter", "edge_u", "edge_v")),
     _shader_closed({"op": {"const": "remove"}, "input": _SHADER_INPUT_REF}),
 ]}
 _SHADER_INPUT_LOCATE = _shader_closed({"input": _SHADER_INPUT_SLOT, "path": {
@@ -3975,16 +3971,16 @@ _SHADER_MEDIA_TOOLS = [
         "video or all) and where: here (this Project), recent, or an absolute folder or file path as the app "
         "sees it. Returns hits with source, name, project, kind, versions, frames, fps, width, height, shape, "
         "created_at, usable and why_not {code, message} or null; pass a hit's source unchanged to "
-        "shader_edit_input. Follow next_cursor for more; total and skipped count the search. "
+        "shader_edit_input. Follow next_cursor for more; total counts the matches; skipped names folders that could not be read. "
         "Example: {\"words\":\"clouds\",\"kind\":\"image\",\"where\":\"here\"}. "
         "Common mistakes: sending a /mnt/e/... path (the app wants E:\\...), guessing a name instead of "
         "searching, or using a hit whose usable is false (read why_not).",
-        {"words": {"type": "string", "maxLength": 256,
+        {"words": {"type": "string", "maxLength": 128,
                    "description": "Words from the name or description; empty lists everything in where."},
          "kind": {"enum": ["image", "sequence", "video", "all"]},
          "where": {"type": "string", "minLength": 1, "maxLength": 4096,
                    "description": "here, recent, or an absolute folder or file path as the app sees it."},
-         "cursor": {"type": "string", "minLength": 1, "maxLength": 160}},
+         "cursor": {"type": "string", "minLength": 1, "maxLength": 4096}},
         ["words", "kind", "where"]),
     _tool_def("shader_edit_input",
         "Use to attach, replace, locate, remove or change the settings of a Shader's image, video or sequence "
@@ -3995,13 +3991,13 @@ _SHADER_MEDIA_TOOLS = [
         "new:<name>: {op:\"use\", input, source, mode?, automatic?, resolution?, projection?} (source is a hit's "
         "source from find_shader_media), {op:\"mode\", input, mode, automatic?} (copy, linked or direct), "
         "{op:\"automatic\", input, on}, {op:\"update\", input}, {op:\"unlink\", input}, {op:\"settings\", input, "
-        "filter?, edge_u?, edge_v?, resolution?, projection?}, {op:\"remove\", input}. range and time are not "
+        "filter?, edge_u?, edge_v?}, {op:\"remove\", input}. For another size or shape send use again with resolution or projection. range and time are not "
         "offered yet. locate takes an absolute folder or file path as the app sees it. replace and remove keep "
         "an earlier version in history. A refusal carries code, message, next_step ({tool, arguments}, {ask}, "
         "{do} or null) and now (that input as it is). shader_get_asset_state shows the inputs and the actions "
         "that make sense now. Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
         "\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},\"edits\":[{\"op\":\"use\",\"input\":"
-        "\"input1\",\"source\":\"D:\\\\media\\\\sky.png\"}]}. Common mistakes: saying done without a code edit "
+        "\"input1\",\"source\":{\"kind\":\"file\",\"home\":\"file\",\"name\":\"sky.png\",\"file\":{\"path\":\"D:\\\\media\\\\sky.png\"}}}]}. Common mistakes: saying done without a code edit "
         "or without looking at the result; choosing the look for the person; sending /mnt/e/... (the app wants "
         "E:\\...).",
         {"request_id": _NATIVE_SHADER_REQUEST_ID, "shader": _NATIVE_SHADER_REF,
