@@ -2193,12 +2193,9 @@ def _normalized_reply_base(value: Mapping[str, Any]) -> dict[str, Any]:
             "document_hash": value["document_hash"], "source_hash": value["source_hash"]}
 
 
-def _valid_input_edit(value: Any) -> bool:
-    """One closed Shader input edit. range and time are not offered yet."""
-    if type(value) is not dict:
-        return False
-    op = value.get("op")
-    fields = {
+def _input_edit_problem(value: Any) -> str | None:
+    """What is wrong with one closed Shader input edit, or None. range and time are not offered yet."""
+    forms = {
         "use": ({"op", "input", "source"}, {"mode", "automatic", "resolution", "projection"}),
         "mode": ({"op", "input", "mode"}, {"automatic"}),
         "automatic": ({"op", "input", "on"}, set()),
@@ -2206,31 +2203,33 @@ def _valid_input_edit(value: Any) -> bool:
         "unlink": ({"op", "input"}, set()),
         "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v"}),
         "remove": ({"op", "input"}, set()),
-    }.get(op)
-    if fields is None:
-        return False
-    required, optional = fields
-    if not required <= value.keys() or value.keys() - required - optional:
-        return False
+    }
+    if type(value) is not dict:
+        return "it is not an object"
+    op = value.get("op")
+    if type(op) is not str or op not in forms:
+        return f"op is one of {', '.join(forms)}"
+    if value.keys() & {"range", "time"}:
+        return "range and time are not offered yet"
+    required, optional = forms[op]
+    if missing := sorted(required - value.keys()):
+        hint = "; input is input1, input2 ... or new:<name> to make a new one" if "input" in missing else ""
+        return f"{op} needs {', '.join(missing)}{hint}"
+    if unknown := sorted(str(key)[:40] for key in value.keys() - required - optional):
+        return f"{op} does not take {', '.join(unknown[:4])}"
     if type(value["input"]) is not str or _INPUT_REF.fullmatch(value["input"]) is None:
-        return False
+        return "input is input1, input2 ... or new:<name> to make a new one"
     if "source" in value and not _valid_input_source(value["source"]):
-        return False
-    if "mode" in value and value["mode"] not in _INPUT_MODES:
-        return False
+        return "source is a hit's source from find_shader_media, unchanged"
     for key in ("automatic", "on"):
         if key in value and type(value[key]) is not bool:
-            return False
-    if "resolution" in value and value["resolution"] not in _INPUT_RESOLUTIONS:
-        return False
-    if "projection" in value and value["projection"] not in _INPUT_PROJECTIONS:
-        return False
-    if "filter" in value and value["filter"] not in _INPUT_FILTERS:
-        return False
-    for key in ("edge_u", "edge_v"):
-        if key in value and value[key] not in _INPUT_EDGES:
-            return False
-    return True
+            return f"{key} is true or false"
+    for key, allowed in (("mode", _INPUT_MODES), ("resolution", _INPUT_RESOLUTIONS),
+                         ("projection", _INPUT_PROJECTIONS), ("filter", _INPUT_FILTERS),
+                         ("edge_u", _INPUT_EDGES), ("edge_v", _INPUT_EDGES)):
+        if key in value and (type(value[key]) is not str or value[key] not in allowed):
+            return f"{key} is one of {', '.join(sorted(allowed))}"
+    return None
 
 
 _SEAL_REASONS = {"create", "checkpoint", "output", "agent_handoff", "restore", "legacy",
@@ -8528,9 +8527,13 @@ class Client:
             body["locate"] = {"input": locate["input"], "path": locate["path"]}
         else:
             edits = args["edits"]
-            if type(edits) is not list or not 1 <= len(edits) <= 16 or not all(_valid_input_edit(row) for row in edits):
-                raise HextileClientError("Invalid edits: pass 1 to 16 closed input edits. range and time are not "
-                                         "offered yet.", status_code=422, kind="other")
+            if type(edits) is not list or not 1 <= len(edits) <= 16:
+                raise HextileClientError("Invalid edits: pass a list of 1 to 16 input edits.", status_code=422,
+                                         kind="other")
+            for number, row in enumerate(edits, 1):
+                if problem := _input_edit_problem(row):
+                    raise HextileClientError(f"Edit {number} is wrong: {problem}. Nothing was changed.",
+                                             status_code=422, kind="other")
             body["edits"] = [dict(row) for row in edits]
         try:
             result = self.request_json("POST", "/api/shaders/agent-operations/edit-input", body)

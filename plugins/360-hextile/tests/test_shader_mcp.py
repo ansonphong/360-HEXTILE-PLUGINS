@@ -5468,6 +5468,23 @@ def test_find_shader_media_posts_the_closed_body_and_checks_hits(monkeypatch) ->
     assert result["isError"] is False
 
 
+@pytest.mark.parametrize(("edit", "says"), [
+    ({"op": "use", "source": {}}, "use needs input; input is input1, input2 ... or new:<name>"),
+    ({"op": "attach", "input": "input1"}, "op is one of use, mode"),
+    ({"op": "mode", "input": "input1", "mode": "link"}, "mode is one of copy, direct, linked"),
+    ({"op": "remove", "input": "input1", "keep": True}, "remove does not take keep"),
+    ({"op": "use", "input": "input1", "source": "sky.png"}, "source is a hit's source"),
+    ({"op": "use", "input": "input1", "source": {}, "range": {}}, "range and time are not offered yet"),
+    ({"op": "update", "input": "sky"}, "or new:<name> to make a new one"),
+])
+def test_a_wrong_input_edit_says_what_is_wrong(monkeypatch, edit, says) -> None:
+    client, sent = _capture(monkeypatch, _edit_input_reply())
+    with pytest.raises(HextileClientError) as refused:
+        client.edit_shader_input({"request_id": _MEDIA_REQUEST, "shader": {"origin": "user", "shaderId": "aurora"},
+                                  "edits": [{"op": "update", "input": "input1"}, edit]})
+    assert "Edit 2 is wrong: " in str(refused.value) and says in str(refused.value) and sent == []
+
+
 def test_shader_edit_input_saves_returns_base_and_reports_refusals(monkeypatch) -> None:
     from hextile_client import error_payload
     client, sent = _capture(monkeypatch, _edit_input_reply())
