@@ -1841,7 +1841,10 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
                     valid = valid and _valid_preservation(output) and ("raster_policy" not in output
                         or _valid_raster_policy(output["raster_policy"], "PNG"))
         if not valid:
-            raise HextileClientError("Unsupported closed Shader output settings", status_code=422, kind="other")
+            example = ("" if operation == "preflight" else
+                       ' For a 360 picture send {"projection":"equirectangular","pan":0,"tilt":0,"roll":0}.')
+            raise HextileClientError(f"Unsupported output: use one form from the tool's schema.{example}",
+                                     status_code=422, kind="other")
     for field in ("output_path", "destination_project"):
         value = args.get("output", {}).get(field) if operation == "preflight" else args.get(field)
         if value is not None and not _absolute_task_path(value):
