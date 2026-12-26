@@ -266,8 +266,10 @@ There is **no** separate workflow-envelope format — only `.hextile.json`. Pref
 | `restore_hotkey` | Restore one Hotkey to its factory bindings | **yes** |
 | `reset_hotkeys` | Clear Hotkey binding overrides; the single-key switch stays | **yes** |
 | `get_shader_parameters` | Read displayed declarations in order with values, names, canonical channel addresses, unit generations, ranges, commit and revision | no |
-| `shader_edit` | Edit one format-2 Shader package (requires schema 2). Each edit is set, create, reshape, delete or move on one canonical address. Send seen for a unit a human has edited. The same request_id returns the recorded result | **yes** |
-| `preflight_shader_sequence` | Check a confirmed saved Shader revision, exact rational interval and explicit native output; returns a deterministic sequence ID before queueing | no |
+| `shader_edit` | Edit one format-2 Shader package (requires schema 2). Each edit is set, create, reshape, delete or move on one canonical address. Optional origin names the shelf. Send seen for a unit a human has edited. The same request_id returns the recorded result | **yes** |
+| `find_shader_media` | Find an image, sequence or video for a Shader input (read-only); returns hits with source, usability and why_not, or next_cursor | no |
+| `shader_edit_input` | Attach, replace, locate, remove or change the settings of a Shader input; saves itself and returns the next base, inputs rows and reply | **yes** |
+| `preflight_shader_sequence` | Check a confirmed saved Shader revision, exact rational interval and explicit native output; returns a deterministic sequence ID before queueing; may first save automatic input updates | **yes** |
 | `inspect_shader_sequence_output` | Inspect one chosen destination using native metadata; retain its identity and fingerprint before explicit Continue | no |
 | `render_shader_sequence` | Submit the exact saved-native direct PNG/JPG/EXR or explicit deferred request once; retain the preflight ID/hash and original key | **yes** |
 | `get_shader_sequence` | Read native ownership, run/revision, phases, saved count, cursor, timing and accepted settings; restart counts are last reported until checked | no |

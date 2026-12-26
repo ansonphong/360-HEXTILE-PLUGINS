@@ -490,7 +490,8 @@ def test_shader_render_export_mcp_tool_chain() -> None:
         schema = tools[name]["inputSchema"]
         jsonschema.validate(body, schema)
         assert schema["additionalProperties"] is False
-        assert tools[name]["annotations"]["readOnlyHint"] is (name == "preflight_shader_sequence")
+        # Preflight may first save automatic input updates; only get/preflight_export stay read-only.
+        assert tools[name]["annotations"]["readOnlyHint"] is False
         for bad in ({**body, "folder_export": {"destination_folder": "C:\\private"}},
                     {**body, "publication_mode": "automatic"},
                     {**body, "seed": float("inf")}):

@@ -102,7 +102,7 @@ def test_list_runs_pages_in_app_order_and_rejects_bad_cursors() -> None:
      ("missing profile", "project_context_witness", "request_id", "shader", "unknown job_id"),
      "shader_export_still"),
     ("shader_export_still", {"shader_id": "x"}, "invalid_arguments",
-     ("missing base, preflight_request_id, profile, project_context_witness, request_id, shader, studio_surface_id",
+     ("missing base, preflight_request_id, profile, project_context_witness, request_id, shader",
       "unknown shader_id"),
      "shader_preflight_still_export"),
     ("get_fractal_context", {}, "fractal_unavailable", (), "Do not poll"),
@@ -2211,18 +2211,33 @@ def test_shader_recheck_update_is_absent() -> None:
     assert "shader_edit" in TOOL_NAMES
 
 
-def test_asset_state_accepts_a_compact_input_list() -> None:
+def _input_row(**changes: Any) -> dict[str, Any]:
+    row = {"input": "input1", "new": False, "kind": "image", "name": "sky.png", "mode": "copy",
+           "automatic": False, "source": "D:\\media\\sky.png", "taken": "2026-12-20T10:00:00Z",
+           "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes"}
+    row.update(changes)
+    return row
+
+
+def test_asset_state_accepts_the_input_rows_with_actions() -> None:
     from hextile_client import _native_read_result
     state = {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
              "project_context_witness": "wit", "status": "saved", "provenance": "saved",
              "base": {}, "capability": {}, "writable": True, "save_state": "saved",
-             "inputs": [{"id": "input1", "member": "resources/" + "ab" * 32 + ".png", "filter": "nearest"}]}
-    assert _native_read_result(state, kind="state")["inputs"][0]["filter"] == "nearest"
+             "inputs": [_input_row(actions=["use", "mode", "settings", "remove"])]}
+    assert _native_read_result(state, kind="state")["inputs"][0]["actions"][0] == "use"
     bare = {key: value for key, value in state.items() if key != "inputs"}
     assert "inputs" not in _native_read_result(bare, kind="state")
-    state["inputs"] = [{"id": "input1", "member": "still", "filter": "bilinear"}]
-    with pytest.raises(HextileClientError):
-        _native_read_result(state, kind="state")
+    offline = _input_row(state="offline", reads="no", actions=["use"], reason="The file moved or was renamed.")
+    state["inputs"] = [offline]
+    assert _native_read_result(state, kind="state")["inputs"][0]["reason"].startswith("The file")
+    for bad in ([{"id": "input1", "member": "still", "filter": "bilinear"}],
+                [_input_row(actions="use")], [_input_row(state="lost")], [_input_row(reads="maybe")],
+                [_input_row(actions=["range"])],
+                [{key: value for key, value in _input_row(actions=[]).items() if key != "actions"}]):
+        state["inputs"] = bad
+        with pytest.raises(HextileClientError):
+            _native_read_result(state, kind="state")
 
 
 def test_shape_mismatch_names_the_side_to_update(monkeypatch) -> None:
@@ -5308,3 +5323,342 @@ def test_format_two_guides_carry_current_examples_and_migration_recipe() -> None
     for guide in (guides["recipes"], shader_skill):
         assert any("shader_library_needs_update" in line and "Settings > Storage" in line
                    for line in guide.splitlines())
+
+
+# ── Finding media and changing inputs (Task 1h.2) ──────────────────────────────────────────
+
+_MEDIA_REQUEST = "7e720fa5-192b-47da-a705-ab3b5ddc979e"
+_MEDIA_SHADER = {"origin": "user", "shaderId": "aurora"}
+_BASE_ONE = {"kind": "saved", "working_revision": 1,
+             "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64}
+
+
+def _media_hit(**extra: Any) -> dict[str, Any]:
+    hit = {"source": "D:\\media\\sky.png", "name": "sky.png", "project": "Shore",
+           "kind": "image", "versions": 1, "frames": 1, "fps": None, "width": 2048,
+           "height": 1024, "shape": "equirectangular", "created_at": "2026-12-20T10:00:00Z",
+           "usable": True, "why_not": None}
+    hit.update(extra)
+    return hit
+
+
+def _media_input(**extra: Any) -> dict[str, Any]:
+    row = {"input": "input1", "new": False, "kind": "image", "name": "sky.png", "mode": "copy",
+           "automatic": False, "source": "D:\\media\\sky.png", "taken": "2026-12-20T10:00:00Z",
+           "size": {"width": 2048, "height": 1024}, "state": "current", "reads": "yes"}
+    row.update(extra)
+    return row
+
+
+def _edit_input_reply(**extra: Any) -> dict[str, Any]:
+    body = {"request_id": _MEDIA_REQUEST,
+            "saved": {"changed": True, "revision": 2, "commit": 3, "digest": "sha256:" + "c" * 64},
+            "base": {**_BASE_ONE, "working_revision": 2},
+            "inputs": [_media_input()], "reply": ["Attached sky.png to input1."],
+            "visible": "yes",
+            "how_to_show": {"function": "hxTexture", "argument": "uInput1", "example": "hxTexture(uInput1, uv)"},
+            "jobs": []}
+    body.update(extra)
+    return body
+
+
+def _json_example(description: str) -> Any:
+    at = description.index("Example: ") + len("Example: ")
+    value, _end = json.JSONDecoder().raw_decode(description, at)
+    return value
+
+
+def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate() -> None:
+    from hextile_mcp import SHADER_EXTENSION_TOOLS
+    tools = {tool["name"]: tool for tool in (*TOOLS, *SHADER_EXTENSION_TOOLS)}
+    media, edit = tools["find_shader_media"], tools["shader_edit_input"]
+    assert media["annotations"] == {"readOnlyHint": True, "destructiveHint": False}
+    assert edit["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
+    for schema in (media["inputSchema"], edit["inputSchema"]):
+        assert schema["type"] == "object" and schema["additionalProperties"] is False
+    assert media["inputSchema"]["required"] == ["words", "kind", "where"]
+    assert media["inputSchema"]["properties"]["kind"]["enum"] == ["image", "sequence", "video", "all"]
+    search = {"words": "clouds", "kind": "image", "where": "here"}
+    jsonschema.validate(search, media["inputSchema"])
+    for bad in ({}, {**search, "kind": "audio"}, {**search, "extra": 1}, {**search, "cursor": ""}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(bad, media["inputSchema"])
+    # One form at a time: edits or locate, never both or neither.
+    use = {"op": "use", "input": "input1", "source": "D:\\media\\sky.png", "mode": "linked",
+           "automatic": True, "resolution": "8k", "projection": "equirectangular"}
+    edits = [use,
+             {"op": "mode", "input": "input2", "mode": "direct", "automatic": False},
+             {"op": "automatic", "input": "input2", "on": True},
+             {"op": "update", "input": "input1"},
+             {"op": "unlink", "input": "new:sky"},
+             {"op": "settings", "input": "input1", "filter": "mipmap", "edge_u": "repeat",
+              "edge_v": "clamp", "resolution": "4k", "projection": "flat"},
+             {"op": "remove", "input": "input3"}]
+    form_a = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "edits": edits}
+    form_b = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
+              "locate": {"input": "input1", "path": "D:\\media\\sky.png"}}
+    jsonschema.validate(form_a, edit["inputSchema"])
+    jsonschema.validate(form_b, edit["inputSchema"])
+    for bad in ({**form_a, "locate": form_b["locate"]}, {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER},
+                {**form_a, "edits": []}, {**form_a, "edits": [use] * 17},
+                {**form_a, "edits": [{**use, "range": ["0", "1"]}]},
+                {**form_a, "edits": [{**use, "time": "0"}]},
+                {**form_a, "edits": [{**use, "mode": "stream"}]},
+                {**form_a, "edits": [{**use, "extra": 1}]},
+                {**form_a, "edits": [{"op": "settings", "input": "input1", "filter": "box"}]},
+                {**form_a, "edits": [{"op": "automatic", "input": "input1", "on": 1}]},
+                {**form_a, "edits": [{"op": "update", "input": "input1", "mode": "copy"}]},
+                {**form_b, "locate": {"input": "new:sky", "path": "D:\\media\\sky.png"}},
+                {**form_b, "locate": {"input": "input1", "path": "relative.png"}},
+                {**form_b, "extra": 1}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(bad, edit["inputSchema"])
+    # Every printed example validates against its schema, and the input tool names the /mnt path trap.
+    printed = [tool for tool in tools.values() if "Example: {" in tool["description"]]
+    assert {tool["name"] for tool in printed} >= {"find_shader_media", "shader_edit_input"}
+    for tool in printed:
+        jsonschema.validate(_json_example(tool["description"]), tool["inputSchema"])
+    text = edit["description"]
+    for phrase in ("saying done without a code edit", "without looking", "choosing the look for the person",
+                   "/mnt/e/...", "E:\\...", "range and time are not offered yet",
+                   "earlier version in history"):
+        assert phrase in text, phrase
+    assert "read-only" in media["description"].lower()
+    assert "Example:" in media["description"]
+    # shader_edit gains origin; history seals accept destructive and input_update.
+    shader_edit = tools["shader_edit"]
+    assert shader_edit["inputSchema"]["properties"]["origin"]["enum"] == ["builtin", "user", "project"]
+    assert "origin" not in shader_edit["inputSchema"]["required"]
+    for reason in ("destructive", "input_update"):
+        assert reason in tools["shader_get_history"]["description"]
+
+
+def test_find_shader_media_posts_the_closed_body_and_checks_hits(monkeypatch) -> None:
+    client, sent = _capture(monkeypatch, {"hits": [_media_hit(), _media_hit(usable=False, why_not={
+        "code": "missing_file", "message": "The file is gone."})], "next_cursor": "c2", "total": 3, "skipped": 1})
+    args = {"words": "sky", "kind": "image", "where": "D:\\media", "cursor": "c1"}
+    result = client.find_shader_media(args)
+    assert sent[-1] == ("POST", "/api/shaders/agent-operations/find-media", args)
+    assert result["hits"][1]["why_not"]["code"] == "missing_file" and result["next_cursor"] == "c2"
+    for bad in ({"hits": [{"source": "x"}], "next_cursor": None, "total": 0, "skipped": 0},
+                {"hits": [_media_hit(kind="audio")], "next_cursor": None, "total": 1, "skipped": 0},
+                {"hits": [], "next_cursor": None, "total": -1, "skipped": 0},
+                {"hits": [], "next_cursor": None, "total": 0}):
+        client, _sent = _capture(monkeypatch, bad)
+        with pytest.raises(HextileClientError, match="Invalid media search result"):
+            client.find_shader_media({"words": "", "kind": "all", "where": "recent"})
+    client, sent = _capture(monkeypatch, {"hits": [], "next_cursor": None, "total": 0, "skipped": 0})
+    for bad in ({"words": "", "kind": "audio", "where": "here"}, {"words": "", "kind": "all", "where": "somewhere"},
+                {"words": "", "kind": "all"}, {**{"words": "", "kind": "all", "where": "here"}, "extra": 1}):
+        with pytest.raises(HextileClientError):
+            client.find_shader_media(bad)
+    assert sent == []
+    server = HextileMcpServer(client=client)
+    server._mcp_enabled_until = float("inf")
+    result = server.call_tool("find_shader_media", {"words": "", "kind": "all", "where": "here"})
+    assert result["isError"] is False
+
+
+def test_shader_edit_input_saves_returns_base_and_reports_refusals(monkeypatch) -> None:
+    from hextile_client import error_payload
+    client, sent = _capture(monkeypatch, _edit_input_reply())
+    args = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
+            "edits": [{"op": "use", "input": "input1", "source": "D:\\media\\sky.png"}]}
+    result = client.edit_shader_input(args)
+    assert sent[-1] == ("POST", "/api/shaders/agent-operations/edit-input", args)
+    assert result["base"] == {**_BASE_ONE, "working_revision": 2}
+    assert result["inputs"][0]["input"] == "input1" and result["how_to_show"]["function"] == "hxTexture"
+    # locate is its own form and its reply carries located and inputs only.
+    located = {"request_id": _MEDIA_REQUEST, "located": True, "inputs": [_media_input()],
+               "reply": ["Linked input1 to D:\\media\\sky.png."]}
+    client, sent = _capture(monkeypatch, located)
+    assert client.edit_shader_input({"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
+                                     "locate": {"input": "input1", "path": "D:\\media\\sky.png"}})["located"] is True
+    assert sent[-1][1] == "/api/shaders/agent-operations/edit-input"
+    # The app may omit base.kind; the next base still has it.
+    client, _sent = _capture(monkeypatch, _edit_input_reply(base={
+        "working_revision": 2, "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64}))
+    assert client.edit_shader_input(args)["base"]["kind"] == "saved"
+    # Local checks run before any HTTP call.
+    client, sent = _capture(monkeypatch, _edit_input_reply())
+    for bad in ({"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER},
+                {**args, "locate": {"input": "input1", "path": "D:\\media\\sky.png"}},
+                {**args, "request_id": "not-a-uuid"},
+                {**args, "shader": {"origin": "elsewhere", "shaderId": "aurora"}},
+                {**args, "edits": [{"op": "range", "input": "input1"}]},
+                {**args, "locate": {"input": "input1", "path": "/mnt/e/media/sky.png"}}):
+        with pytest.raises(HextileClientError) as refused:
+            client.edit_shader_input(bad)
+        assert refused.value.status_code == 422
+    assert sent == []
+    # A refusal keeps code, message, its structured next_step and the input as it is now.
+    for next_step in ({"tool": "shader_get_asset_state", "arguments": {"shader": _MEDIA_SHADER}},
+                      {"ask": "Which image should input1 use?"},
+                      {"do": "Open the Shader Workshop, then try again."}, None):
+        detail = {"code": "seen_needed", "message": "The person changed this input.",
+                  "next_step": next_step, "now": _media_input(state="behind")}
+        def refuse(method, path, body=None, **kwargs):
+            raise HextileClientError("HTTP 409", status_code=409, kind="http",
+                                     body=json.dumps({"detail": detail}))
+        client, _sent = _capture(monkeypatch, _edit_input_reply())
+        monkeypatch.setattr(client, "request_json", refuse)
+        with pytest.raises(HextileClientError) as refused:
+            client.edit_shader_input(args)
+        payload = error_payload(refused.value)
+        assert payload["code"] == "seen_needed" and payload["message"] == detail["message"]
+        assert payload["receipt"]["next_step"] == next_step
+        assert payload["receipt"]["now"]["state"] == "behind"
+    # shader_needs_workshop carries message and next_step through the plain refusal.
+    def needs(method, path, body=None, **kwargs):
+        raise HextileClientError("HTTP 403", status_code=403, kind="http", body=json.dumps({"detail": {
+            "code": "shader_needs_workshop", "message": "Open this Shader in the Workshop first.",
+            "next_step": "Ask the user to open the Shader Workshop."}}))
+    client, _sent = _capture(monkeypatch, _edit_input_reply())
+    monkeypatch.setattr(client, "request_json", needs)
+    with pytest.raises(HextileClientError) as refused:
+        client.edit_shader_input(args)
+    payload = error_payload(refused.value)
+    assert payload["code"] == "shader_needs_workshop"
+    assert payload["message"] == "Open this Shader in the Workshop first."
+    assert payload["next_step"] == "Ask the user to open the Shader Workshop."
+    # A lost or malformed 2xx reply is unknown, never a silent save.
+    for reply in ({"request_id": _MEDIA_REQUEST}, _edit_input_reply(base={}), _edit_input_reply(visible="maybe")):
+        client, _sent = _capture(monkeypatch, reply)
+        with pytest.raises(HextileClientError) as unknown:
+            client.edit_shader_input(args)
+        assert unknown.value.kind == "other" or unknown.value.kind == "shader_input_outcome_unknown"
+    client, _sent = _capture(monkeypatch, HextileClientError("down", kind="app_down"))
+    with pytest.raises(HextileClientError) as lost:
+        client.edit_shader_input(args)
+    assert lost.value.kind == "shader_input_outcome_unknown" and lost.value.receipt["request_id"] == _MEDIA_REQUEST
+
+
+def test_preview_still_and_sequence_preflight_report_automatic_input_updates(monkeypatch) -> None:
+    from hextile_mcp import SHADER_EXTENSION_TOOLS
+    tools = {tool["name"]: tool for tool in (*TOOLS, *SHADER_EXTENSION_TOOLS)}
+    # studio_surface_id is optional on preview, still preflight and still export.
+    digest = "sha256:" + "a" * 64
+    owner = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "project_context_witness": "w",
+             "base": {**_BASE_ONE, "document_hash": digest, "source_hash": digest}}
+    preview = {**owner, "mode": "still", "width": 512, "height": 256,
+               "output": {"projection": "equirectangular", "pan": 0, "tilt": 0, "roll": 0}}
+    still = {**owner, "profile": "shader-linear-rgba-exr/1",
+             "output": {"width": 512, "height": 256, "output_path": "D:/Temp/x.exr"}}
+    export = {key: value for key, value in still.items() if key not in {"output", "profile"}} | {
+        "preflight_request_id": _MEDIA_REQUEST, "profile": "shader-linear-rgba-exr/1"}
+    for name, args in (("shader_request_preview", preview), ("shader_preflight_still_export", still),
+                       ("shader_export_still", export)):
+        assert "studio_surface_id" not in tools[name]["inputSchema"]["required"], name
+        jsonschema.validate(args, tools[name]["inputSchema"])
+        assert "studio_surface_id" in tools[name]["inputSchema"]["properties"]
+    for name in ("shader_preflight_still_export", "shader_request_preview", "preflight_shader_sequence"):
+        assert "automatic input updates" in tools[name]["description"], name
+    client = Client(opener=lambda *_a, **_k: pytest.fail("request_json is injected"))
+    monkeypatch.setattr(client, "get_capabilities", _inspector_capabilities)
+    sent = []
+    update = [{"id": "input1", "name": "sky.png", "version": 3}]
+    failed = [{"id": "input2", "reason": "missing_file", "message": "The file is gone."}]
+    new_base = {**_BASE_ONE, "working_revision": 2}
+    def reply(method, path, body=None, **kwargs):
+        sent.append((path, body, kwargs.get("headers")))
+        return {"request_id": _MEDIA_REQUEST, "state": "pending",
+                "inputs_updated": update, "inputs_failed": failed, "base": new_base}
+    monkeypatch.setattr(client, "request_json", reply)
+    from hextile_client import _shader_output_receipt
+    for call, args in ((client.request_shader_preview, preview), (client.preflight_shader_still, still)):
+        result = call(args)
+        assert result["inputs_updated"] == update and result["inputs_failed"] == failed
+        assert result["base"] == new_base
+        assert sent[-1][2]["X-Hextile-Shader-Inputs"] == "1"
+    assert sent[0][0].endswith("/output/preview")
+    assert sent[1][0].endswith("/output/still/preflight")
+    # A wrong shape in the input update fields is refused.
+    monkeypatch.setattr(client, "request_json", lambda *a, **k: {
+        "request_id": _MEDIA_REQUEST, "state": "pending", "inputs_updated": [{"id": "input1"}],
+        "inputs_failed": [], "base": new_base, "private": "leak"})
+    with pytest.raises(HextileClientError) as error:
+        client.preflight_shader_still(still)
+    assert error.value.kind == "shader_output_outcome_unknown"
+
+
+def test_sequence_preflight_returns_input_updates_without_the_inputs_header(monkeypatch) -> None:
+    body = {"shader_ref": {"origin": "user", "id": "aurora"}, "project_context_witness": "w",
+            "working_revision": 1, "document_hash": "sha256:" + "a" * 64,
+            "source_hash": "sha256:" + "b" * 64, "idempotency_key": "k-1", "name": "test",
+            "frame_rate": {"num": 24, "den": 1}, "frame_count": 3, "start_time": {"num": "0", "den": "1"},
+            "end_time": {"num": "1", "den": "8"}, "width": 16, "height": 8, "seed": 0,
+            "publication_mode": "deferred",
+            "output": {"projection": "equirectangular", "pan": 0, "tilt": 0, "roll": 0}}
+    client = Client(opener=lambda *_a, **_k: pytest.fail("injected"))
+    monkeypatch.setattr(client, "get_capabilities", lambda: {"native_render": {
+        "contract": "native-render/1", "stills": {}, "sequences": {}}})
+    seen = []
+    update = [{"id": "input1", "name": "sky.png", "version": 2}]
+    failed = [{"id": "input2", "reason": "offline", "message": "The file is offline."}]
+    def post(path, payload, headers=None):
+        seen.append((path, payload, headers))
+        return {"sequence_id": "seq_" + "ab" * 16, "status": "ready",
+                "request_hash": "sha256:" + "a" * 64, "inputs_updated": update, "inputs_failed": failed}
+    monkeypatch.setattr(client, "post_json", post)
+    result = client.preflight_shader_sequence(body)
+    assert result["inputs_updated"] == update and result["inputs_failed"] == failed
+    assert "X-Hextile-Shader-Inputs" not in (seen[-1][2] or {})
+
+
+def test_agent_caller_header_is_the_process_session_on_every_app_call(monkeypatch) -> None:
+    import uuid
+    seen = []
+    class Response:
+        status = 200
+        def __init__(self, payload): self.payload = payload
+        def read(self): return json.dumps(self.payload).encode()
+        def __enter__(self): return self
+        def __exit__(self, *_args): return None
+    def opener(req, timeout=None):
+        seen.append({key.lower(): value for key, value in req.header_items()})
+        url = req.full_url
+        if url.endswith("/api/agent/mcp-status") or url.endswith("/api/agent/events"):
+            return Response({"enabled": True})
+        if "/asset-state" in url:
+            return Response({"schema": 2, "shader": _MEDIA_SHADER, "project_context_witness": "wit",
+                             "status": "saved", "provenance": "saved", "base": {"kind": "saved", "working_revision": 1,
+                             "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64},
+                             "capability": {}, "writable": True, "save_state": "saved"})
+        if url.endswith("/find-media"):
+            return Response({"hits": [], "next_cursor": None, "total": 0, "skipped": 0})
+        raise AssertionError(f"unexpected {url}")
+    client = Client(base_url="http://127.0.0.1:9", opener=opener)
+    server = HextileMcpServer(client=client)
+    server._mcp_enabled_until = float("inf")
+    assert server.call_tool("shader_get_asset_state", {"shader": _MEDIA_SHADER, "project_context_witness": "wit"})["isError"] is False
+    assert server.call_tool("find_shader_media", {"words": "", "kind": "all", "where": "here"})["isError"] is False
+    caller = server._ensure_session_id()
+    uuid.UUID(caller)
+    assert len(seen) >= 2
+    assert all(row.get("x-hextile-agent-caller") == caller for row in seen)
+    server._mcp_enabled_until = 0.0
+    assert server.call_tool("find_shader_media", {"words": "", "kind": "all", "where": "here"})["isError"] is False
+    assert all(row.get("x-hextile-agent-caller") == caller for row in seen)
+
+
+def test_shader_edit_forwards_origin_and_accepts_input_update_seals(monkeypatch) -> None:
+    client = Client("http://127.0.0.1:9")
+    sent = []
+    def reply(method, path, body=None, **kwargs):
+        sent.append((method, path, body))
+        if path.endswith("/history"):
+            return {"schema": 1, "shader": _MEDIA_SHADER, "project_context_witness": "wit", "kind": "revisions",
+                    "entries": [{"document_ref": "rev:1", "seal": {"reason": "destructive", "actor": "agent", "at": "t"}},
+                                {"document_ref": "rev:2", "seal": {"reason": "input_update", "actor": "agent", "at": "t"}}],
+                    "next_cursor": None}
+        return {"schema": 2, "save": "saved", "results": [_merge_row()], "commit": 4, "revision": 2}
+    monkeypatch.setattr(client, "request_json", reply)
+    edits = [{"op": "set", "address": ["scene.json", "channels", "param/zoom", "value"], "value": 0.5}]
+    args = _package_args(edits=edits, origin="user")
+    assert client.shader_edit(args)["save"] == "saved"
+    assert sent[-1][1] == "/api/shaders/aurora/agent/edits" and sent[-1][2]["origin"] == "user"
+    with pytest.raises(HextileClientError):
+        client.shader_edit(_package_args(edits=edits, origin="elsewhere"))
+    rows = client.get_shader_history({"shader": _MEDIA_SHADER, "project_context_witness": "wit"})["entries"]
+    assert [row["seal"]["reason"] for row in rows] == ["destructive", "input_update"]
+

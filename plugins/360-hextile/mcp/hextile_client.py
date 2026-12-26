@@ -402,6 +402,9 @@ _OUTPUT_PROFILES = {"png-master/1", "shader-linear-rgba-exr/1", "dome-png/1",
                     "shader-raster-still/1"}
 _OUTPUT_OWNER = {"request_id", "shader", "project_context_witness", "base",
                  "studio_surface_id"}
+# Preview and still tools draw the saved Shader when no surface is open.
+_OPEN_SURFACE_OPTIONAL = {"preview", "preflight", "still"}
+_SHADER_INPUTS_HEADERS = {"X-Hextile-Shader-Inputs": "1"}
 
 
 def _absolute_task_path(value: Any) -> bool:
@@ -1352,12 +1355,27 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
                 keys -= {"checks", "route_discovery", "reframe"}
                 result = ({key: result[key] for key in keys} | _shader_preflight_guidance(result)
                           | ({"reframe": frozen} if frozen is not None else {}))
+            inputs_fields: dict[str, Any] = {}
+            if operation in {"preview", "preflight"}:
+                for field, check in (("inputs_updated", _valid_inputs_updated),
+                                     ("inputs_failed", _valid_inputs_failed)):
+                    if field in result:
+                        if not check(result[field]):
+                            raise invalid()
+                        inputs_fields[field] = result[field]
+                if "base" in result:
+                    if not _valid_reply_base(result["base"]):
+                        raise invalid()
+                    inputs_fields["base"] = _normalized_reply_base(result["base"])
+                keys -= set(inputs_fields)
             full = {"schema", "request_id", "operation", "state", "shader",
                     "project_context_witness"}
             if ((keys != {"request_id", "state"} and
                  (not full <= keys or keys - full - {"transition", "reason"}))
                     or result["state"] not in {"pending", "applied", "refused", "unknown", "expired"}):
                 raise invalid()
+            if inputs_fields:
+                result = {**result, **inputs_fields}
             if "schema" in result and (result["schema"] != 1
                     or result["operation"] != "shader_capture_output"
                     or result["shader"] != args["shader"]
@@ -1752,6 +1770,8 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
         "project": (_OUTPUT_OWNER, {"destination_project", "expected_edit_sequence"}),
     }
     required, optional = fields[operation]
+    if operation in _OPEN_SURFACE_OPTIONAL:
+        required, optional = required - {"studio_surface_id"}, optional | {"studio_surface_id"}
     if not isinstance(args, Mapping) or required - args.keys() or set(args) - required - optional:
         missing = sorted(required - args.keys()) if isinstance(args, Mapping) else []
         extra = sorted(set(args) - required - optional) if isinstance(args, Mapping) else []
@@ -1760,7 +1780,7 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
         next_step = (
             "Pass shader {origin, shaderId}, project_context_witness, profile, and the request_id given to shader_export_still."
             if operation == "get_job" else
-            "Call shader_preflight_still_export, then pass its request_id as preflight_request_id to shader_export_still with shader, project_context_witness, studio_surface_id, base, profile, and a new request_id."
+            "Call shader_preflight_still_export, then pass its request_id as preflight_request_id to shader_export_still with shader, project_context_witness, base, profile, and a new request_id (optional studio_surface_id)."
             if operation == "still" else None
         )
         raise HextileClientError("Expected closed Shader output arguments" + (f" ({named})" if named else ""),
@@ -1783,7 +1803,8 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
                 or base["kind"] != "saved" or type(base["working_revision"]) is not int or base["working_revision"] < 1
                 or any(type(base[key]) is not str or not _WORKSPACE_DIGEST.fullmatch(base[key]) for key in
                        ("document_hash", "source_hash"))
-                or any(type(args[key]) is not str or not args[key] for key in ("studio_surface_id",))
+                or ("studio_surface_id" in args and (type(args["studio_surface_id"]) is not str
+                    or not args["studio_surface_id"]))
                 or ("expected_edit_sequence" in args and (type(args["expected_edit_sequence"]) is not int
                     or args["expected_edit_sequence"] < 0))):
             raise HextileClientError("Invalid saved output owner", status_code=422, kind="other")
@@ -2063,20 +2084,192 @@ def _native_history_args(operation: str, args: Mapping[str, Any]) -> None:
         raise HextileClientError("Invalid copy destination", status_code=422, kind="other")
 
 
-def _valid_compact_inputs(value: Any) -> bool:
-    """Slot id, member path, and filter. Absent means an older asset-state reply."""
-    if type(value) is not list or len(value) > 32:
+_INPUT_REF = re.compile(r"(?:input[1-9][0-9]{0,5}|new:[^\x00-\x1f]{1,64})\Z")
+_INPUT_SLOT = re.compile(r"input[1-9][0-9]{0,5}\Z")
+_INPUT_MODES = frozenset({"copy", "linked", "direct"})
+_INPUT_STATES = frozenset({"current", "behind", "offline", "missing"})
+_INPUT_READS = frozenset({"yes", "no", "unknown"})
+_INPUT_RESOLUTIONS = frozenset({"full", "4k", "8k", "12k", "16k"})
+_INPUT_PROJECTIONS = frozenset({"equirectangular", "flat"})
+_INPUT_FILTERS = frozenset({"linear", "nearest", "mipmap"})
+_INPUT_EDGES = frozenset({"clamp", "repeat"})
+_INPUT_ACTIONS = frozenset({"use", "mode", "automatic", "update", "unlink", "settings", "remove"})
+_INPUT_ROW_KEYS = frozenset({"input", "new", "kind", "name", "mode", "automatic", "source",
+                             "taken", "size", "state", "reads"})
+_INPUT_ROW_OPTIONAL_KEYS = frozenset({"actions", "reason"})
+
+
+def _valid_input_source(value: Any) -> bool:
+    """A hit's source: a path or opaque token, sent back unchanged."""
+    if type(value) is str:
+        return 1 <= len(value) <= 4096 and "\x00" not in value
+    if type(value) is dict:
+        try:
+            return len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")) <= 4096
+        except (TypeError, ValueError, UnicodeError, RecursionError):
+            return False
+    return False
+
+
+def _valid_input_size(value: Any) -> bool:
+    return value is None or (type(value) is dict and set(value) == {"width", "height"}
+                             and all(type(value[key]) is int and value[key] > 0 for key in ("width", "height")))
+
+
+def _valid_input_row(row: Any, *, state: bool = False) -> bool:
+    """One Shader input row. Asset state adds actions and, when offline or missing, reason."""
+    if type(row) is not dict or not _INPUT_ROW_KEYS <= row.keys():
         return False
-    for row in value:
-        if (type(row) is not dict or set(row) != {"id", "member", "filter"}
-                or type(row["id"]) is not str or not 1 <= len(row["id"]) <= 64
-                or type(row["member"]) is not str or not 1 <= len(row["member"]) <= 128
-                or row["filter"] not in {"linear", "nearest", "mipmap", None}):
+    allowed = _INPUT_ROW_KEYS | (_INPUT_ROW_OPTIONAL_KEYS if state else frozenset())
+    if row.keys() - allowed:
+        return False
+    if state and "actions" not in row:
+        return False
+    reason = row.get("reason")
+    if reason is not None and (type(reason) is not str or not 0 < len(reason) <= 300):
+        return False
+    return (type(row["input"]) is str and _INPUT_SLOT.fullmatch(row["input"]) is not None
+            and type(row["new"]) is bool
+            and type(row["kind"]) is str and 0 < len(row["kind"]) <= 64
+            and (row["name"] is None or type(row["name"]) is str and len(row["name"]) <= 256)
+            and row["mode"] in _INPUT_MODES
+            and type(row["automatic"]) is bool
+            and (row["source"] is None or _valid_input_source(row["source"]))
+            and (row["taken"] is None or type(row["taken"]) in (str, int) and len(str(row["taken"])) <= 128)
+            and _valid_input_size(row["size"])
+            and row["state"] in _INPUT_STATES
+            and row["reads"] in _INPUT_READS
+            and (not state or type(row.get("actions")) is list and len(row["actions"]) <= 32
+                 and all(type(action) is str and action in _INPUT_ACTIONS for action in row["actions"])))
+
+
+def _valid_state_inputs(value: Any) -> bool:
+    return type(value) is list and len(value) <= 64 and all(_valid_input_row(row, state=True) for row in value)
+
+
+def _valid_input_rows(value: Any) -> bool:
+    return type(value) is list and len(value) <= 64 and all(_valid_input_row(row) for row in value)
+
+
+def _valid_inputs_updated(value: Any) -> bool:
+    """Automatic input updates the app saved before a preview, still preflight or sequence preflight."""
+    return (type(value) is list and len(value) <= 64
+            and all(type(row) is dict and set(row) == {"id", "name", "version"}
+                    and type(row["id"]) is str and 0 < len(row["id"]) <= 128
+                    and type(row["name"]) is str and 0 < len(row["name"]) <= 256
+                    and (type(row["version"]) is int and row["version"] >= 0
+                         or type(row["version"]) is str and 0 < len(row["version"]) <= 128)
+                    for row in value))
+
+
+def _valid_inputs_failed(value: Any) -> bool:
+    return (type(value) is list and len(value) <= 64
+            and all(type(row) is dict and set(row) == {"id", "reason", "message"}
+                    and type(row["id"]) is str and 0 < len(row["id"]) <= 128
+                    and type(row["reason"]) is str and _REFUSAL_CODE.fullmatch(row["reason"]) is not None
+                    and type(row["message"]) is str and 0 < len(row["message"]) <= 300
+                    for row in value))
+
+
+def _valid_reply_base(value: Any) -> bool:
+    """The saved base a write reply hands the next write; kind may be omitted by the app."""
+    return (type(value) is dict and set(value) <= {"kind", "working_revision", "document_hash", "source_hash"}
+            and {"working_revision", "document_hash", "source_hash"} <= value.keys()
+            and value.get("kind", "saved") == "saved"
+            and type(value["working_revision"]) is int and value["working_revision"] >= 1
+            and all(type(value[key]) is str and _WORKSPACE_DIGEST.fullmatch(value[key]) is not None
+                    for key in ("document_hash", "source_hash")))
+
+
+def _normalized_reply_base(value: Mapping[str, Any]) -> dict[str, Any]:
+    return {"kind": "saved", "working_revision": value["working_revision"],
+            "document_hash": value["document_hash"], "source_hash": value["source_hash"]}
+
+
+def _valid_input_edit(value: Any) -> bool:
+    """One closed Shader input edit. range and time are not offered yet."""
+    if type(value) is not dict:
+        return False
+    op = value.get("op")
+    fields = {
+        "use": ({"op", "input", "source"}, {"mode", "automatic", "resolution", "projection"}),
+        "mode": ({"op", "input", "mode"}, {"automatic"}),
+        "automatic": ({"op", "input", "on"}, set()),
+        "update": ({"op", "input"}, set()),
+        "unlink": ({"op", "input"}, set()),
+        "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v", "resolution", "projection"}),
+        "remove": ({"op", "input"}, set()),
+    }.get(op)
+    if fields is None:
+        return False
+    required, optional = fields
+    if not required <= value.keys() or value.keys() - required - optional:
+        return False
+    if type(value["input"]) is not str or _INPUT_REF.fullmatch(value["input"]) is None:
+        return False
+    if "source" in value and not _valid_input_source(value["source"]):
+        return False
+    if "mode" in value and value["mode"] not in _INPUT_MODES:
+        return False
+    for key in ("automatic", "on"):
+        if key in value and type(value[key]) is not bool:
+            return False
+    if "resolution" in value and value["resolution"] not in _INPUT_RESOLUTIONS:
+        return False
+    if "projection" in value and value["projection"] not in _INPUT_PROJECTIONS:
+        return False
+    if "filter" in value and value["filter"] not in _INPUT_FILTERS:
+        return False
+    for key in ("edge_u", "edge_v"):
+        if key in value and value[key] not in _INPUT_EDGES:
             return False
     return True
 
 
-_SEAL_REASONS = {"create", "checkpoint", "output", "agent_handoff", "restore", "legacy"}
+_SEAL_REASONS = {"create", "checkpoint", "output", "agent_handoff", "restore", "legacy",
+                 "destructive", "input_update"}
+
+
+def _valid_saved_receipt(value: Any) -> bool:
+    return (type(value) is dict and set(value) == {"changed", "revision", "commit", "digest"}
+            and type(value["changed"]) is bool
+            and type(value["revision"]) is int and value["revision"] >= 0
+            and type(value["commit"]) is int and value["commit"] >= 0
+            and type(value["digest"]) is str and (value["digest"] == "" or _WORKSPACE_DIGEST.fullmatch(value["digest"]) is not None
+                                                  or re.fullmatch(r"[0-9a-f]{64}", value["digest"]) is not None))
+
+
+def _valid_how_to_show(value: Any) -> bool:
+    return (type(value) is dict and set(value) == {"function", "argument", "example"}
+            and type(value["function"]) is str and 0 < len(value["function"]) <= 128
+            and type(value["argument"]) is str and 0 < len(value["argument"]) <= 128
+            and type(value["example"]) is str and 0 < len(value["example"]) <= 512)
+
+
+def _valid_reply_lines(value: Any) -> bool:
+    return (type(value) is list and len(value) <= 64
+            and all(type(line) is str and 0 < len(line) <= 500 for line in value))
+
+
+def _shader_input_receipt(body: Mapping[str, Any], result: Any) -> dict:
+    """Close the edit-input reply: edits save and hand back a base; locate reports whether it found the file."""
+    if type(result) is not dict or result.get("request_id") != body["request_id"]:
+        raise HextileClientError("Malformed Shader input edit reply", kind="other")
+    if "located" in result:
+        if (set(result) != {"request_id", "located", "inputs", "reply"} or type(result["located"]) is not bool
+                or not _valid_input_rows(result["inputs"]) or not _valid_reply_lines(result["reply"])):
+            raise HextileClientError("Malformed Shader input locate reply", kind="other")
+        return result
+    saved = result.get("saved")
+    base = result.get("base")
+    if (set(result) != {"request_id", "saved", "base", "inputs", "reply", "visible", "how_to_show", "jobs"}
+            or not _valid_saved_receipt(saved) or not _valid_reply_base(base)
+            or not _valid_input_rows(result["inputs"]) or not _valid_reply_lines(result["reply"])
+            or result["visible"] not in {"yes", "no", "unknown"}
+            or result["how_to_show"] is not None and not _valid_how_to_show(result["how_to_show"])
+            or type(result["jobs"]) is not list):
+        raise HextileClientError("Malformed Shader input edit reply", kind="other")
+    return {**result, "base": _normalized_reply_base(base)}
 
 
 def _history_seal(seal: Any) -> bool:
@@ -2135,7 +2328,7 @@ def _native_read_result(data: Any, *, kind: str, entries: int | None = None, lim
                 or "input_sources" in data and type(data["input_sources"]) is not dict
                 or "source_omitted" in data and type(data["source_omitted"]) is not str)) or
             set(data) - allowed or required - set(data) or
-            (kind == "state" and "inputs" in data and not _valid_compact_inputs(data.get("inputs"))) or
+            (kind == "state" and "inputs" in data and not _valid_state_inputs(data.get("inputs"))) or
             (kind == "state" and "reframe_cameras" in data and not _valid_reframe_cameras(data["reframe_cameras"])) or
             (kind == "state" and (data.get("status") not in {"saved", "unaccepted", "incomplete"}
                                   or data.get("provenance") not in {"saved", "mounted", "unaccepted", "incomplete"}
@@ -2950,11 +3143,13 @@ def validate_shader_workspace(operation: str, args: Mapping[str, Any]) -> None:
             raise _shader_format_refusal()
         gestures = (type(edits) is list
                     and any(type(row) is dict and row.get("op") in _SHADER_GESTURE_OPS for row in edits))
-        if (set(args) - {"shader_id", "request_id", "schema", "edits", "lease", "seen", "expected_working_digest"}
+        if (set(args) - {"shader_id", "request_id", "schema", "edits", "lease", "seen", "expected_working_digest", "origin"}
                 or type(edits) is not list or not 1 <= len(edits) <= 64
                 or any(not (_shader_gesture_edit(row) if gestures else _shader_package_edit(row)) for row in edits)):
-            refuse("shader_edit takes shader_id, request_id, 1 to 64 edits, and optional lease, seen "
+            refuse("shader_edit takes shader_id, request_id, 1 to 64 edits, and optional origin, lease, seen "
                    "and expected_working_digest")
+        if "origin" in args and args["origin"] not in {"builtin", "user", "project"}:
+            refuse("origin must be builtin, user or project")
         if not gestures:
             for row in edits:
                 _check_shader_member_edit(row["address"], row.get("value"))
@@ -5466,6 +5661,8 @@ class Client:
         # The stdio server opts in: one keep-alive loopback connection per thread.
         self.keep_alive = False
         self._kept = threading.local()
+        # One UUID per MCP process, sent on every app call (X-Hextile-Agent-Caller).
+        self.agent_caller: Optional[str] = None
         self._bootstrap_dir: str | None = None
         self.endpoint_resolution: LocalEndpointResolution | None = None
         if follow_record:
@@ -5582,6 +5779,8 @@ class Client:
                 url = url + ("&" if "?" in url else "?") + qs
         data: Optional[bytes] = None
         req_headers = {"Accept": "application/json", **_REQUEST_HEADERS.get()}
+        if self.agent_caller and not any(key.lower() == "x-hextile-agent-caller" for key in req_headers):
+            req_headers["X-Hextile-Agent-Caller"] = self.agent_caller
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             req_headers["Content-Type"] = "application/json"
@@ -5679,6 +5878,8 @@ class Client:
             )
             if preflight:
                 limit = _SHADER_PREFLIGHT_ERROR_CAP
+            elif path in ("/api/shaders/agent-operations/edit-input", "/api/shaders/agent-operations/find-media"):
+                limit = _SHADER_PREFLIGHT_ERROR_CAP  # Structured refusal: code, message, next_step and now.
             elif path.startswith("/api/reframe/"):
                 limit = 1024 * 1024  # A revision_moved conflict lists every changed key.
             elif (path == "/api/agent/hotkeys/requests" or path == "/api/agent/preferences"
@@ -5715,7 +5916,8 @@ class Client:
                         # projection. Legacy plain refusals keep their old limit.
                         data = json.loads(raw)
                         detail = data.get("detail") if isinstance(data, dict) else None
-                        if isinstance(detail, dict) and {"diagnostic", "route_discovery"} & detail.keys():
+                        if isinstance(detail, dict) and ({"diagnostic", "route_discovery"} & detail.keys()
+                                                         or detail.get("code") == "shader_needs_workshop"):
                             error_body = raw.decode("utf-8")
                 except Exception:
                     pass
@@ -7377,6 +7579,12 @@ class Client:
             video = _shader_video_plan(data.get("video"))
             if video is not None:
                 result["video"] = video
+            for field, check in (("inputs_updated", _valid_inputs_updated),
+                                 ("inputs_failed", _valid_inputs_failed)):
+                if field in data:
+                    if not check(data[field]):
+                        raise HextileClientError("Invalid Shader sequence receipt", kind="other")
+                    result[field] = data[field]
             if "checks" in result:
                 result["recovery_if_unconfirmed"] = {"tool": "get_shader_sequence",
                     "arguments": {"sequence_id": result["sequence_id"]}}
@@ -8223,6 +8431,112 @@ class Client:
         return self._shader_scoped_write(args, "shader_set_resource", "/api/shaders/agent-operations/resources/set",
                                          required, optional)
 
+    def find_shader_media(self, args: Mapping[str, Any]) -> dict:
+        """Find an image, sequence or video for a Shader input. Read-only."""
+        required = {"words", "kind", "where"}
+        optional = {"cursor"}
+        _closed_argument_error("Expected find_shader_media arguments", args, required, optional,
+                               next_step="Pass words, kind and where; where may be here, recent or an absolute path.")
+        where = args["where"]
+        if (args["kind"] not in {"image", "sequence", "video", "all"}
+                or type(args["words"]) is not str or len(args["words"]) > 256
+                or type(where) is not str or not 1 <= len(where) <= 4096
+                or not (where in {"here", "recent"} or _absolute_task_path(where))):
+            raise HextileClientError("Invalid find_shader_media arguments", status_code=422, kind="other",
+                                     code="invalid_arguments",
+                                     next_step="Pass kind image, sequence, video or all and where here, recent or "
+                                               "an absolute path.")
+        if where.startswith("/mnt/"):
+            raise HextileClientError("The app needs a Windows path such as E:\\media, not /mnt/e/...",
+                                     status_code=422, kind="other", code="invalid_arguments",
+                                     next_step="Send E:\\media\\... as the app sees it, or here or recent.")
+        if "cursor" in args and (type(args["cursor"]) is not str or not 1 <= len(args["cursor"]) <= 160):
+            raise HextileClientError("Invalid find_shader_media cursor", status_code=422, kind="other",
+                                     code="invalid_arguments", next_step="Pass next_cursor as returned, or omit it.")
+        try:
+            result = self.request_json("POST", "/api/shaders/agent-operations/find-media", dict(args))
+        except HextileClientError as exc:
+            _raise_shader_input_refusal(exc)
+            raise
+        if type(result) is not dict or set(result) != {"hits", "next_cursor", "total", "skipped"}:
+            raise HextileClientError("Invalid media search result", kind="other")
+        hits = result["hits"]
+        if (type(hits) is not list or len(hits) > 100
+                or type(result["total"]) is not int or result["total"] < 0
+                or type(result["skipped"]) is not int or result["skipped"] < 0
+                or result["next_cursor"] is not None and (type(result["next_cursor"]) is not str
+                                                          or len(result["next_cursor"]) > 160)):
+            raise HextileClientError("Invalid media search result", kind="other")
+        for row in hits:
+            what = row.get("why_not") if type(row) is dict else None
+            if (type(row) is not dict
+                    or not {"source", "name", "project", "kind", "versions", "frames", "fps", "width", "height",
+                            "shape", "created_at", "usable"} <= row.keys()
+                    or row["kind"] not in {"image", "sequence", "video"}
+                    or type(row["usable"]) is not bool
+                    or what is not None and (type(what) is not dict or set(what) != {"code", "message"})
+                    or len(json.dumps(row, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 8192):
+                raise HextileClientError("Invalid media search result", kind="other")
+        return result
+
+    def edit_shader_input(self, args: Mapping[str, Any]) -> dict:
+        """Change a Shader's image inputs, or locate the file behind one. Saves itself."""
+        forms = {"request_id", "shader", "edits", "locate"}
+        if not isinstance(args, Mapping) or not ({"request_id", "shader"} <= args.keys()) or not ({"edits", "locate"} & args.keys()):
+            raise HextileClientError("Expected edit-input arguments", status_code=422, kind="other",
+                                     code="invalid_arguments",
+                                     next_step="Pass request_id, shader {origin, shaderId} and edits or locate.")
+        if set(args) != forms - ({"edits"} if "locate" in args else {"locate"}):
+            raise HextileClientError("edit-input takes edits or locate, not both or unknown keys", status_code=422,
+                                     kind="other", code="invalid_arguments",
+                                     next_step="Send one form: edits (1 to 16) or locate {input, path}.")
+        shader = args["shader"]
+        if (not isinstance(shader, Mapping) or set(shader) != {"origin", "shaderId"}
+                or shader["origin"] not in {"builtin", "user", "project"}
+                or type(shader["shaderId"]) is not str
+                or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", shader["shaderId"]) is None):
+            raise HextileClientError("Invalid Shader target", status_code=422, kind="other")
+        try:
+            valid = type(args["request_id"]) is str and str(uuid.UUID(args["request_id"])) == args["request_id"] \
+                and uuid.UUID(args["request_id"]).version == 4
+        except (ValueError, TypeError, AttributeError):
+            valid = False
+        if not valid:
+            raise HextileClientError("Invalid request_id: pass a fresh canonical UUIDv4", status_code=422,
+                                     kind="other")
+        body: dict[str, Any] = {"request_id": args["request_id"], "shader": dict(shader)}
+        if "locate" in args:
+            locate = args["locate"]
+            if (not isinstance(locate, Mapping) or set(locate) != {"input", "path"}
+                    or type(locate["input"]) is not str or _INPUT_SLOT.fullmatch(locate["input"]) is None
+                    or type(locate["path"]) is not str or not _absolute_task_path(locate["path"])
+                    or len(locate["path"]) > 4096 or "\x00" in locate["path"]):
+                raise HextileClientError("Invalid locate: pass {input, path} with an absolute folder or file path as "
+                                         "the app sees it (for example E:\\media\\sky.png, not /mnt/e/...).",
+                                         status_code=422, kind="other")
+            if type(locate["path"]) is str and locate["path"].startswith("/mnt/"):
+                raise HextileClientError("The app needs a Windows path such as E:\\media\\sky.png, not /mnt/e/...",
+                                         status_code=422, kind="other")
+            body["locate"] = {"input": locate["input"], "path": locate["path"]}
+        else:
+            edits = args["edits"]
+            if type(edits) is not list or not 1 <= len(edits) <= 16 or not all(_valid_input_edit(row) for row in edits):
+                raise HextileClientError("Invalid edits: pass 1 to 16 closed input edits. range and time are not "
+                                         "offered yet.", status_code=422, kind="other")
+            body["edits"] = [dict(row) for row in edits]
+        try:
+            result = self.request_json("POST", "/api/shaders/agent-operations/edit-input", body)
+        except HextileClientError as exc:
+            if exc.kind == "http" and exc.status_code is not None and 400 <= exc.status_code < 500:
+                _raise_shader_input_refusal(exc)
+            if exc.kind == "app_down" or exc.status_code is None or exc.status_code >= 500:
+                raise HextileClientError(
+                    "Shader input edit outcome unknown; call shader_get_asset_state with the Shader and original "
+                    "request_id before another edit.", kind="shader_input_outcome_unknown",
+                    receipt={"request_id": body["request_id"]}) from exc
+            raise
+        return _shader_input_receipt(body, result)
+
     def get_shader_library_organization(self, args: Mapping[str, Any]) -> dict:
         required, optional = {"project_context_witness", "origin"}, {"cursor", "limit", "revision", "folder_id"}
         _native_read_args(args, required, optional)
@@ -8998,7 +9312,7 @@ class Client:
         validate_shader_workspace("edit", args)
         shader_id = urllib.parse.quote(args["shader_id"], safe="")
         body = {key: args[key] for key in ("schema", "request_id", "edits")}
-        for key in ("lease", "seen", "expected_working_digest"):
+        for key in ("origin", "lease", "seen", "expected_working_digest"):
             if key in args:
                 body[key] = args[key]
         result = _edit_result(self._shader_workspace_request(
@@ -11031,7 +11345,12 @@ class Client:
                 raster_policy="raster_policy" in args.get("output", {}),
                 render_route=route, reframe=reframe, reframe_direct=_reframe_direct(args.get("output", {})))
         try:
-            options = {"headers": _SHADER_DIAGNOSTICS_HEADERS} if operation in {"preflight", "still"} else {}
+            headers = {}
+            if operation in {"preflight", "still"}:
+                headers.update(_SHADER_DIAGNOSTICS_HEADERS)
+            if operation in {"preview", "preflight"}:
+                headers.update(_SHADER_INPUTS_HEADERS)
+            options = {"headers": headers} if headers else {}
             result = self._shader_request("POST", path, dict(args), timeout=LONG_OPERATION_TIMEOUT_S, **options)
         except HextileClientError as exc:
             if exc.kind == "app_down" or exc.status_code is None or exc.status_code >= 500 \
@@ -11302,6 +11621,62 @@ _DEFAULT_NEXT_STEP = {
 }
 
 
+def _shader_input_next_step(value: Any) -> dict[str, Any] | None:
+    """The next_step of a Shader input refusal: a sentence, a tool call, a question or an instruction."""
+    def text(item: Any) -> str | None:
+        if type(item) is not str or not item.strip() or "\n" in item or len(item) > 300:
+            return None
+        return item
+    if value is None:
+        return None
+    if type(value) is str:
+        return text(value)
+    if type(value) is not dict:
+        return None
+    if set(value) == {"tool", "arguments"}:
+        tool, arguments = value["tool"], value["arguments"]
+        if (type(tool) is str and _REFUSAL_CODE.fullmatch(tool) is not None
+                and type(arguments) is dict
+                and len(json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode("utf-8")) <= 4096):
+            return {"tool": tool, "arguments": arguments}
+        return None
+    if set(value) == {"ask"}:
+        answer = text(value["ask"])
+        return {"ask": answer} if answer else None
+    if set(value) == {"do"}:
+        instruction = text(value["do"])
+        return {"do": instruction} if instruction else None
+    return None
+
+
+def _shader_input_now(value: Any) -> dict[str, Any] | None:
+    return value if _valid_input_row(value) else None
+
+
+def _raise_shader_input_refusal(exc: HextileClientError) -> None:
+    """A Shader input refusal: code, message, structured next_step and the current input."""
+    if exc.kind != "http" or exc.status_code is None or not 400 <= exc.status_code < 500:
+        raise exc
+    try:
+        parsed = json.loads(exc.body or "")
+    except (ValueError, TypeError):
+        raise exc
+    detail = parsed.get("detail") if isinstance(parsed, dict) else None
+    if not isinstance(detail, dict):
+        raise exc
+    code, message = detail.get("code"), detail.get("message")
+    if code == "shader_needs_workshop":
+        _raise_plain_refusal(exc)
+    if (type(code) is not str or _REFUSAL_CODE.fullmatch(code) is None
+            or type(message) is not str or not message.strip() or "\n" in message or len(message) > 300):
+        raise exc
+    receipt: dict[str, Any] = {"code": code, "message": message, "next_step": _shader_input_next_step(detail.get("next_step"))}
+    now = _shader_input_now(detail.get("now"))
+    if now is not None:
+        receipt["now"] = now
+    raise HextileClientError(message, status_code=exc.status_code, kind="http", receipt=receipt) from exc
+
+
 def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False) -> None:
     """A {code, message, next_step} body is the refusal. Anything else stays the raw HTTP error."""
     if exc.kind != "http":
@@ -11313,6 +11688,13 @@ def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False
     detail = parsed.get("detail") if isinstance(parsed, dict) else None
     if not isinstance(detail, dict):
         raise exc
+    if detail.get("code") == "shader_needs_workshop":
+        message = _refusal_text(detail.get("message"), 500)
+        step = _refusal_text(detail.get("next_step"), 500) or "Ask the user to open the Shader Workshop, then try again."
+        if message:
+            receipt = {"code": "shader_needs_workshop", "message": message, "next_step": step}
+            raise HextileClientError(message, status_code=exc.status_code, kind="http",
+                                     receipt=receipt, next_step=step) from exc
     guidance = _shader_guided_refusal(detail)
     if guidance is not None:
         raise HextileClientError(guidance["message"], status_code=exc.status_code,
@@ -11362,11 +11744,13 @@ def error_payload(exc: BaseException) -> dict[str, Any]:
             plain = exc.receipt
             fields = {"code", "message", "next_step"}
             if fields <= set(plain) <= fields | {"diagnostic", "route_discovery", "checks",
-                                                 "request_id", "project_context_witness", "details"}:
+                                                 "request_id", "project_context_witness", "details", "now"}:
                 payload["code"] = plain["code"]
                 payload["message"] = plain["message"]
                 payload["next_step"] = plain["next_step"]
                 payload["error"] = plain["message"]
+                if plain["next_step"] is None:
+                    del payload["next_step"]
         if exc.code is not None:
             payload["code"] = exc.code
             payload["message"] = str(exc)

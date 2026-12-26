@@ -177,7 +177,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 245 tools
+### `hextile` MCP server — 247 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -238,13 +238,15 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 </details>
 
 <details>
-<summary><strong>Shader</strong> (60)</summary>
+<summary><strong>Shader</strong> (62)</summary>
 
 | Tool | What it does |
 |:--|:--|
 | `get_shader_parameters` | Read exposed controls on the mounted Shader without including source. |
-| `shader_edit` | Edit one Shader package. Each edit is set, create, reshape or delete on one address. Send seen for a unit a human has edited. |
-| `preflight_shader_sequence` | Check a confirmed saved Shader revision and exact rational native interval without queuing. |
+| `shader_edit` | Edit one Shader package. Each edit is set, create, reshape or delete on one address. Optional origin names the shelf. Send seen for a unit a human has edited. |
+| `find_shader_media` | Find an image, sequence or video for a Shader input; read-only, returns hits with source and why_not. |
+| `shader_edit_input` | Attach, replace, locate, remove or change the settings of a Shader input; saves itself and returns the next base. |
+| `preflight_shader_sequence` | Check a confirmed saved Shader revision and exact rational native interval without queuing; may first save automatic input updates. |
 | `inspect_shader_sequence_output` | Inspect one selected Shader destination with metadata only. |
 | `render_shader_sequence` | Queue only the exact saved Shader request already preflighted, with its caller-known idempotency_key and confirmed revision. |
 | `get_shader_sequence` | Read a source-free and path-free Shader sequence status by the caller-known ID, including soundtrack companions. |
@@ -258,13 +260,13 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `get_shader_doctor` | Poll one exact Shader Doctor request receipt. |
 | `shader_list_assets` | List bounded saved, draft and incomplete Shader metadata in the current library. |
 | `shader_retry_migration` | Retry one flagged Shader with the native Try again operation using its shader_id and current project_context_witness. |
-| `shader_get_asset_state` | Read a bounded current Shader identity and saved base under the active lease. |
-| `shader_request_preview` | Request shader-export-preview/2 at the selected full dimensions and supersampling. |
+| `shader_get_asset_state` | Read a bounded current Shader identity and saved base under the active lease, including input rows with their state, actions and reason. |
+| `shader_request_preview` | Request shader-export-preview/2 at the selected full dimensions and supersampling; studio_surface_id is optional. |
 | `shader_capture_sequence_input` | Freeze camera pose and persistent toggles from the current completed Shader frame for offline sequences; no GPU work or private input bytes. |
 | `shader_get_preview` | Read actual full-resolution dimensions, selected supersampling, exact sample and native progress by original request ID. |
 | `shader_release_preview` | Cancel/release this original inspector, including a queued capture or resource freeze, without starting new work. |
-| `shader_preflight_still_export` | Preflight one native PNG/JPG raster, PNG master, linear EXR, or Dome profile using the mounted completed frame; no GPU start. |
-| `shader_export_still` | Start the exact preflighted native still job once. |
+| `shader_preflight_still_export` | Preflight one native PNG/JPG raster, PNG master, linear EXR, or Dome profile; no GPU start, studio_surface_id optional. |
+| `shader_export_still` | Start the exact preflighted native still job once; studio_surface_id optional. |
 | `shader_get_output_job` | Read a native still job by original UUID and Project witness without starting GPU work. |
 | `shader_stop_output_job` | Signal Stop for an existing exact native still job only. |
 | `shader_export_bundle` | Publish an accepted saved .hexshader Bundle with exact Looks and provenance at an optional absolute output_path or the host output default. |
@@ -280,8 +282,8 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 | `shader_copy_revision` | Save an independent copy of one exact retained revision or checkpoint, preserving credits, Looks and resources. |
 | `shader_history_retention` | Preview or compact Shader history. Compact deletes unpinned revision folders and is not recoverable. |
 | `shader_get_project_conventions` | Read bounded Project Shader convention profiles and digest. |
-| `shader_stage_resource` | Stage an exact Render node, complete Sequence range, or absolute local file/folder/ordered frame paths. |
-| `shader_set_resource` | Attach, replace, locate, remove, or change typed settings of one exact Shader input through the native CAS writer. |
+| `shader_stage_resource` | Stage an exact Render node, complete Sequence range, or absolute local file/folder/ordered frame paths. Use `shader_edit_input` instead. |
+| `shader_set_resource` | Attach, replace, locate, remove, or change typed settings of one exact Shader input through the native CAS writer. Use `shader_edit_input` instead. |
 | `shader_get_library_organization` | Read the active Project or My Library folder revision and bounded folder membership for exact moves and remove confirmation. |
 | `shader_organize_library` | Create, rename, remove or move Shader folders/items, including one atomic move-many and native Undo. |
 | `shader_set_tags` | Assign or remove one existing personal Tag for one exact Shader through the native tag registry. |

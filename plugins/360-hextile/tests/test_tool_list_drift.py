@@ -178,6 +178,8 @@ EXPECTED_TOOLS = (
     "get_spot_clone",
     "get_shader_parameters",
     "shader_edit",
+    "find_shader_media",
+    "shader_edit_input",
     "preflight_shader_sequence",
     "inspect_shader_sequence_output",
     "render_shader_sequence",
@@ -328,6 +330,11 @@ def test_open4_annotations_partition() -> None:
     assert "get_shader_parameters" in _READ_ONLY
     assert "shader_edit" in _MUTATING
     assert "shader_edit" not in _DESTRUCTIVE
+    assert "find_shader_media" in _READ_ONLY
+    assert "shader_edit_input" in _MUTATING
+    assert "shader_edit_input" not in _DESTRUCTIVE
+    assert "preflight_shader_sequence" in _MUTATING
+    assert "preflight_shader_sequence" not in _READ_ONLY
     assert "get_shader_update" in _READ_ONLY
     assert "get_shader_doctor" in _READ_ONLY
     assert "request_shader_doctor" in _MUTATING
@@ -482,7 +489,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 190 and len(SHADER_EXTENSION_TOOLS) == 55
+    assert len(TOOLS) == 192 and len(SHADER_EXTENSION_TOOLS) == 55
 
 
 def test_trusted_local_file_contract() -> None:
@@ -1286,7 +1293,7 @@ def test_mcp_tools_list_rpc() -> None:
     assert set(registered["required"]) == {"schema", "shader_id", "request_id", "digest", "lease"}
     assert set(registered["properties"]) == {"schema", "shader_id", "request_id", "digest", "lease", "seen"}
     assert set(edited["required"]) == {"schema", "shader_id", "request_id", "edits"}
-    assert set(edited["properties"]) == {"schema", "shader_id", "request_id", "edits", "lease", "seen",
+    assert set(edited["properties"]) == {"schema", "shader_id", "request_id", "edits", "origin", "lease", "seen",
                                          "expected_working_digest"}
     jsonschema.validate(package, opened)
     jsonschema.validate(package, got)
