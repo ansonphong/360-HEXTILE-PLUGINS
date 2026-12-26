@@ -4213,13 +4213,15 @@ def _valid_shader_connection(result: Any) -> bool:
     required = {"schema", "view", "stack", "connected", "shader", "lease", "commit", "revision", "mcp_enabled"}
     optional = {"name", "writable", "project_context_witness", "studio_surface_id", "agent_open",
                 "saved_base", "next", "preview", "reframe_active_camera_id", "workshops",
-                "range", "selected_range", "range_owner", "units", "provenance",
+                "range", "selected_range", "range_owner", "units", "provenance", "inputs_away",
                 *_TIMELINE_STATE_FIELDS, "timeline_content", "timeline_content_read"}
     if (type(result) is not dict or not required <= set(result) <= required | optional
             or not _current_shader_schema(result) or result["view"] != "shader" or result["stack"] != "v2"
             or type(result["connected"]) is not bool or type(result["mcp_enabled"]) is not bool):
         return False
     if not _valid_shader_read_view(result):
+        return False
+    if "inputs_away" in result and (type(result["inputs_away"]) is not list or not _small_json(result["inputs_away"], 65536)):
         return False
     if "timeline_content_read" in result:
         read = result["timeline_content_read"]
@@ -9374,6 +9376,7 @@ class Client:
                     **({"view": "shader", "include_shader_preview": 1} if view == "shader" else {}),
                     **({"view": "focus"} if view == "focus" else {}),
                 },
+                **({"headers": _SHADER_INPUTS_HEADERS} if view == "shader" else {}),
             )
         except HextileClientError as exc:
             if view == "focus" and exc.kind == "http" and exc.status_code == 422:

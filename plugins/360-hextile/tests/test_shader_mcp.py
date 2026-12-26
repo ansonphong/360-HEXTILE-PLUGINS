@@ -2248,6 +2248,16 @@ def test_asset_state_accepts_the_input_rows_with_actions() -> None:
             _native_read_result(state, kind="state")
 
 
+def test_live_context_carries_the_inputs_that_are_away(monkeypatch) -> None:
+    client, sent = Client("http://127.0.0.1:9"), {}
+    away = [{"input": "input1", "name": "Copper Dunes", "state": "offline", "reason": "The Project was not found."}]
+    result = {"schema": 2, "view": "shader", "stack": "v2", "connected": False, "shader": None, "lease": None,
+              "commit": None, "revision": None, "mcp_enabled": True, "inputs_away": away}
+    monkeypatch.setattr(client, "get_json", lambda path, **kwargs: sent.update(kwargs) or result)
+    assert client.get_live_context(view="shader")["inputs_away"] == away
+    assert sent["headers"] == {"X-Hextile-Shader-Inputs": "1"}
+
+
 def test_shape_mismatch_names_the_side_to_update(monkeypatch) -> None:
     from hextile_mcp import SERVER_VERSION
     client = Client("http://127.0.0.1:9")
