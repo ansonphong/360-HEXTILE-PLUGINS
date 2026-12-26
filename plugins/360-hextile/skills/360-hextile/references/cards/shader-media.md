@@ -47,8 +47,8 @@ the picture of an input the code already reads needs no code edit.
 
 A Render source has a step: `"head"` follows the newest version, or a step id
 pins one version. A Render hit's `versions` holds `head` (the newest version's id) and `steps`, each
-with `id` and `name`, newest first, up to 8. To use one version, copy the hit's
-`source` and set `step` to that id.
+with `id` and `name`, newest first, up to 20, the Source always among them. To
+use one version, copy the hit's `source` and set `step` to that id.
 
 ```json
 {"op":"use","input":"input1","source":{"kind":"render","home":{"project":"11111111-1111-4111-8111-111111111111"},"name":"Milky Way","render_id":"r_milky","step":"<version id>"}}
