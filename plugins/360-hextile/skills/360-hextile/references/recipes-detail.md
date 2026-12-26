@@ -4,7 +4,7 @@ Index with placeholders (`W`, `B`, `S`, `U`, `L`) and the common one-liners: `ge
 
 ## More Shader one-liners
 
-- Attach an image input → `shader_stage_resource` (Shader on screen, else 403 `authority`), then `shader_set_resource` `action:"attach"`, `slot_id:"input1"` with `W` and `B`. `inputs` is a display-order declaration array with `id` (`input1`, `input2`, ...) and frames identified by `index`; staged slot ids and frame indices stay stable. The slot needs no creation step; `shader_edit` create on `["inputs","input1"]` fails. `shader_get_asset_state` with `include:["input_sources"]` then names each image: `render_name` and `name` (for example `Pass 2`) for a render step, also when you staged the file from that render's `graph` folder; the sequence or file name otherwise.
+- Attach or change an image input → `find_shader_media` then `shader_edit_input`; modes, states, GLSL and refusals: card `get_guide(name="shader-media")`; full steps below in "Shader images".
 - Modulator, driver block, control channel or binding → current declarations are arrays edited by id: `create ["modulators","mod_<24 hex>"]` with value `{"id":"mod_<24 hex>","kind":"envelope","alias":"BLAST","name":"Blast","on":true,"control":"blast_press","mode":"oneshot","attack":0.02,"release":0.4,"attack_curve":{"shape":"linear","exponent":1},"release_curve":{"shape":"ease_out","exponent":2},"output_min":0,"output_max":1}` (`["modulators","wave1"]` is 400 `invalid_address`); drivers are one block at `["scene.json","channels","param/<id>","driver"]` (or a preset/timeline member) with `{source, mappings, expression}`; control channels at `["controls","channels","<id>"]` and bindings at `["controls","bindings","<id>"]` with `{"id":..,"control":..,"source":..,"scale":..,"activation":..}` (Recipes I and J). On a Shader with no `controls`, a channel alone is 400 `invalid_value`; send one batch in this order: `set ["controls","camera"]` null; `set ["controls","profile"]` `{"id":"x/1","revision":1,"name":"X"}`; `set ["controls","instructions"]` text; `create` the channel; `create` the binding; `create` the modulator. Retired `label`/`enabled`/`input` modulator fields and `channel` bindings are refused with `unsupported_version`.
 - Change credits → `shader_get_credits {"shader":S,"project_context_witness":W}` (on screen; 403 off screen) for `provenance_hash`, then `shader_propose_credits` with `"apply":true` when the user asked for the change (saved at once, `state:"applied"`; `applied:false` means the user turned that off and it waits on the Credits card). Without `apply` it is a suggestion a person applies. `changes` is ONE operation, each key once:
   `{"text":{"author":"Shane","attribution":"Desert Sand by Shane, https://www.shadertoy.com/view/ld3BzM"},"lineage":{"row":{"author":"Shane","title":"Desert Sand","url":"https://www.shadertoy.com/view/ld3BzM","contribution":"Original scene","relationship":"original","license_status":"unknown","evidence":{"basis":"user_declared","note":"User supplied the URL"}}}}`.
@@ -345,6 +345,68 @@ A saved Curve is `{kind:"360hextile.curve", schema:1, id, name, keys:[{time, val
 
 Format-2 edits use `shader_edit {"schema":2,...}` with canonical member paths and exact fraction times: scene values at `["scene.json","channels","param/<id>","value"]`, driver blocks at `["scene.json","channels","param/<id>","driver"]` (`source`, `mappings` `{id,modulator|control,range|add}`, `expression` `{formula, refs:{token:{modulator|control|value|curve|broken}}}`, refs keys exactly matching formula tokens), range/selection at `["scene.json","range"]` / `["scene.json","selected_range"]` (`{start,end}` fraction strings), clock at `["clock","bpm"|"speed"]` and `["clock","anchor","time"]`, playback at `["playback","fps"]` `[n,d]` and `["playback","loop"]`. Each accepted batch autosaves; read each outcome before rendering. Playback (`shader_control_clock`, `shader_step_frame`) does not save; changing clock, playback or range is a saved edit. Timeline and key edits use the gesture ops in Timelines and keys above; old-format and retired addresses refuse `unsupported_version`.
 
+## Shader images
+
+Two tools: `find_shader_media` (read-only search) and `shader_edit_input` (saves itself). Card: `get_guide(name="shader-media")`. Paths are as the app sees them (`E:\Clips\x.png`, never `/mnt/e/...`). How a picture is used (where it sits, how strong, blended or not) is the person's choice: ask before choosing it. After the edit look (`shader_request_preview`) before saying it is done.
+
+- Orient → `get_live_context {"view":"shader"}` for the Shader on screen, or `shader_get_asset_state {"shader":S}` for any Shader: its `inputs` rows carry `input`, `kind`, `name`, `mode`, `automatic`, `source`, `taken`, `size`, `state` (`current`, `behind`, `offline`, `missing`), `reads` (`yes`, `no`, `unknown`), `actions` and `reason`. No open workspace is needed.
+- Find → `find_shader_media {"words":"Milky Way","kind":"image","where":"here"}`. `kind` is `image`, `sequence`, `video` or `all`; `where` is `here` (this Project), `recent` (recent Projects), or an absolute folder or file path as the app sees it; `words` may be empty. Follow `next_cursor` until null. Each hit carries `source`, `name`, `project`, `kind`, `versions`, `frames`, `fps`, `width`, `height`, `shape`, `created_at`, `usable` and `why_not`. Send a hit's `source` unchanged.
+- Attach or replace → `shader_edit_input {"request_id":U,"shader":S,"edits":[{"op":"use","input":"new:milkyway","source":<hit source>,"mode":"linked"}]}` (`"input":"input1"` for an existing input). `mode` is `copy`, `linked` or `direct`; a new input with no mode is linked with automatic on. The reply returns saved `{changed, revision, commit, digest}`, the next `base`, `inputs` rows, reply lines, `visible`, `how_to_show` and `jobs`. Replacing the picture of an input the code already reads needs no code edit.
+- Show → a new input shows nothing until the GLSL reads it. `how_to_show` carries the line ready to paste: `vec4 color = hxSampleInputN(hx.uv);` for both a 360 image and a flat one (N is the input's number). `hx.uv` has v=0 at the south; the helper flips Y itself, so `hx.mapUv` shows it upside down. To look through a bent or turned direction: `hxSampleInputN(hxDirToUv(direction))` (the app's built-in Warp Source does this). Edit the code with `shader_edit` as usual: read `shader_get_asset_state {"shader":S,"include":["source"]}`, then send the whole `["code"]` map with top-level `lease`:
+  `shader_edit {"schema":2,"shader_id":"<id>","request_id":"<unique>","lease":L,"edits":[{"op":"set","address":["code"],"value":{"source.glsl":"<full file reading hxSampleInput1(hx.uv)>"}}]}`.
+- Look → `shader_request_preview`, then `shader_get_preview` with the same `request_id`, then `shader_release_preview`.
+- Modes and switches → `copy`: saved in the Shader, never changes. `linked`: saved in the Shader and updated from its source; `automatic` true keeps it up to date by itself. `direct`: read from its source, nothing copied; if the source goes, the Shader cannot show it. Stop it updating: `{"op":"automatic","input":"input1","on":false}`. Turn off the link: `{"op":"unlink","input":"input1"}` (it becomes a copy). Update it now: `{"op":"update","input":"input1"}`. Back to a link or another mode: `{"op":"mode","input":"input1","mode":"linked","automatic":true}`.
+- States → `current`; `behind` (a newer version is ready); `offline` (linked, the original is not found, the saved picture is still shown); `missing` (direct, the original is not found, nothing to show).
+- Videos and sequences → `find_shader_media` lists them, but `usable` is false with `why_not` `clips_not_ready`. Say plainly that they are not available through this tool yet. Do not describe range, time, clips or proxies.
+- Seen and lost replies → an image change is refused when that input changed since you last read it (`input_changed`) or you never read it (`seen_needed`): `now` shows it as it is. Read it, decide again, send it again with a new `request_id`. A lost reply: send the same `request_id` again.
+- Refusals → `code`, `message`, `next_step` and `now`; one line each in the card `shader-media`: `input_changed`, `seen_needed`, `slot_missing`, `invalid_edit`, `invalid_source`, `not_linked`, `shape_differs`, `lease_required`, `read_only`, `clips_not_ready`, `request_conflict`, `project_question`, `project_moved`, `project_is_copy`, `project_needs_opening`.
+
+Copyable calls (a fresh UUIDv4 each time; `S` is `{"origin":"user","shaderId":"<id>"}`):
+
+```json
+{"request_id":"7e720fa5-192b-47da-a705-ab3b5ddc979e","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"use","input":"new:milkyway","source":{"kind":"render","home":{"project":"11111111-1111-4111-8111-111111111111"},"name":"Milky Way","render_id":"r_milky","step":"head"},"mode":"linked"}]}
+{"request_id":"1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"use","input":"input1","source":{"kind":"render","home":{"project":"11111111-1111-4111-8111-111111111111"},"name":"Milky Way","render_id":"r_milky","step":"node-1234abcd"}}]}
+{"request_id":"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"use","input":"input1","source":{"kind":"render","home":{"project":"11111111-1111-4111-8111-111111111111"},"name":"Copper Dunes","render_id":"r_dunes","step":"head"}}]}
+{"request_id":"0b5e4f0a-8f6b-4c7a-9a51-3a4d5c6e7f80","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"automatic","input":"input1","on":false}]}
+{"request_id":"3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"unlink","input":"input1"}]}
+{"request_id":"4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f80","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"update","input":"input1"}]}
+{"request_id":"5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8091","shader":{"origin":"user","shaderId":"aurora"},"edits":[{"op":"mode","input":"input1","mode":"linked","automatic":true}]}
+{"request_id":"6f1d2c3b-4a59-4e6f-8b7a-9c0d1e2f3a4b","shader":{"origin":"user","shaderId":"aurora"},"locate":{"input":"input1","path":"D:\\media\\sky.png"}}
+```
+
+### 1. Use my Milky Way render in this Shader
+
+1. Find: `find_shader_media {"words":"Milky Way","kind":"image","where":"here"}` (`where` `"recent"` or an absolute folder as the app sees it when the render is elsewhere). Take the hit's `source` unchanged.
+2. Attach: `shader_edit_input {"request_id":U,"shader":S,"edits":[{"op":"use","input":"new:milkyway","source":<hit source>,"mode":"linked"}]}`. A new input with no mode is linked with automatic on. The reply's `inputs[0]` is `input1` with `reads:"no"` when the code does not read it yet.
+3. Show and look (only when `reads` is `"no"`): paste `how_to_show.example` (`vec4 color = hxSampleInput1(hx.uv);`) into the GLSL with `shader_edit` as above, then `shader_request_preview` → `shader_get_preview` (same `request_id`) → `shader_release_preview`.
+
+### 2. Use the Source version instead of HEAD
+
+1. Find: `find_shader_media {"words":"Milky Way","kind":"image","where":"here"}`. A Render hit's `source` has `"step":"head"`, which follows the newest version; its `versions` lists the versions (the newest is `{"step":"head"}` and each pinned version has its own id).
+2. Pin it: copy the hit's `source` and set `step` to the version's id, then `shader_edit_input {"request_id":U,"shader":S,"edits":[{"op":"use","input":"input1","source":{<hit source with "step":"<version id>">}}]}`.
+3. No code edit when the code already reads `input1`; look with `shader_request_preview`.
+
+### 3. Swap it for Copper Dunes from my Dome Show Project
+
+1. Find in that Project: `find_shader_media {"words":"Copper Dunes","kind":"image","where":"<absolute folder of the Project as the app sees it>"}` (`where:"recent"` also searches recent Projects). Take the hit's `source` unchanged.
+2. Replace: `shader_edit_input {"request_id":U,"shader":S,"edits":[{"op":"use","input":"input1","source":<hit source>}]}`. Replacing the picture of an input the code already reads needs no code edit.
+3. Look: `shader_request_preview`.
+
+### 4. Stop it updating, or turn off the link
+
+Send one `shader_edit_input {"request_id":U,"shader":S,"edits":[...]}`:
+
+- Stop it updating → `{"op":"automatic","input":"input1","on":false}`.
+- Turn off the link → `{"op":"unlink","input":"input1"}` (it becomes a copy, saved in the Shader).
+- Update it now → `{"op":"update","input":"input1"}`.
+- Back to a link or another mode → `{"op":"mode","input":"input1","mode":"linked","automatic":true}`.
+
+### 12. Why does it say offline?
+
+1. Read: `shader_get_asset_state {"shader":S}`. Each input row carries `state`, `reason` and `actions`. `offline`: linked, the original is not found, and the saved picture is still shown. `missing`: direct, the original is not found, and there is nothing to show. Other states: `current`, `behind` (a newer version is ready). Video and sequence inputs answer `clips_not_ready`: say plainly that they are not available through this tool yet.
+2. The folder or file moved: ask the person where it is, then send `shader_edit_input {"request_id":U,"shader":S,"locate":{"input":"input1","path":"E:\\<path the person gave>"}}` on its own. It repairs the place for every Shader. Never guess a folder.
+3. If the source is gone for good: keep the saved picture as a copy with `{"op":"unlink","input":"input1"}` (linked inputs), or `use` another hit.
+
 ## Shader Audio
 
 Audio turns a sound, MIDI, CSV or label file into signals that drive a saved Shader. Use the tools only when the running APP's `get_capabilities` has `audio_signals` with `contract` `audio-signals/1` and `available:true` and the host's `tools/list` shows them; a source checkout does not activate an installed host. `audio_signals` also lists `operations.tools`, `edit_commands`, `bounds`, `read_budgets`, `resources` and `supported_track_limit`.
@@ -388,7 +450,7 @@ an uncertain submission must be recovered by its original sequence ID/key.
 {"shader_ref":{"origin":"project","id":"aurora"},"project_context_witness":"project-witness","working_revision":2,"document_hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source_hash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","resource_manifest_hash":null,"selected_resource_frames":[],"idempotency_key":"aurora-direct-001","name":"Aurora direct","frame_rate":{"num":24,"den":1},"frame_count":48,"start_time":{"num":"0","den":"1"},"end_time":{"num":"2","den":"1"},"width":2048,"height":1024,"seed":7,"supersampling":1.25,"output":{"projection":"equirectangular","pan":0,"tilt":0,"roll":0},"folder_export":{"destination_folder":"D:\\Renders\\Aurora","format":"JPG","quality_if_jpg":90}}
 ```
 
-Fields: `shader_ref` is `{"origin":"user","id":"<shaderId>"}` (the same `origin` and id as `S`); `working_revision`, `document_hash` and `source_hash` are the Shader's `base` fields: send them flat or as one nested `base` object (from `shader_get_asset_state` or the last write reply); `resource_manifest_hash` is null unless the Shader has staged resources. `frame_count` = fps × seconds (24 fps for 1 s = 24, with `end_time` `{"num":"1","den":"1"}`); `idempotency_key` is any new unique string. PNG frames: `"folder_export":{"destination_folder":"<existing abs folder>","format":"PNG","quality_if_jpg":null}`.
+Fields: `shader_ref` is `{"origin":"user","id":"<shaderId>"}` (the same `origin` and id as `S`); `working_revision`, `document_hash` and `source_hash` are the Shader's `base` fields: send them flat or as one nested `base` object (from `shader_get_asset_state` or the last write reply); `resource_manifest_hash` is null unless the Shader has image inputs. `frame_count` = fps × seconds (24 fps for 1 s = 24, with `end_time` `{"num":"1","den":"1"}`); `idempotency_key` is any new unique string. PNG frames: `"folder_export":{"destination_folder":"<existing abs folder>","format":"PNG","quality_if_jpg":null}`.
 
 `preflight_shader_sequence` returns the known ID/request hash before admission;
 `render_shader_sequence` uses that exact body/key. Poll `get_shader_sequence` for
