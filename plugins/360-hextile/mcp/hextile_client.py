@@ -1933,7 +1933,7 @@ def _refusal_names(names: Any) -> str:
 
 
 def _closed_argument_error(label: str, args: Mapping[str, Any], required: set[str], optional: set[str],
-                           *, next_step: Optional[str] = None) -> None:
+                           *, next_step: Optional[str] = None, name_allowed: bool = False) -> None:
     """Name the missing and unknown fields on a closed argument object."""
     if not isinstance(args, Mapping):
         raise HextileClientError(f"{label}: arguments must be an object", status_code=422, kind="other",
@@ -1946,6 +1946,8 @@ def _closed_argument_error(label: str, args: Mapping[str, Any], required: set[st
             parts.append("missing " + _refusal_names(missing))
         if unknown:
             parts.append("unknown " + _refusal_names(unknown))
+            if name_allowed:
+                parts.append("it takes " + ", ".join(sorted(required | set(optional))))
         hint = " (" + _BASE_REQUIRED + ")" if "base" in missing else ""
         code = "invalid_arguments" if next_step else None
         raise HextileClientError(label + ": " + "; ".join(parts) + hint, status_code=422, kind="other",
@@ -1953,7 +1955,7 @@ def _closed_argument_error(label: str, args: Mapping[str, Any], required: set[st
 
 
 def _native_read_args(args: Mapping[str, Any], required: set[str], optional: set[str] = frozenset()) -> None:
-    _closed_argument_error("Expected closed Shader read arguments", args, required, set(optional))
+    _closed_argument_error("Expected closed Shader read arguments", args, required, set(optional), name_allowed=True)
     # Asset discovery may omit the witness; every other read still requires it.
     if "project_context_witness" in required or "project_context_witness" in args:
         witness = args.get("project_context_witness")
@@ -8653,7 +8655,8 @@ class Client:
         except HextileClientError as exc:
             _raise_shader_input_refusal(exc)
             raise
-        if type(result) is not dict or set(result) != {"hits", "next_cursor", "total", "skipped"}:
+        if (type(result) is not dict or set(result) - {"next_step"} != {"hits", "next_cursor", "total", "skipped"}
+                or type(result.get("next_step", {})) is not dict):
             raise HextileClientError("Invalid media search result", kind="other")
         hits = result["hits"]
         if (type(hits) is not list or len(hits) > 100

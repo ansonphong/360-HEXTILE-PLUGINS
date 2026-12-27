@@ -13,7 +13,8 @@ Three tools:
   `height`, `shape`, `created_at`, `usable` and `why_not`. A video file also has
   `bytes` and `copy_bytes`: tell the person the size before copying a big one,
   or use mode `direct`, which copies nothing. Pass a hit's `source` unchanged to
-  `shader_edit_input()`. Follow `next_cursor` for more.
+  `shader_edit_input()`. Follow `next_cursor` for more. A plain folder of
+  pictures answers with `next_step`: the call that makes it one sequence.
 - `register_sequence_folder()` makes a folder of finished pictures a sequence of
   the open Project, with no model and no processing. Pass `folder_path`, and
   `name`, `frame_rate` `{num, den}` and `files` when the person gave them. Ask
