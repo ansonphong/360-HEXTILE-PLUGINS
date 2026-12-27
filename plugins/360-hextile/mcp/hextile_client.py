@@ -4180,6 +4180,11 @@ def validate_shader_sequence_request(body: Mapping[str, Any], *, allow_short: bo
         refuse()
     mode = body.get("publication_mode")
     folder = body.get("folder_export")
+    if mode is None and folder is None:
+        raise HextileClientError(
+            "Say where the frames go: folder_export {destination_folder, format, quality_if_jpg}. Ask the person for "
+            "the folder when they did not name one. publication_mode \"deferred\" keeps the frames in the app instead.",
+            kind="other", status_code=422)
     if (mode not in (None, "deferred")
             or (mode == "deferred") != (folder is None)
             or (folder is not None and not _shader_folder_intent(folder))):
