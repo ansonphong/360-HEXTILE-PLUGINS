@@ -202,6 +202,86 @@ def test_manifest_limits_listed_and_served_cards(card_env: tuple[Path, Path]) ->
     assert sorted(load_guide("")["cards"]) == ["changed", "named", "unnamed"]
 
 
+
+def test_shader_media_card_covers_clips_range_time_and_mistakes() -> None:
+    card = load_guide("shader-media")
+    text = card["markdown"]
+    assert len(text.encode("utf-8")) <= hextile_mcp._CARD_MAX_BYTES
+    for phrase in (
+        "register_sequence_folder()",
+        "sequence is always linked",
+        "copy_bytes",
+        'copy: "status"',
+        '{"op":"range"',
+        '{"op":"time"',
+        "the first is 0 and both",
+        "ends are included",
+        "seconds, never 0 to 1",
+        "two different times",
+        "sequence_sample",
+        "mix(hxSampleInput1(hx.uv), hxSampleInput2(hx.uv), amount)",
+        'get_guide(name="shader-cookbook")',
+    ):
+        assert phrase in text, phrase
+    for code in ("clip_unreadable", "needs_step_3", "not_a_clip", "outside_clip", "outside_range",
+                 "range_order", "no_modes", "no_space", "copy_unknown", "use_windows_path"):
+        assert f"`{code}`" in text, code
+    assert "clips_not_ready" not in text and "proxies" not in text.lower()
+
+
+def test_cookbook_mixing_example_and_recipes_validate() -> None:
+    import jsonschema
+    from hextile_mcp import SHADER_EXTENSION_TOOLS, TOOLS
+
+    cookbook = load_guide("shader-cookbook", detail=True)["markdown"]
+    assert "## Using clips in a shader" in cookbook
+    assert "mix(hxSampleInput1(hx.uv), hxSampleInput2(hx.uv), amount)" in cookbook
+    assert "person's choice" in cookbook
+    recipes = load_guide("recipes")["markdown"]
+    for phrase in ("Put this video in the Shader", "Use frames 100 to 400 of my Ink Flow sequence",
+                   "Use this folder of JPGs", "Start it at 10 seconds", "Render it to a finished sequence",
+                   "backwards at half speed is not there yet"):
+        assert phrase in recipes, phrase
+    detail = load_guide("recipes-detail")["markdown"]
+    for phrase in ("### 5. Put this video in the Shader",
+                   "### 6. Use frames 100 to 400 of my Ink Flow sequence and loop it",
+                   "### 7. Start it at 10 seconds",
+                   "### 11. Render it to a finished sequence",
+                   "needs_step_3", "clip_unreadable"):
+        assert phrase in detail, phrase
+    assert "clips_not_ready" not in detail
+    schemas = {tool["name"]: tool["inputSchema"] for tool in (*TOOLS, *SHADER_EXTENSION_TOOLS)}
+    import json, re
+    section = detail.split("## Shader images", 1)[1].split("\n## ", 1)[0]
+    lines = [line for line in section.splitlines() if line.startswith('{"request_id"')]
+    assert len(lines) == 12
+    card = load_guide("shader-media")["markdown"]
+    blocks = re.findall(r"```json\n(.*?)```", card, re.S)
+    lines = [line for block in blocks for line in block.splitlines() if line.strip()]
+    assert len(lines) >= 8
+    for line in lines:
+        if "<version id>" in line:
+            continue
+        payload = json.loads(line)
+        if "copy" in payload:
+            jsonschema.validate(payload, schemas["shader_edit_input"])
+        else:
+            jsonschema.validate({"request_id": "7e720fa5-192b-47da-a705-ab3b5ddc979e",
+                                 "shader": {"origin": "user", "shaderId": "aurora"},
+                                 "edits": [payload]}, schemas["shader_edit_input"])
+    checked = 0
+    for tool, payload in re.findall(r"`([a-z_]+) (\{[^`]*\})`", section):
+        if tool not in schemas or "<" in payload:
+            continue
+        try:
+            obj = json.loads(payload)
+        except ValueError:
+            continue
+        jsonschema.validate(obj, schemas[tool])
+        checked += 1
+    assert checked >= 6
+
+
 def test_real_cards_are_well_formed() -> None:
     root = hextile_mcp._CARD_ROOT
     if not root.is_dir():

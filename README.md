@@ -177,7 +177,7 @@ Skip any step for something you never installed. Start a new host session afterw
 
 ## All tools
 
-### `hextile` MCP server — 247 tools
+### `hextile` MCP server — 248 tools
 
 Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forwards to the running 360 Hextile app on `127.0.0.1:8000`, except `get_guide`, which reads the bundled guides. Full argument schemas come from the host's `tools/list`.
 
@@ -238,17 +238,18 @@ Every tool the bundled `hextile` MCP proxy lists, grouped by area. Each one forw
 </details>
 
 <details>
-<summary><strong>Shader</strong> (62)</summary>
+<summary><strong>Shader</strong> (63)</summary>
 
 | Tool | What it does |
 |:--|:--|
 | `get_shader_parameters` | Read exposed controls on the mounted Shader without including source. |
 | `shader_edit` | Edit one Shader package. Each edit is set, create, reshape or delete on one address. Optional origin names the shelf. Send seen for a unit a human has edited. |
-| `find_shader_media` | Find an image, sequence or video for a Shader input; read-only, returns hits with source and why_not. |
-| `shader_edit_input` | Attach, replace, locate, remove or change the settings of a Shader input; saves itself and returns the next base. |
-| `preflight_shader_sequence` | Check a confirmed saved Shader revision and exact rational native interval without queuing; may first save automatic input updates. |
+| `find_shader_media` | Find an image, sequence or video for a Shader input; read-only, returns hits with source, why_not and copy_bytes for video files. |
+| `register_sequence_folder` | Make a folder of finished pictures a sequence of the open Project, without a model or processing; writes one small file there and returns a ready source. |
+| `shader_edit_input` | Attach, replace, locate, remove or change the settings, range or time of a Shader input; follow or cancel a video copy; saves itself and returns the next base. |
+| `preflight_shader_sequence` | Check a saved Shader revision and exact rational native interval without queuing; may fill saved hashes, witness and key and return the ready `request`; may first save automatic input updates. |
 | `inspect_shader_sequence_output` | Inspect one selected Shader destination with metadata only. |
-| `render_shader_sequence` | Queue only the exact saved Shader request already preflighted, with its caller-known idempotency_key and confirmed revision. |
+| `render_shader_sequence` | Queue only the preflight answer's `request` unchanged, with its idempotency_key and confirmed revision. |
 | `get_shader_sequence` | Read a source-free and path-free Shader sequence status by the caller-known ID, including soundtrack companions. |
 | `control_shader_sequence` | Stop the observed run_id, resume an admitted native job, or Continue the exact inspected request and fingerprint. retry_companions rewrites only the soundtrack files from the frozen Audio. |
 | `preflight_shader_sequence_export` | Check verified native masters and an explicitly chosen existing local destination folder. |

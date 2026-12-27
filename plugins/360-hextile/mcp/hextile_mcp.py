@@ -193,6 +193,7 @@ TOOL_NAMES = (
     "shader_edit",
     "find_shader_media",
     "shader_edit_input",
+    "register_sequence_folder",
     "preflight_shader_sequence",
     "inspect_shader_sequence_output",
     "render_shader_sequence",
@@ -447,6 +448,7 @@ _MUTATING = frozenset(
         "clone_spot",
         "shader_edit",
         "shader_edit_input",
+        "register_sequence_folder",
         "preflight_shader_sequence",
         "render_shader_sequence",
         "control_shader_sequence",
@@ -1066,7 +1068,6 @@ _PACKAGE_EDIT = {"oneOf": [
 ]}
 
 # Shader input edits and media search (shader_edit_input, find_shader_media).
-# range and time are not offered yet; the app refuses clips_not_ready.
 _SHADER_INPUT_REF = {"type": "string", "pattern": r"^(?:input[1-9][0-9]{0,5}|new:[^\x00-\x1f]{1,64})$"}
 _SHADER_INPUT_SLOT = {"type": "string", "pattern": r"^input[1-9][0-9]{0,5}$"}
 _SHADER_INPUT_SOURCE = {"type": "object", "description": "A hit's source from find_shader_media, unchanged."}
@@ -1075,6 +1076,20 @@ _SHADER_INPUT_RESOLUTION = {"enum": ["full", "4k", "8k", "12k", "16k"]}
 _SHADER_INPUT_PROJECTION = {"enum": ["equirectangular", "flat"]}
 _SHADER_INPUT_FILTER = {"enum": ["linear", "nearest", "mipmap"]}
 _SHADER_INPUT_EDGE = {"enum": ["clamp", "repeat"]}
+_SHADER_INPUT_PLACE = {"oneOf": [
+    _shader_closed({"seconds": {"type": "number", "minimum": 0}}),
+    _shader_closed({"frame": {"type": "integer", "minimum": 0}}),
+]}
+_SHADER_INPUT_RANGE_END = {"oneOf": [_SHADER_INPUT_PLACE, {"type": "null"}]}
+_SHADER_INPUT_RANGE = _shader_closed(
+    {"op": {"const": "range"}, "input": _SHADER_INPUT_REF,
+     "in": _SHADER_INPUT_RANGE_END, "out": _SHADER_INPUT_RANGE_END}, ("in", "out"))
+_SHADER_INPUT_RANGE["anyOf"] = [{"required": ["in"]}, {"required": ["out"]}]
+_SHADER_INPUT_TIME_PLAY = _shader_closed(
+    {"op": {"const": "time"}, "input": _SHADER_INPUT_REF, "mode": {"const": "play"},
+     "speed": {"type": "number", "exclusiveMinimum": 0}, "end": {"enum": ["loop", "hold"]}}, ("speed", "end"))
+_SHADER_INPUT_TIME_HOLD = _shader_closed(
+    {"op": {"const": "time"}, "input": _SHADER_INPUT_REF, "mode": {"const": "hold"}, "at": _SHADER_INPUT_PLACE})
 _SHADER_INPUT_EDIT = {"oneOf": [
     _shader_closed({"op": {"const": "use"}, "input": _SHADER_INPUT_REF, "source": _SHADER_INPUT_SOURCE,
                     "mode": _SHADER_INPUT_MODE, "automatic": _SHADER_BOOL,
@@ -1089,6 +1104,9 @@ _SHADER_INPUT_EDIT = {"oneOf": [
                     "filter": _SHADER_INPUT_FILTER, "edge_u": _SHADER_INPUT_EDGE, "edge_v": _SHADER_INPUT_EDGE},
                    ("filter", "edge_u", "edge_v")),
     _shader_closed({"op": {"const": "remove"}, "input": _SHADER_INPUT_REF}),
+    _SHADER_INPUT_RANGE,
+    _SHADER_INPUT_TIME_PLAY,
+    _SHADER_INPUT_TIME_HOLD,
 ]}
 _SHADER_INPUT_LOCATE = _shader_closed({"input": _SHADER_INPUT_SLOT, "path": {
     **_ABS_PATH, "pattern": r"^(?:[A-Za-z]:[\\/]|\\\\|/)"}})
@@ -1662,6 +1680,23 @@ _SHADER_SEQUENCE_REQUEST["allOf"] = [
             {"if": {"properties": {"folder_export": {"properties": {"format": {"const": "PNG"}}}}},
              "then": {"properties": {"raster_policy": _SHADER_RASTER_PNG}},
              "else": {"properties": {"raster_policy": _SHADER_RASTER_PROCESSING}}}]}},
+]
+_SHADER_SEQUENCE_PREFLIGHT = _shader_closed({
+    **_SHADER_SEQUENCE_REQUEST["properties"],
+    "shader": _shader_closed({
+        "origin": {"enum": ["builtin", "user", "project"]},
+        "shaderId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}}),
+}, ("resource_manifest_hash", "selected_resource_frames", "supersampling", "folder_export", "publication_mode",
+    "input_capture_id", "raster_policy", "render_route", "saved_sequence", "video",
+    "base", "working_revision", "document_hash", "source_hash", "shader_ref",
+    "project_context_witness", "idempotency_key", "shader",
+    "frame_rate", "frame_count", "start_time", "end_time", "scope", "timeline_id"))
+_SHADER_SEQUENCE_PREFLIGHT["allOf"] = [
+    {"oneOf": [
+        {"required": ["shader"], "not": {"required": ["shader_ref"]}},
+        {"required": ["shader_ref"], "not": {"required": ["shader"]}},
+    ]},
+    *_SHADER_SEQUENCE_REQUEST["allOf"][1:],
 ]
 _SHADER_SEQUENCE_ID = {"type": "string", "pattern": r"^seq_[0-9a-f]{32}$"}
 _SHADER_ATTEMPT_ID = {"type": "string", "pattern": r"^attempt_[0-9a-f]{32}$"}
@@ -3624,24 +3659,36 @@ TOOLS: list[dict[str, Any]] = [
         ["schema", "shader_id", "request_id", "edits"]),
     {"name": "preflight_shader_sequence",
      "description": "Use to check a Shader video render (sequence) before queueing it. Pass the saved Shader "
-                    "(shader_ref), project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
-                    "and base {kind, working_revision, document_hash, source_hash} (from shader_get_asset_state or a write "
-                    "reply; the flat working_revision/document_hash/source_hash fields also work), plus "
-                    "idempotency_key, name, width, height, seed and output. Give explicit timing "
+                    "(shader_ref) or shader {origin, shaderId}; the four saved hashes (working_revision, document_hash, "
+                    "source_hash, resource_manifest_hash, or base {kind, working_revision, document_hash, source_hash}), "
+                    "the witness (project_context_witness, from get_live_context(view=\"shader\")) and the "
+                    "idempotency key may be left out: preflight fills them from the saved Shader, on screen or not. "
+                    "Also pass name, width, height, seed and output. Give explicit timing "
                     "(start_time, end_time, frame_rate, frame_count as exact fractions) or scope whole/selected with "
                     "optional timeline_id and omit timing; preflight then returns scope, timeline_id and the resolved "
-                    "schedule. Returns a deterministic sequence_id and request_hash; keep them to "
-                    "recover a lost render reply. PNG/JPG/EXR direct output uses folder_export (destination_folder is "
-                    "the sequence folder); deferred output keeps a managed master. supersampling is at least 1 "
-                    "(window presets 1, 1.5, 2). Viewer - High precision sequences are EXR. Absent render_route is "
-                    "native. Reports native CPU source checks and the host-qualified route and codec choices for this request. "
-                    "Reframe output {projection:\"reframe\", camera_id (from shader_get_asset_state reframe_cameras), "
-                    "width, height (even, 2-16384, equal to the outer width/height), fit} reports reframe "
-                    "(first_pose, output_fov_range, source, softness: set when the source was capped and the frames are softer); "
-                    "Reframe can export MP4 like other projections. It may first save automatic input updates: the reply then adds "
-                    "inputs_updated [{id, name, version}] and inputs_failed [{id, reason, message}]; pass them to the user. "
-                    "Queues nothing.",
-     "inputSchema": _SHADER_SEQUENCE_REQUEST,
+                    "schedule. The answer's request is sent unchanged to render_shader_sequence. A short form may "
+                    "leave out the four saved hashes, the witness and the idempotency key and send shader "
+                    "{origin, shaderId}. Returns a "
+                    "deterministic sequence_id and request_hash; keep them to recover a lost render reply. PNG/JPG/EXR "
+                    "direct output uses folder_export (destination_folder is the sequence folder); deferred output keeps "
+                    "a managed master. supersampling is at least 1 (window presets 1, 1.5, 2). Viewer - High precision "
+                    "sequences are EXR. Absent render_route is native. Reports native CPU source checks and the "
+                    "host-qualified route and codec choices for this request. Reframe output {projection:\"reframe\", "
+                    "camera_id (from shader_get_asset_state reframe_cameras), width, height (even, 2-16384, equal to the "
+                    "outer width/height), fit} reports reframe (first_pose, output_fov_range, source, softness: set when "
+                    "the source was capped and the frames are softer); Reframe can export MP4 like other projections. It "
+                    "may first save automatic input updates: the reply then adds inputs_updated [{id, name, version}] and "
+                    "inputs_failed [{id, reason, message}]; pass them to the user. Queues nothing. "
+                    "Short form: shader {origin, shaderId}; the saved hashes, witness and idempotency key may be left out. "
+                    "Example: {\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},\"name\":\"walk\","
+                    "\"width\":1024,\"height\":512,\"seed\":0,\"frame_rate\":{\"num\":24,\"den\":1},"
+                    "\"frame_count\":48,\"start_time\":{\"num\":\"0\",\"den\":\"1\"},"
+                    "\"end_time\":{\"num\":\"2\",\"den\":\"1\"},\"output\":{\"projection\":\"equirectangular\","
+                    "\"pan\":0,\"tilt\":0,\"roll\":0},\"folder_export\":{\"destination_folder\":\"E:\\\\Out\\\\walk\","
+                    "\"format\":\"PNG\",\"quality_if_jpg\":null}}. Common mistakes: sending base fields you did not "
+                    "read; waiting without using wait_s 25; building the render request by hand instead of sending the "
+                    "answer's request unchanged.",
+     "inputSchema": _SHADER_SEQUENCE_PREFLIGHT,
      "annotations": _annotations("preflight_shader_sequence")},
     {"name": "inspect_shader_sequence_output",
      "description": "Use to inspect a chosen output folder for a Shader sequence (metadata only). Pass request. "
@@ -3649,12 +3696,15 @@ TOOLS: list[dict[str, Any]] = [
                     "what actions are possible. Continue needs the same request and fingerprint.",
      "inputSchema": _SHADER_INSPECT, "annotations": _annotations("inspect_shader_sequence_output")},
     {"name": "render_shader_sequence",
-     "description": "Use to queue the Shader sequence you already preflighted, with the same arguments (base or the "
-                    "flat hashes) and the same idempotency_key and confirmed revision. Scope requests keep scope, "
-                    "timeline_id and the preflighted schedule (omit explicit timing). Direct output uses its folder and encoding. After a lost "
-                    "reply call get_shader_sequence with the known sequence_id and compare request_hash; a 404 is "
-                    "unknown, never repost blindly. The agent does not produce frames: the open Workshop does when a "
-                    "WebGL route is used.",
+     "description": "Use to queue the Shader sequence you already preflighted. Use the request that "
+                    "preflight_shader_sequence returned: the answer's request is sent unchanged to "
+                    "render_shader_sequence, with the saved hashes, witness and idempotency_key it carries. Preflight "
+                    "may leave out the four saved hashes, the witness and the idempotency key and send shader "
+                    "{origin, shaderId}. Do not rebuild the request or send a new key. Scope requests keep scope, "
+                    "timeline_id and the preflighted schedule (omit explicit timing). Direct output uses its folder and "
+                    "encoding. After a lost reply call get_shader_sequence with the known sequence_id and compare "
+                    "request_hash; a 404 is unknown, never repost blindly. The agent does not produce frames: the open "
+                    "Workshop does when a WebGL route is used.",
      "inputSchema": _SHADER_SEQUENCE_REQUEST,
      "annotations": _annotations("render_shader_sequence")},
     _tool_def("get_shader_sequence",
@@ -3971,7 +4021,9 @@ _SHADER_MEDIA_TOOLS = [
         "video or all) and where: here (this Project, then the recent ones if no name matches), recent, or an "
         "absolute folder or file path as the app sees it. Returns hits with source, name, project, kind, versions, frames, fps, width, height, shape, "
         "created_at, usable and why_not {code, message} or null; pass a hit's source unchanged to "
-        "shader_edit_input. Follow next_cursor for more; total counts the matches; skipped names folders that could not be read. "
+        "shader_edit_input. A video file hit also has bytes and copy_bytes: tell the person the size before "
+        "copying a big one, or use mode direct, which copies nothing. Follow next_cursor for more; total counts "
+        "the matches; skipped names folders that could not be read. "
         "Example: {\"words\":\"clouds\",\"kind\":\"image\",\"where\":\"here\"}. "
         "Common mistakes: sending a /mnt/e/... path (the app wants E:\\...), guessing a name instead of "
         "searching, or using a hit whose usable is false (read why_not).",
@@ -3983,27 +4035,54 @@ _SHADER_MEDIA_TOOLS = [
          "cursor": {"type": "string", "minLength": 1, "maxLength": 4096}},
         ["words", "kind", "where"]),
     _tool_def("shader_edit_input",
-        "Use to attach, replace, locate, remove or change the settings of a Shader's image, video or sequence "
-        "inputs. Saves itself; returns saved {changed, revision, commit, digest}, the next base, inputs rows "
-        "(input, kind, name, mode, automatic, source, taken, size, settings, state, reads), reply sentences, visible, "
+        "Use to attach, replace, locate, remove or change the settings, range or time of a Shader's image, video "
+        "or sequence inputs. Saves itself; returns saved {changed, revision, commit, digest}, the next base, "
+        "inputs rows (input, kind, name, mode, automatic, source, taken, size, settings, state, reads, and for "
+        "a video or sequence clip also clip, range and time in frames and seconds), reply sentences, visible, "
         "how_to_show and jobs. Pass a fresh UUID request_id, shader {origin, shaderId}, and one form: "
-        "edits (1 to 16) or locate {input, path}. Edits are closed objects; input is input1, input2 ... or "
+        "edits (1 to 16), locate {input, path}, or copy \"status\" or copy \"cancel\" with the request_id of "
+        "the edit that copies a video. Edits are closed objects; input is input1, input2 ... or "
         "new:<name> to make a new one: {op:\"use\", input, source, mode?, automatic?, resolution?, projection?} (source is a hit's "
-        "source from find_shader_media; a new input without a mode is a linked copy that updates by itself), {op:\"mode\", input, mode, automatic?} (copy, linked or direct), "
+        "source from find_shader_media; a new input without a mode is a linked copy that updates by itself; a "
+        "sequence is always linked and takes no mode or automatic), {op:\"mode\", input, mode, automatic?} (copy, linked or direct), "
         "{op:\"automatic\", input, on}, {op:\"update\", input}, {op:\"unlink\", input}, {op:\"settings\", input, "
-        "filter?, edge_u?, edge_v?}, {op:\"remove\", input}. For another size or shape send use again with resolution or projection. range and time are not "
-        "offered yet. locate takes an absolute folder or file path as the app sees it. replace and remove keep "
-        "an earlier version in history. A refusal carries code, message, next_step ({tool, arguments}, {ask}, "
-        "{do} or null) and now (that input as it is). shader_get_asset_state shows the inputs and the actions "
-        "that make sense now. Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
+        "filter?, edge_u?, edge_v?}, {op:\"range\", input, in?, out?} (each end is {\"seconds\": number} or "
+        "{\"frame\": whole number}, or null for the clip's own end; a frame is the picture's position in the "
+        "clip, first is 0, both ends included), {op:\"time\", input, mode, speed?, end?, at?} (mode play: speed "
+        "above 0 and end loop or hold; mode hold: at one picture), {op:\"remove\", input}. Playing backwards and "
+        "time from a parameter are not there yet (needs_step_3). A copied video is not saved at once: the first "
+        "reply has jobs; ask with copy \"status\" until copy.state is saved. For another size or shape send use "
+        "again with resolution or projection. locate takes an absolute folder or file path as the app sees it. "
+        "replace and remove keep an earlier version in history. A refusal carries code, message, next_step "
+        "({tool, arguments}, {ask}, {do} or null) and now (that input as it is). shader_get_asset_state shows "
+        "the inputs and the actions that make sense now. Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
         "\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},\"edits\":[{\"op\":\"use\",\"input\":"
         "\"input1\",\"source\":{\"kind\":\"file\",\"home\":\"file\",\"name\":\"sky.png\",\"file\":{\"path\":\"D:\\\\media\\\\sky.png\"}}}]}. Common mistakes: saying done without a code edit "
-        "or without looking at the result; choosing the look for the person; sending /mnt/e/... (the app wants "
-        "E:\\...).",
+        "or without looking at the result; for a clip saying done without looking at two different times; "
+        "giving a time or range as 0 to 1 instead of seconds; choosing the look for the person; sending /mnt/e/... "
+        "(the app wants E:\\...).",
         {"request_id": _NATIVE_SHADER_REQUEST_ID, "shader": _NATIVE_SHADER_REF,
          "edits": {"type": "array", "minItems": 1, "maxItems": 16, "items": _SHADER_INPUT_EDIT},
-         "locate": _SHADER_INPUT_LOCATE},
+         "locate": _SHADER_INPUT_LOCATE,
+         "copy": {"enum": ["status", "cancel"],
+                  "description": "Follow or stop the video copy of an earlier edit; request_id is that edit's."}},
         ["request_id", "shader"]),
+    _tool_def("register_sequence_folder",
+        "Use to make a folder of finished pictures a sequence of the open Project, with no model and no "
+        "processing. It writes one small file (.hextile/sequence.json) in that folder and changes no image: "
+        "say so to the person. Ask for the frame rate when the person did not give it. Returns a ready source "
+        "for shader_edit_input, plus name, frames, fps, seconds, width, height, written and reply. "
+        "Example: {\"folder_path\":\"E:\\\\Shots\\\\walk\",\"name\":\"Walk\",\"frame_rate\":{\"num\":24,\"den\":1}}. "
+        "Common mistakes: sending a /mnt/e/... path (the app wants E:\\...); forgetting to tell the person a "
+        "small file was written in that folder; using it for a video file instead of a folder of pictures.",
+        {"folder_path": {**_ABS_PATH, "description": "Absolute folder path as the app sees it, for example E:\\Shots\\walk."},
+         "name": {"type": "string", "minLength": 1, "maxLength": 128},
+         "frame_rate": _shader_closed({"num": {"type": "integer", "minimum": 1, "maximum": 1000000},
+                                       "den": {"type": "integer", "minimum": 1, "maximum": 1000000}}),
+         "files": {"type": "array", "minItems": 1, "maxItems": 10000,
+                   "items": {"type": "string", "minLength": 1, "maxLength": 512},
+                   "description": "Image file names in that folder, in order; omit to use every image in it."}},
+        ["folder_path"]),
 ]
 _SHADER_MEDIA_AT = next(i for i, tool in enumerate(TOOLS) if tool["name"] == "shader_edit") + 1
 TOOLS[_SHADER_MEDIA_AT:_SHADER_MEDIA_AT] = list(_SHADER_MEDIA_TOOLS)
@@ -4855,9 +4934,7 @@ next(row for row in SHADER_EXTENSION_TOOLS if row["name"] == "shader_request_pre
 ]
 
 next(row for row in TOOLS if row["name"] == "shader_edit_input")["inputSchema"]["allOf"] = [
-    {"if": {"required": ["edits"]},
-     "then": {"not": {"required": ["locate"]}},
-     "else": {"required": ["locate"]}},
+    {"oneOf": [{"required": ["edits"]}, {"required": ["locate"]}, {"required": ["copy"]}]},
 ]
 
 # New/Paste and timeline stay flat. Some hosts replace a parent schema with oneOf
@@ -6594,6 +6671,7 @@ class HextileMcpServer:
             "shader_edit": self._shader_edit,
             "find_shader_media": self._find_shader_media,
             "shader_edit_input": self._shader_edit_input,
+            "register_sequence_folder": self._register_sequence_folder,
             "shader_get_audio": self._shader_get_audio,
             "shader_edit_audio": self._shader_edit_audio,
             "audio_prepare_resource": self._audio_prepare_resource,
@@ -6671,9 +6749,9 @@ class HextileMcpServer:
                     "instructions": (
                         "On a bare \"Hi\" or \"what can you do\": show get_guide(name=\"welcome\"); "
                         "given a task, just do it. Orient with get_live_context(view=\"focus\"). "
-                        "An unnamed target means focus.target: act on it and say what you acted on (\"Applied to Shader 'Nebula'.\"). "
+                        "An unnamed target means focus.target: act on it and say what you acted on. "
                         "Ask only when nothing is open or two things fit equally. Before an action that cannot be undone "
-                        "(delete, overwrite, long render), name it, then proceed. The focus reply carries the user's "
+                        "(delete, overwrite, long render), name it. The focus reply carries the user's "
                         "saved agent preferences: follow them unless told otherwise. Save a preference at once on "
                         "always, never or from now on; confirm in one line. When a choice repeats you may ask once, not during "
                         "a repair; save only on a clear yes, dont_ask on a clear no (rules: save_agent_preferences). "
@@ -6681,8 +6759,8 @@ class HextileMcpServer:
                         "get_guide(): 360 tool cards; get_guide(name=\"recipes\"): one-liners. For a Shader: "
                         "get_live_context(view=\"shader\"); edit by shader_id with shader_edit (schema:2, canonical member "
                         "paths, exact fraction times); it saves itself and batches edits; register_shader_update is "
-                        "only for the file workspace. Images: find_shader_media then shader_edit_input; the code must read "
-                        "an input to show it. A Shader not on screen takes lease {\"holder\":\"agent\",\"generation\":0}; "
+                        "only for the file workspace. Images, videos and sequences in a Shader: find_shader_media then "
+                        "shader_edit_input; the code must read an input to show it. A Shader not on screen takes lease {\"holder\":\"agent\",\"generation\":0}; "
                         "shader_edit needs no open_shader_workspace (read the lease there only after a 409 stale_lease). "
                         "Old-format Shaders and retired addresses return unsupported_version; whole-library Start, Retry "
                         "and Restore are human actions (one: shader_retry_migration). For shader_library_needs_update "
@@ -7870,6 +7948,9 @@ class HextileMcpServer:
 
     def _shader_edit_input(self, args: dict[str, Any]) -> Any:
         return self.client.edit_shader_input(args)
+
+    def _register_sequence_folder(self, args: dict[str, Any]) -> Any:
+        return self.client.register_sequence_folder(args)
 
     def _shader_get_audio(self, args: dict[str, Any]) -> Any:
         return self.client.get_shader_audio(args)

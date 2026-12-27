@@ -2096,9 +2096,11 @@ _INPUT_RESOLUTIONS = frozenset({"full", "4k", "8k", "12k", "16k"})
 _INPUT_PROJECTIONS = frozenset({"equirectangular", "flat"})
 _INPUT_FILTERS = frozenset({"linear", "nearest", "mipmap"})
 _INPUT_EDGES = frozenset({"clamp", "repeat"})
-_INPUT_ACTIONS = frozenset({"use", "mode", "automatic", "update", "unlink", "settings", "remove", "locate"})
+_INPUT_ACTIONS = frozenset({"use", "mode", "automatic", "update", "unlink", "settings", "remove", "locate",
+                            "range", "time"})
 _INPUT_ROW_KEYS = frozenset({"input", "new", "kind", "name", "mode", "automatic", "source",
                              "taken", "size", "state", "reads"})
+_COPY_JOB_STATES = frozenset({"copying", "saving", "saved", "cancelled", "failed"})
 
 
 def _valid_input_source(value: Any) -> bool:
@@ -2116,6 +2118,65 @@ def _small_json(value: Any, limit: int) -> bool:
 def _valid_input_size(value: Any) -> bool:
     return value is None or (type(value) is dict and set(value) == {"width", "height"}
                              and all(type(value[key]) is int and value[key] > 0 for key in ("width", "height")))
+
+
+def _valid_row_number(value: Any) -> bool:
+    return (type(value) in (int, float) and not isinstance(value, bool)
+            and math.isfinite(value) and value >= 0)
+
+
+def _valid_row_place(value: Any) -> bool:
+    return (type(value) is dict and set(value) == {"frame", "seconds"}
+            and type(value["frame"]) is int and value["frame"] >= 0
+            and (value["seconds"] is None or _valid_row_number(value["seconds"])))
+
+
+def _valid_clip_facts(row: Mapping[str, Any]) -> bool:
+    """The clip, range and time a video or sequence row carries. Seconds may be null when it is away."""
+    if "clip" in row:
+        clip = row["clip"]
+        if clip is not None and not (type(clip) is dict and set(clip) == {"frames", "seconds"}
+                                     and type(clip["frames"]) is int and clip["frames"] >= 0
+                                     and (clip["seconds"] is None or _valid_row_number(clip["seconds"]))):
+            return False
+    if "range" in row:
+        rng = row["range"]
+        if not (type(rng) is dict and set(rng) == {"in", "out"}
+                and all(rng[end] is None or _valid_row_place(rng[end]) for end in ("in", "out"))):
+            return False
+    if "time" in row:
+        time = row["time"]
+        if type(time) is not dict or time.get("mode") not in {"play", "hold", "param"}:
+            return False
+        if time["mode"] == "hold":
+            if set(time) != {"mode", "at"} or not _valid_row_place(time["at"]):
+                return False
+        elif time["mode"] == "param":
+            allowed = {"mode", "speed", "end", "param"}
+            if not set(time) <= allowed:
+                return False
+            if time.get("end") not in {"loop", "hold"}:
+                return False
+            speed = time.get("speed", 1)
+            if (type(speed) not in (int, float) or isinstance(speed, bool)
+                    or not math.isfinite(speed) or speed <= 0):
+                return False
+            if type(time.get("param")) is not str or not 0 < len(time["param"]) <= 128:
+                return False
+        else:
+            allowed = {"mode", "speed", "end"} | ({"param"} if time["mode"] == "param" else set())
+            if not set(time) <= allowed:
+                return False
+            speed = time.get("speed")
+            if (type(speed) not in (int, float) or isinstance(speed, bool)
+                    or not math.isfinite(speed) or speed <= 0):
+                return False
+            if time.get("end") not in {"loop", "hold"}:
+                return False
+            if time["mode"] == "param" and (type(time.get("param")) is not str
+                                            or not 0 < len(time["param"]) <= 128):
+                return False
+    return True
 
 
 def _valid_input_row(row: Any, *, state: bool = False) -> bool:
@@ -2143,6 +2204,7 @@ def _valid_input_row(row: Any, *, state: bool = False) -> bool:
             and _valid_input_size(row["size"])
             and row["state"] in _INPUT_STATES
             and row["reads"] in _INPUT_READS
+            and _valid_clip_facts(row)
             and (not state or type(row.get("actions")) is list and len(row["actions"]) <= 32
                  and all(type(action) is str and action in _INPUT_ACTIONS for action in row["actions"])))
 
@@ -2199,8 +2261,18 @@ def _normalized_reply_base(value: Mapping[str, Any]) -> dict[str, Any]:
             "document_hash": value["document_hash"], "source_hash": value["source_hash"]}
 
 
+def _input_place_ok(value: Any) -> bool:
+    """One picture position: {"seconds": number} or {"frame": whole number}, from 0."""
+    if type(value) is not dict or len(value) != 1:
+        return False
+    [(unit, number)] = value.items()
+    if unit == "seconds":
+        return _valid_row_number(number)
+    return unit == "frame" and type(number) is int and number >= 0
+
+
 def _input_edit_problem(value: Any) -> str | None:
-    """What is wrong with one closed Shader input edit, or None. range and time are not offered yet."""
+    """What is wrong with one closed Shader input edit, or None."""
     forms = {
         "use": ({"op", "input", "source"}, {"mode", "automatic", "resolution", "projection"}),
         "mode": ({"op", "input", "mode"}, {"automatic"}),
@@ -2209,14 +2281,14 @@ def _input_edit_problem(value: Any) -> str | None:
         "unlink": ({"op", "input"}, set()),
         "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v"}),
         "remove": ({"op", "input"}, set()),
+        "range": ({"op", "input"}, {"in", "out"}),
+        "time": ({"op", "input", "mode"}, {"speed", "end", "at", "param"}),
     }
     if type(value) is not dict:
         return "it is not an object"
     op = value.get("op")
     if type(op) is not str or op not in forms:
         return f"op is one of {', '.join(forms)}"
-    if value.keys() & {"range", "time"}:
-        return "range and time are not offered yet"
     required, optional = forms[op]
     if missing := sorted(required - value.keys()):
         hint = "; input is input1, input2 ... or new:<name> to make a new one" if "input" in missing else ""
@@ -2233,8 +2305,34 @@ def _input_edit_problem(value: Any) -> str | None:
     for key, allowed in (("mode", _INPUT_MODES), ("resolution", _INPUT_RESOLUTIONS),
                          ("projection", _INPUT_PROJECTIONS), ("filter", _INPUT_FILTERS),
                          ("edge_u", _INPUT_EDGES), ("edge_v", _INPUT_EDGES)):
+        if op == "time" and key == "mode":
+            continue
         if key in value and (type(value[key]) is not str or value[key] not in allowed):
             return f"{key} is one of {', '.join(sorted(allowed))}"
+    if op == "range":
+        if "in" not in value and "out" not in value:
+            return "range needs in or out: send one of them or both"
+        for end in ("in", "out"):
+            if end in value and value[end] is not None and not _input_place_ok(value[end]):
+                return f"{end} is {{\"seconds\": number}}, {{\"frame\": whole number}} or null"
+    if op == "time":
+        mode = value.get("mode")
+        if mode not in {"play", "hold", "param"}:
+            return "mode is play or hold"
+        allowed = {"op", "input", "mode"} | ({"speed", "end"} if mode == "play" else
+                                             {"at"} if mode == "hold" else {"speed", "end", "at", "param"})
+        if extra := sorted(str(key)[:40] for key in value.keys() - allowed):
+            return f"time with mode {mode} does not take {', '.join(extra[:4])}"
+        if "at" in value and not _input_place_ok(value["at"]):
+            return "at is {\"seconds\": number} or {\"frame\": whole number}"
+        if "end" in value and value["end"] not in {"loop", "hold"}:
+            return "end is loop or hold"
+        if "speed" in value:
+            speed = value["speed"]
+            if type(speed) not in (int, float) or isinstance(speed, bool) or not math.isfinite(speed):
+                return "speed is a number"
+        if mode == "hold" and "at" not in value:
+            return "hold needs at: the picture to hold"
     return None
 
 
@@ -2263,10 +2361,52 @@ def _valid_reply_lines(value: Any) -> bool:
             and all(type(line) is str and 0 < len(line) <= 500 for line in value))
 
 
+def _valid_copy_view(value: Any, *, job: bool = False) -> bool:
+    """One video copy job, as the job list and the copy status answer carry it."""
+    if type(value) is not dict or value.get("state") not in _COPY_JOB_STATES or not _small_json(value, 65536):
+        return False
+    allowed = {"state", "inputs", "name", "bytes", "done", "error"}
+    if job:
+        allowed |= {"request_id", "answer"}
+    if set(value) - allowed:
+        return False
+    if "request_id" in value and (type(value["request_id"]) is not str or not 1 <= len(value["request_id"]) <= 128):
+        return False
+    if "inputs" in value and (type(value["inputs"]) is not list or len(value["inputs"]) > 16
+                              or not all(type(name) is str and _INPUT_REF.fullmatch(name) for name in value["inputs"])):
+        return False
+    for key in ("name",):
+        if key in value and (type(value[key]) is not str or not 0 < len(value[key]) <= 256):
+            return False
+    for key in ("bytes", "done"):
+        if key in value and (type(value[key]) is not int or value[key] < 0):
+            return False
+    error = value.get("error")
+    if error is not None and (type(error) is not dict or set(error) != {"code", "message"}
+                              or type(error["code"]) is not str or _REFUSAL_CODE.fullmatch(error["code"]) is None
+                              or type(error["message"]) is not str or not 0 < len(error["message"]) <= 500):
+        return False
+    if job and value.get("answer") is not None and type(value["answer"]) is not dict:
+        return False
+    return True
+
+
 def _shader_input_receipt(body: Mapping[str, Any], result: Any) -> dict:
     """Close the edit-input reply: edits save and hand back a base; locate reports whether it found the file."""
     if type(result) is not dict or result.get("request_id") != body["request_id"]:
         raise HextileClientError("Malformed Shader input edit reply", kind="other")
+    if "copy" in body:
+        copy = result.get("copy")
+        if not _valid_copy_view(copy) or not _valid_reply_lines(result.get("reply")) or not _small_json(result, 65536):
+            raise HextileClientError("Malformed Shader input copy reply", kind="other")
+        if set(result) == {"request_id", "copy", "reply"}:
+            return result
+        if (set(result) == {"request_id", "copy", "inputs", "reply", "visible", "how_to_show"}
+                and _valid_input_rows(result["inputs"])
+                and result["visible"] in {"yes", "no", "unknown"}
+                and (result["how_to_show"] is None or _valid_how_to_show(result["how_to_show"]))):
+            return result
+        raise HextileClientError("Malformed Shader input copy reply", kind="other")
     if "located" in result:
         if (set(result) != {"request_id", "located", "inputs", "reply"} or type(result["located"]) is not bool
                 or not _valid_input_rows(result["inputs"]) or not _valid_reply_lines(result["reply"])):
@@ -2275,13 +2415,14 @@ def _shader_input_receipt(body: Mapping[str, Any], result: Any) -> dict:
     saved = result.get("saved")
     base = result.get("base")
     if (set(result) != {"request_id", "saved", "base", "inputs", "reply", "visible", "how_to_show", "jobs"}
-            or not _valid_saved_receipt(saved) or not _valid_reply_base(base)
+            or not _valid_saved_receipt(saved) or base is not None and not _valid_reply_base(base)
             or not _valid_input_rows(result["inputs"]) or not _valid_reply_lines(result["reply"])
             or result["visible"] not in {"yes", "no", "unknown"}
             or result["how_to_show"] is not None and not _valid_how_to_show(result["how_to_show"])
-            or type(result["jobs"]) is not list):
+            or type(result["jobs"]) is not list or len(result["jobs"]) > 16
+            or not all(_valid_copy_view(job, job=True) for job in result["jobs"])):
         raise HextileClientError("Malformed Shader input edit reply", kind="other")
-    return {**result, "base": _normalized_reply_base(base)}
+    return {**result, "base": None if base is None else _normalized_reply_base(base)}
 
 
 def _history_seal(seal: Any) -> bool:
@@ -3228,6 +3369,7 @@ _SHADER_SEQUENCE_REQUIRED = {
     "shader_ref", "project_context_witness", "working_revision", "document_hash",
     "source_hash", "idempotency_key", "name", "width", "height", "seed", "output",
 }
+_SHADER_SEQUENCE_SHORT_REQUIRED = {"name", "width", "height", "seed", "output"}
 _SHADER_SEQUENCE_TIMING = frozenset({"start_time", "end_time", "frame_rate", "frame_count"})
 _SHADER_SEQUENCE_OPTIONAL = {"resource_manifest_hash", "selected_resource_frames",
                              "supersampling", "folder_export", "publication_mode", "input_capture_id", "raster_policy",
@@ -3980,8 +4122,12 @@ def _flat_sequence_base(body: Any) -> Any:
     return flat
 
 
-def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
-    """Closed transport guard; APP remains authoritative for saved identity and resources."""
+def validate_shader_sequence_request(body: Mapping[str, Any], *, allow_short: bool = False) -> None:
+    """Closed transport guard; APP remains authoritative for saved identity and resources.
+
+    With ``allow_short`` the agent form may send shader {origin, shaderId} and leave out the saved
+    hashes, the witness and the idempotency key; the answer's request is the full form.
+    """
     def refuse() -> None:
         raise HextileClientError("Expected a closed saved-native Shader sequence request", kind="other", status_code=422)
 
@@ -4005,8 +4151,24 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
             refuse()
         return result
 
-    if (not isinstance(body, Mapping) or not _SHADER_SEQUENCE_REQUIRED <= set(body)
-            or set(body) - _SHADER_SEQUENCE_REQUIRED - _SHADER_SEQUENCE_OPTIONAL):
+    if not isinstance(body, Mapping):
+        refuse()
+    extra = set(body) - _SHADER_SEQUENCE_REQUIRED - _SHADER_SEQUENCE_OPTIONAL
+    if extra - {"shader"} or (extra and not allow_short):
+        refuse()
+    if "shader" in body:
+        if not allow_short or "shader_ref" in body:
+            refuse()
+        shader = body["shader"]
+        if (type(shader) is not dict or set(shader) != {"origin", "shaderId"}
+                or shader["origin"] not in ("builtin", "user", "project")
+                or type(shader["shaderId"]) is not str
+                or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", shader["shaderId"]) is None):
+            refuse()
+    if allow_short:
+        if not _SHADER_SEQUENCE_SHORT_REQUIRED <= set(body) or not {"shader", "shader_ref"} & set(body):
+            refuse()
+    elif not _SHADER_SEQUENCE_REQUIRED <= set(body):
         refuse()
     if "scope" in body and body["scope"] not in ("whole", "selected"):
         refuse()
@@ -4032,14 +4194,18 @@ def validate_shader_sequence_request(body: Mapping[str, Any]) -> None:
     scale = body.get("supersampling", 1.0)
     if not _valid_shader_scale(scale):
         refuse()
-    ref = body["shader_ref"]
-    if (type(ref) is not dict or set(ref) != {"origin", "id"}
-            or ref["origin"] not in ("builtin", "user", "project")
-            or type(ref["id"]) is not str or re.fullmatch(r"[a-zA-Z0-9_-]+", ref["id"]) is None):
-        refuse()
-    if (not text(body["project_context_witness"], 256) or not text(body["idempotency_key"], 128)
-            or not text(body["name"], 128) or not integer(body["working_revision"], 1, 2**63 - 1)
-            or not digest(body["document_hash"]) or not digest(body["source_hash"])):
+    if "shader_ref" in body:
+        ref = body["shader_ref"]
+        if (type(ref) is not dict or set(ref) != {"origin", "id"}
+                or ref["origin"] not in ("builtin", "user", "project")
+                or type(ref["id"]) is not str or re.fullmatch(r"[a-zA-Z0-9_-]+", ref["id"]) is None):
+            refuse()
+    if (not text(body["name"], 128)
+            or "project_context_witness" in body and not text(body["project_context_witness"], 256)
+            or "idempotency_key" in body and not text(body["idempotency_key"], 128)
+            or "working_revision" in body and not integer(body["working_revision"], 1, 2**63 - 1)
+            or "document_hash" in body and not digest(body["document_hash"])
+            or "source_hash" in body and not digest(body["source_hash"])):
         refuse()
     if "resource_manifest_hash" in body and body["resource_manifest_hash"] is not None and not digest(body["resource_manifest_hash"]):
         refuse()
@@ -7599,6 +7765,15 @@ class Client:
                     if not check(data[field]):
                         raise HextileClientError("Invalid Shader sequence receipt", kind="other")
                     result[field] = data[field]
+            if "request" in data:
+                ready = data["request"]
+                if type(ready) is not dict or not _small_json(ready, 65536):
+                    raise HextileClientError("Invalid Shader sequence receipt", kind="other")
+                try:
+                    validate_shader_sequence_request(ready)
+                except HextileClientError:
+                    raise HextileClientError("Invalid Shader sequence receipt", kind="other") from None
+                result["request"] = ready
             if "checks" in result:
                 result["recovery_if_unconfirmed"] = {"tool": "get_shader_sequence",
                     "arguments": {"sequence_id": result["sequence_id"]}}
@@ -7606,7 +7781,7 @@ class Client:
 
     def _shader_sequence_post(self, body: Mapping[str, Any], *, preflight: bool) -> dict[str, Any]:
         body = _flat_sequence_base(body)
-        validate_shader_sequence_request(body)
+        validate_shader_sequence_request(body, allow_short=preflight)
         route = body.get("render_route") if isinstance(body.get("render_route"), Mapping) else None
         reframe = body["output"].get("projection") == "reframe"
         if (body.get("publication_mode") != "deferred" or body.get("supersampling", 1) != 1
@@ -7615,9 +7790,9 @@ class Client:
             self._require_native_render(shader_recovery='saved_sequence' in body, sequence_inputs='input_capture_id' in body, preservation=_dome_preservation(body.get('output', {})), raster_policy='raster_policy' in body, render_route=route, reframe=reframe,
                                         reframe_direct=_reframe_direct(body.get('output', {})))
         path = "/api/shaders/sequences/preflight" if preflight else "/api/shaders/sequences"
+        headers = {"X-Hextile-Project-Witness": body["project_context_witness"]} if "project_context_witness" in body else None
         try:
-            data = self.post_json(path, dict(body),
-                                  headers={"X-Hextile-Project-Witness": body["project_context_witness"]})
+            data = self.post_json(path, dict(body), headers=headers)
             return self._shader_sequence_receipt(data, preflight=preflight)
         except HextileClientError as exc:
             raise self._shader_sequence_error(exc, uncertain=not preflight) from exc
@@ -8489,22 +8664,25 @@ class Client:
                             "shape", "created_at", "usable"} <= row.keys()
                     or row["kind"] not in {"render", "image", "sequence", "video"}
                     or type(row["usable"]) is not bool
+                    or any(key in row and (type(row[key]) is not int or row[key] < 0)
+                           for key in ("bytes", "copy_bytes"))
                     or what is not None and (type(what) is not dict or set(what) != {"code", "message"})
                     or len(json.dumps(row, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 8192):
                 raise HextileClientError("Invalid media search result", kind="other")
         return result
 
     def edit_shader_input(self, args: Mapping[str, Any]) -> dict:
-        """Change a Shader's image inputs, or locate the file behind one. Saves itself."""
-        forms = {"request_id", "shader", "edits", "locate"}
-        if not isinstance(args, Mapping) or not ({"request_id", "shader"} <= args.keys()) or not ({"edits", "locate"} & args.keys()):
+        """Change a Shader's inputs, locate the file behind one, or follow a video copy. Saves itself."""
+        forms = {"request_id", "shader", "edits", "locate", "copy"}
+        chosen = {"edits", "locate", "copy"} & set(args) if isinstance(args, Mapping) else set()
+        if not isinstance(args, Mapping) or not ({"request_id", "shader"} <= args.keys()) or len(chosen) != 1:
             raise HextileClientError("Expected edit-input arguments", status_code=422, kind="other",
                                      code="invalid_arguments",
-                                     next_step="Pass request_id, shader {origin, shaderId} and edits or locate.")
-        if set(args) != forms - ({"edits"} if "locate" in args else {"locate"}):
-            raise HextileClientError("edit-input takes edits or locate, not both or unknown keys", status_code=422,
-                                     kind="other", code="invalid_arguments",
-                                     next_step="Send one form: edits (1 to 16) or locate {input, path}.")
+                                     next_step="Pass request_id, shader {origin, shaderId} and one of edits, locate or copy.")
+        if set(args) != forms - ({"edits", "locate", "copy"} - chosen):
+            raise HextileClientError("edit-input takes one of edits, locate or copy, not more or unknown keys",
+                                     status_code=422, kind="other", code="invalid_arguments",
+                                     next_step="Send one form: edits (1 to 16), locate {input, path}, or copy status or cancel.")
         shader = args["shader"]
         if (not isinstance(shader, Mapping) or set(shader) != {"origin", "shaderId"}
                 or shader["origin"] not in {"builtin", "user", "project"}
@@ -8520,7 +8698,12 @@ class Client:
             raise HextileClientError("Invalid request_id: pass a fresh canonical UUIDv4", status_code=422,
                                      kind="other")
         body: dict[str, Any] = {"request_id": args["request_id"], "shader": dict(shader)}
-        if "locate" in args:
+        if "copy" in args:
+            if args["copy"] not in {"status", "cancel"}:
+                raise HextileClientError("copy takes status or cancel, with the request_id of the edit that copies",
+                                         status_code=422, kind="other")
+            body["copy"] = args["copy"]
+        elif "locate" in args:
             locate = args["locate"]
             if (not isinstance(locate, Mapping) or set(locate) != {"input", "path"}
                     or type(locate["input"]) is not str or _INPUT_SLOT.fullmatch(locate["input"]) is None
@@ -8555,6 +8738,71 @@ class Client:
                     receipt={"request_id": body["request_id"]}) from exc
             raise
         return _shader_input_receipt(body, result)
+
+    def register_sequence_folder(self, args: Mapping[str, Any]) -> dict:
+        """Make a folder of finished pictures a sequence of the open Project. Writes one small file in it."""
+        required = {"folder_path"}
+        optional = {"name", "frame_rate", "files"}
+        _closed_argument_error("Expected register_sequence_folder arguments", args, required, optional,
+                               next_step="Pass folder_path, and optionally name, frame_rate {num, den} and files.")
+        folder_path = args["folder_path"]
+        name, rate, files = args.get("name"), args.get("frame_rate"), args.get("files")
+        if (type(folder_path) is not str or not 1 <= len(folder_path) <= 4096 or "\x00" in folder_path
+                or not _absolute_task_path(folder_path)):
+            raise HextileClientError("folder_path must be an absolute folder path as the app sees it "
+                                     "(for example E:\\Shots\\walk).", status_code=422, kind="other",
+                                     code="invalid_arguments",
+                                     next_step="Send the full Windows path of the folder.")
+        if name is not None and (type(name) is not str or not 1 <= len(name) <= 128):
+            raise HextileClientError("name must be 1 to 128 characters", status_code=422, kind="other",
+                                     code="invalid_arguments")
+        if rate is not None and (type(rate) is not dict or set(rate) != {"num", "den"}
+                                 or any(type(rate[key]) is not int or not 1 <= rate[key] <= 1000000 for key in ("num", "den"))):
+            raise HextileClientError("frame_rate must be {num, den} with whole numbers from 1 to 1000000",
+                                     status_code=422, kind="other", code="invalid_arguments")
+        if files is not None and (type(files) is not list or not 1 <= len(files) <= 10000
+                                  or not all(type(item) is str and 1 <= len(item) <= 512
+                                             and "\x00" not in item and "/" not in item and "\\" not in item
+                                             for item in files)):
+            raise HextileClientError("files must list 1 to 10000 image file names in that folder",
+                                     status_code=422, kind="other", code="invalid_arguments")
+        body: dict[str, Any] = {"folder_path": folder_path}
+        if name is not None:
+            body["name"] = name
+        if rate is not None:
+            body["frame_rate"] = dict(rate)
+        if files is not None:
+            body["files"] = list(files)
+        try:
+            result = self.request_json("POST", "/api/sequences/register-folder/agent", body,
+                                       timeout=LONG_OPERATION_TIMEOUT_S)
+        except HextileClientError as exc:
+            if exc.kind == "http" and exc.status_code is not None and 400 <= exc.status_code < 500:
+                _raise_sequence_folder_refusal(exc)
+            raise
+        if type(result) is not dict or set(result) != {
+                "sequence_id", "source", "name", "frames", "fps", "seconds", "width", "height", "written", "reply"}:
+            raise HextileClientError("Invalid sequence folder result", kind="other")
+        source, sequence_id, seq_name = result["source"], result["sequence_id"], result["name"]
+        width, height, written = result["width"], result["height"], result["written"]
+        if (not _small_json(result, 16384)
+                or type(sequence_id) is not str or re.fullmatch(r"seq_[0-9a-f]{32}", sequence_id) is None
+                or type(source) is not dict or source.get("kind") != "sequence"
+                or source.get("sequence_id") != sequence_id or not _valid_input_source(source)
+                or type(seq_name) is not str or not 0 < len(seq_name) <= 256 or source.get("name") != seq_name
+                or type(result["frames"]) is not int or result["frames"] < 0
+                or type(result["fps"]) is not list or len(result["fps"]) != 2
+                or any(type(part) is not int or not 1 <= part <= 1000000 for part in result["fps"])
+                or type(result["seconds"]) not in (int, float) or isinstance(result["seconds"], bool)
+                or not math.isfinite(result["seconds"]) or result["seconds"] < 0
+                or any(value is not None and (type(value) is not int or value < 1) for value in (width, height))
+                or (width is None) != (height is None)
+                or written is not None and (type(written) is not str or not 1 <= len(written) <= 4096
+                                            or any(ord(char) < 32 for char in written))
+                or type(result["reply"]) is not list or not 1 <= len(result["reply"]) <= 64
+                or not all(type(line) is str and 0 < len(line) <= 4200 for line in result["reply"])):
+            raise HextileClientError("Invalid sequence folder result", kind="other")
+        return result
 
     def get_shader_library_organization(self, args: Mapping[str, Any]) -> dict:
         required, optional = {"project_context_witness", "origin"}, {"cursor", "limit", "revision", "folder_id"}
@@ -11671,6 +11919,26 @@ def _shader_input_next_step(value: Any) -> dict[str, Any] | None:
 
 def _shader_input_now(value: Any) -> dict[str, Any] | None:
     return value if _valid_input_row(value) else None
+
+
+def _raise_sequence_folder_refusal(exc: HextileClientError) -> None:
+    """A sequence folder refusal: code, message and a structured next_step."""
+    if exc.kind != "http" or exc.status_code is None or not 400 <= exc.status_code < 500:
+        raise exc
+    try:
+        parsed = json.loads(exc.body or "")
+    except (ValueError, TypeError):
+        raise exc
+    detail = parsed.get("detail") if isinstance(parsed, dict) else None
+    if not isinstance(detail, dict):
+        raise exc
+    code, message = detail.get("code"), detail.get("message")
+    if (type(code) is not str or _REFUSAL_CODE.fullmatch(code) is None
+            or type(message) is not str or not message.strip() or "\n" in message or len(message) > 300):
+        raise exc
+    receipt: dict[str, Any] = {"code": code, "message": message,
+                              "next_step": _shader_input_next_step(detail.get("next_step"))}
+    raise HextileClientError(message, status_code=exc.status_code, kind="http", receipt=receipt) from exc
 
 
 def _raise_shader_input_refusal(exc: HextileClientError) -> None:

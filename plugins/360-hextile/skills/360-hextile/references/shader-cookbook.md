@@ -11,6 +11,7 @@ playable, fly control, pointer: playable-flight, playable-pose, sphere-trace
 pattern, tiles, cells, print, kaleidoscope, streamlines: graphic-print, poles-seam, direction-ramp
 trails, feedback, history: history, palette-fog-light
 audio, spectrum, music, visualizer, waterfall: the section Using the spectrum in a shader (detail:true; not a card)
+input, video, clip, sequence, mix, range: the section Using clips in a shader (detail:true; not a card)
 tunnel-flight includes neon rings, organic cave, mechanical lattice and twisting corridor variations.
 Future only: clouds and water.
 Format 2: values and driver blocks live in `scene.json` channels at canonical addresses; canonical authored examples are in the shader skill's authoring guide and recipes-detail. Old-format inputs and retired addresses return `unsupported_version`; timelines and keys use `shader_edit` gesture ops (workflow-schema (detail:true), Timelines and keyframes) and scoped renders use `scope` and `timeline_id`.
@@ -379,6 +380,21 @@ Tips:
 - Use the `SHistory` helpers, not `texture()` on the sampler: the helpers handle band/row centres and the peak plane.
 - Interface budget (64 units in total, shared with mouse 16, camera 4 and individual parameters): a spectrum costs 17, 33 with Peak hold, +2 when your code uses History. In an otherwise empty interface that is at most 3 plain spectra, and at most 1 with Peak hold. Each alias has its own `Count`.
 - Don't declare `float S[64]` or `uniform`s yourself. The host owns the declarations, and preprocessor directives are not allowed in shader bodies.
+
+## Using clips in a shader
+
+A video or sequence input is a moving input. The GLSL is the same as for a picture: `vec4 a = hxSampleInput1(hx.uv);` reads the picture the clip shows at the current Shader time, and `hx.uv` has v=0 south. `shader_edit_input` sets which pictures play: `range` picks frames or seconds (a frame starts at 0, both ends are included; seconds are seconds, never 0 to 1), and `time` plays forward at a speed above 0 or holds one picture. Playing backwards and driving a clip's time from a parameter are not there yet.
+
+Two clips mixed: `mix(hxSampleInput1(hx.uv), hxSampleInput2(hx.uv), amount)`. How they are mixed (order, strength, blend, position) is the person's choice: ask.
+
+```glsl
+vec4 hxMain(in HxFrag hx) {
+    vec4 a = hxSampleInput1(hx.uv);          // input1: any picture, video or sequence
+    vec4 b = hxSampleInput2(hx.uv);          // input2
+    float amount = 0.5;                      // 0 = a, 1 = b; the person's choice
+    return mix(a, b, amount);
+}
+```
 
 ## Gaps
 

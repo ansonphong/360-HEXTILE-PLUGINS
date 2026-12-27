@@ -2226,7 +2226,7 @@ def _input_row(**changes: Any) -> dict[str, Any]:
 
 
 def test_asset_state_accepts_the_input_rows_with_actions() -> None:
-    from hextile_client import _native_read_result
+    from hextile_client import _native_read_result, _valid_input_row
     state = {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
              "project_context_witness": "wit", "status": "saved", "provenance": "saved",
              "base": {}, "capability": {}, "writable": True, "save_state": "saved",
@@ -2239,9 +2239,29 @@ def test_asset_state_accepts_the_input_rows_with_actions() -> None:
     offline = _input_row(state="offline", reads="no", actions=["use"], reason="The file moved or was renamed.")
     state["inputs"] = [offline]
     assert _native_read_result(state, kind="state")["inputs"][0]["reason"].startswith("The file")
+    clip = _input_row(kind="video", mode="direct", automatic=None, reads="no",
+                      actions=["use", "range", "time", "settings", "remove"],
+                      clip={"frames": 330, "seconds": 11.0},
+                      range={"in": {"frame": 0, "seconds": 0.0}, "out": {"frame": 300, "seconds": 10.0}},
+                      time={"mode": "play", "speed": 1, "end": "loop"})
+    assert _valid_input_row(clip, state=True)
+    away = _input_row(kind="sequence", mode="linked", automatic=None, state="offline", reads="no",
+                      actions=["locate", "use", "settings", "remove"], clip=None,
+                      range={"in": {"frame": 30, "seconds": None}, "out": None},
+                      time={"mode": "hold", "at": {"frame": 3, "seconds": None}})
+    assert _valid_input_row(away, state=True)
+    param = _input_row(kind="video", mode="direct", automatic=None,
+                       clip=None, range={"in": None, "out": None},
+                       time={"mode": "param", "speed": 1, "end": "loop", "param": "bass"})
+    assert _valid_input_row(param)
+    for bad_row in ({**clip, "clip": "330"}, {**clip, "clip": {"frames": -1, "seconds": 1.0}},
+                    {**clip, "range": {"in": {"frame": 0}, "out": None}},
+                    {**clip, "time": {"mode": "play", "speed": 0, "end": "loop"}},
+                    {**clip, "time": {"mode": "hold", "at": {"frame": 1, "seconds": 1.0}, "speed": 1}}):
+        assert not _valid_input_row(bad_row, state=True)
     for bad in ([{"id": "input1", "member": "still", "filter": "bilinear"}],
                 [_input_row(actions="use")], [_input_row(state="lost")], [_input_row(reads="maybe")],
-                [_input_row(actions=["range"])],
+                [_input_row(actions=["explode"])],
                 [{key: value for key, value in _input_row(actions=[]).items() if key != "actions"}]):
         state["inputs"] = bad
         with pytest.raises(HextileClientError):
@@ -5415,11 +5435,18 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
              {"op": "settings", "input": "input1", "filter": "mipmap", "edge_u": "repeat",
               "edge_v": "clamp"},
              {"op": "remove", "input": "input3"}]
+    edits = [*edits,
+             {"op": "range", "input": "input1", "in": {"seconds": 10}, "out": {"frame": 1500}},
+             {"op": "range", "input": "new:clip", "in": None, "out": None},
+             {"op": "time", "input": "input1", "mode": "play", "speed": 0.5, "end": "hold"},
+             {"op": "time", "input": "input1", "mode": "hold", "at": {"frame": 10}}]
     form_a = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "edits": edits}
     form_b = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
               "locate": {"input": "input1", "path": "D:\\media\\sky.png"}}
+    form_c = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "copy": "status"}
     jsonschema.validate(form_a, edit["inputSchema"])
     jsonschema.validate(form_b, edit["inputSchema"])
+    jsonschema.validate(form_c, edit["inputSchema"])
     for bad in ({**form_a, "locate": form_b["locate"]}, {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER},
                 {**form_a, "edits": []}, {**form_a, "edits": [use] * 17},
                 {**form_a, "edits": [{**use, "range": ["0", "1"]}]},
@@ -5433,17 +5460,27 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
                 {**form_a, "edits": [{"op": "update", "input": "input1", "mode": "copy"}]},
                 {**form_b, "locate": {"input": "new:sky", "path": "D:\\media\\sky.png"}},
                 {**form_b, "locate": {"input": "input1", "path": "relative.png"}},
-                {**form_b, "extra": 1}):
+                {**form_b, "extra": 1},
+                {**form_a, "copy": "status"},
+                {**form_a, "edits": [{"op": "range", "input": "input1"}]},
+                {**form_a, "edits": [{"op": "range", "input": "input1", "in": {"seconds": -1}}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "play", "speed": -0.5}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "bass"}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "hold"}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "hold", "at": None}]},
+                {**form_c, "copy": "later"}):
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(bad, edit["inputSchema"])
     # Every printed example validates against its schema, and the input tool names the /mnt path trap.
     printed = [tool for tool in tools.values() if "Example: {" in tool["description"]]
-    assert {tool["name"] for tool in printed} >= {"find_shader_media", "shader_edit_input"}
+    assert {tool["name"] for tool in printed} >= {"find_shader_media", "shader_edit_input",
+                                                    "register_sequence_folder", "preflight_shader_sequence"}
     for tool in printed:
         jsonschema.validate(_json_example(tool["description"]), tool["inputSchema"])
     text = edit["description"]
     for phrase in ("saying done without a code edit", "without looking", "choosing the look for the person",
-                   "/mnt/e/...", "E:\\...", "range and time are not offered yet",
+                   "/mnt/e/...", "E:\\...", "two different times", "0 to 1 instead of seconds",
+                   "Playing backwards and time from a parameter are not there yet", "copy \"status\"",
                    "earlier version in history"):
         assert phrase in text, phrase
     assert "read-only" in media["description"].lower()
@@ -5457,12 +5494,18 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
 
 
 def test_find_shader_media_posts_the_closed_body_and_checks_hits(monkeypatch) -> None:
-    client, sent = _capture(monkeypatch, {"hits": [_media_hit(kind="render", versions={"step": "head"}), _media_hit(usable=False, why_not={
-        "code": "missing_file", "message": "The file is gone."})], "next_cursor": "c2", "total": 3, "skipped": [{"name": "Old", "why": "This Project folder cannot be read."}]})
+    video = _media_hit(kind="video", name="ink.mp4", bytes=1234, copy_bytes=1234,
+                       why_not={"code": "clip_unreadable", "message": "This clip can't be read."})
+    client, sent = _capture(monkeypatch, {"hits": [_media_hit(kind="render", versions={"step": "head"}),
+                                                   _media_hit(usable=False, why_not={
+        "code": "missing_file", "message": "The file is gone."}), video],
+                                           "next_cursor": "c2", "total": 3,
+                                           "skipped": [{"name": "Old", "why": "This Project folder cannot be read."}]})
     args = {"words": "sky", "kind": "image", "where": "D:\\media", "cursor": "c1"}
     result = client.find_shader_media(args)
     assert sent[-1] == ("POST", "/api/shaders/agent-operations/find-media", args)
     assert result["hits"][1]["why_not"]["code"] == "missing_file" and result["next_cursor"] == "c2"
+    assert result["hits"][2]["copy_bytes"] == 1234 and result["hits"][2]["why_not"]["code"] == "clip_unreadable"
     for bad in ({"hits": [{"source": "x"}], "next_cursor": None, "total": 0, "skipped": []},
                 {"hits": [_media_hit(kind="audio")], "next_cursor": None, "total": 1, "skipped": []},
                 {"hits": [], "next_cursor": None, "total": -1, "skipped": []},
@@ -5494,7 +5537,10 @@ def test_the_row_of_an_input_whose_source_is_away_is_read() -> None:
     ({"op": "mode", "input": "input1", "mode": "link"}, "mode is one of copy, direct, linked"),
     ({"op": "remove", "input": "input1", "keep": True}, "remove does not take keep"),
     ({"op": "use", "input": "input1", "source": "sky.png"}, "source is a hit's source"),
-    ({"op": "use", "input": "input1", "source": {}, "range": {}}, "range and time are not offered yet"),
+    ({"op": "use", "input": "input1", "source": {}, "range": {}}, "use does not take range"),
+    ({"op": "range", "input": "input1"}, "range needs in or out"),
+    ({"op": "time", "input": "input1", "mode": "hold"}, "hold needs at"),
+    ({"op": "time", "input": "input1", "mode": "play", "end": "stop"}, "end is loop or hold"),
     ({"op": "update", "input": "sky"}, "or new:<name> to make a new one"),
 ])
 def test_a_wrong_input_edit_says_what_is_wrong(monkeypatch, edit, says) -> None:
@@ -5503,6 +5549,153 @@ def test_a_wrong_input_edit_says_what_is_wrong(monkeypatch, edit, says) -> None:
         client.edit_shader_input({"request_id": _MEDIA_REQUEST, "shader": {"origin": "user", "shaderId": "aurora"},
                                   "edits": [{"op": "update", "input": "input1"}, edit]})
     assert "Edit 2 is wrong: " in str(refused.value) and says in str(refused.value) and sent == []
+
+
+def test_clip_edits_copy_replies_and_sequence_folder_validate(monkeypatch) -> None:
+    from hextile_client import _input_edit_problem
+    client, sent = _capture(monkeypatch, _edit_input_reply(
+        inputs=[_media_input(kind="video", mode="direct", automatic=None,
+                             clip={"frames": 330, "seconds": 11.0},
+                             range={"in": {"frame": 0, "seconds": 0.0}, "out": {"frame": 300, "seconds": 10.0}},
+                             time={"mode": "play", "speed": 1, "end": "loop"})]))
+    edits = [{"op": "range", "input": "input1", "in": {"frame": 30}, "out": {"seconds": 10}},
+             {"op": "time", "input": "input1", "mode": "play", "speed": 0.5, "end": "hold"},
+             {"op": "time", "input": "input1", "mode": "hold", "at": {"frame": 5}}]
+    args = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "edits": edits}
+    assert client.edit_shader_input(args)["inputs"][0]["clip"]["frames"] == 330
+    assert sent[-1][2]["edits"] == edits
+    for good in ({"op": "range", "input": "input1", "in": None},
+                 {"op": "range", "input": "new:flow", "out": {"seconds": 3.5}},
+                 {"op": "time", "input": "input1", "mode": "play"},
+                 {"op": "time", "input": "input1", "mode": "play", "speed": 2, "end": "loop"},
+                 {"op": "time", "input": "input1", "mode": "hold", "at": {"seconds": 0}}):
+        assert _input_edit_problem(good) is None, good
+    for bad in ({"op": "range", "input": "input1"},
+                {"op": "range", "input": "input1", "in": {"seconds": -1}},
+                {"op": "range", "input": "input1", "in": {"frame": 1.5}},
+                {"op": "time", "input": "input1", "mode": "hold"},
+                {"op": "time", "input": "input1", "mode": "play", "end": "stop"},
+                {"op": "time", "input": "input1", "mode": "play", "at": {"frame": 1}},
+                {"op": "range", "input": "input1", "in": {"seconds": 1}, "extra": 1}):
+        assert _input_edit_problem(bad), bad
+    # copy status asks about the edit's request_id and reads its own reply shape.
+    now = {"request_id": _MEDIA_REQUEST, "copy": {"state": "copying", "inputs": ["new:a"], "name": "even.mp4",
+                                                  "bytes": 100, "done": 40, "error": None},
+           "reply": ["even.mp4 is being copied: 40%. Nothing changes until it is whole."]}
+    client, sent = _capture(monkeypatch, now)
+    assert client.edit_shader_input({"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
+                                     "copy": "status"})["copy"]["state"] == "copying"
+    assert sent[-1][2] == {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "copy": "status"}
+    saved = {"request_id": _MEDIA_REQUEST, "copy": {"state": "saved", "inputs": ["input1"], "name": "even.mp4",
+                                                    "bytes": 100, "done": 100, "error": None},
+             "inputs": [_media_input()], "reply": ["even.mp4 is in the Shader now."],
+             "visible": "no", "how_to_show": {"function": "hxSampleInput1", "argument": "hx.uv",
+                                              "example": "vec4 color = hxSampleInput1(hx.uv);"}}
+    client, _sent = _capture(monkeypatch, saved)
+    assert client.edit_shader_input({"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
+                                     "copy": "cancel"})["copy"]["state"] == "saved"
+    # A first reply with jobs is accepted and kept.
+    jobs = _edit_input_reply(saved={"changed": False, "revision": 2, "commit": 3, "digest": "sha256:" + "c" * 64},
+                             jobs=[{"request_id": _MEDIA_REQUEST, "state": "copying", "inputs": ["new:a"],
+                                    "name": "even.mp4", "bytes": 100, "done": 0, "error": None, "answer": None}])
+    client, _sent = _capture(monkeypatch, jobs)
+    assert client.edit_shader_input(args)["jobs"][0]["state"] == "copying"
+    for bad in ({**now, "copy": {"state": "lost"}}, {**now, "copy": {"state": "copying", "bytes": -1}},
+                {**saved, "copy": {"state": "saved"}, "visible": "maybe"},
+                _edit_input_reply(jobs=[{"state": "copying", "bytes": "big"}])):
+        client, _sent = _capture(monkeypatch, bad)
+        with pytest.raises(HextileClientError):
+            client.edit_shader_input({"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
+                                      "copy": "status"} if "copy" in bad else args)
+    # register_sequence_folder posts the closed body, keeps the ready source and parses refusals.
+    reply = {"sequence_id": "seq_" + "ab" * 16,
+             "source": {"kind": "sequence", "home": {"output": "here"}, "name": "Walk",
+                        "sequence_id": "seq_" + "ab" * 16},
+             "name": "Walk", "frames": 3, "fps": [24, 1], "seconds": 0.125, "width": 32, "height": 16,
+             "written": "E:\\Shots\\walk\\.hextile\\sequence.json",
+             "reply": ["Walk is a sequence of 3 pictures at 24 a second (0.125 s).",
+                       "A small file was written in that folder: E:\\Shots\\walk\\.hextile\\sequence.json."]}
+    client, sent = _capture(monkeypatch, reply)
+    got = client.register_sequence_folder({"folder_path": "E:\\Shots\\walk", "name": "Walk",
+                                           "frame_rate": {"num": 24, "den": 1}})
+    assert got["source"]["sequence_id"] == reply["sequence_id"]
+    assert sent[-1][:2] == ("POST", "/api/sequences/register-folder/agent")
+    for bad in ({"folder_path": "Shots\\walk"}, {"folder_path": "E:\\Shots", "frame_rate": {"num": 0, "den": 1}},
+                {"folder_path": "E:\\Shots", "extra": 1}):
+        with pytest.raises(HextileClientError):
+            client.register_sequence_folder(bad)
+    def refuse(method, path, body=None, **kwargs):
+        raise HextileClientError("HTTP 422", status_code=422, kind="http", body=json.dumps({"detail": {
+            "code": "use_windows_path", "message": "Use the Windows path form for this folder or file.",
+            "next_step": {"tool": "register_sequence_folder",
+                          "arguments": {"folder_path": "E:\\Shots\\walk", "name": "Walk"}}}}))
+    client, _sent = _capture(monkeypatch, reply)
+    monkeypatch.setattr(client, "request_json", refuse)
+    with pytest.raises(HextileClientError) as refused:
+        client.register_sequence_folder({"folder_path": "/mnt/e/Shots/walk", "name": "Walk"})
+    assert refused.value.receipt["code"] == "use_windows_path"
+    assert refused.value.receipt["next_step"]["arguments"]["folder_path"] == "E:\\Shots\\walk"
+    for bad in ({**reply, "sequence_id": "nope"}, {**reply, "source": {}}, {**reply, "reply": []}):
+        client, _sent = _capture(monkeypatch, bad)
+        with pytest.raises(HextileClientError):
+            client.register_sequence_folder({"folder_path": "E:\\Shots\\walk"})
+    # The tool is listed, closed, mutating and has a validating example.
+    tools = {t["name"]: t for t in TOOLS}
+    folder = tools["register_sequence_folder"]
+    assert folder["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
+    assert folder["inputSchema"]["required"] == ["folder_path"]
+    jsonschema.validate(_json_example(folder["description"]), folder["inputSchema"])
+
+
+def test_preflight_short_form_keeps_ready_request_and_render_uses_it(monkeypatch) -> None:
+    from hextile_mcp import SHADER_EXTENSION_TOOLS
+    tools = {t["name"]: t for t in (*TOOLS, *SHADER_EXTENSION_TOOLS)}
+    digest = "sha256:" + "a" * 64
+    full = {"shader_ref": {"origin": "user", "id": "aurora"}, "project_context_witness": "w",
+            "working_revision": 2, "document_hash": digest, "source_hash": digest,
+            "resource_manifest_hash": None, "idempotency_key": "key-1", "name": "walk",
+            "frame_rate": {"num": 24, "den": 1}, "frame_count": 48,
+            "start_time": {"num": "0", "den": "1"}, "end_time": {"num": "2", "den": "1"},
+            "width": 1024, "height": 512, "seed": 0,
+            "output": {"projection": "equirectangular", "pan": 0, "tilt": 0, "roll": 0},
+            "folder_export": {"destination_folder": "E:\\Out\\walk", "format": "PNG", "quality_if_jpg": None}}
+    short = {key: value for key, value in full.items()
+             if key not in {"shader_ref", "project_context_witness", "working_revision", "document_hash",
+                            "source_hash", "resource_manifest_hash", "idempotency_key"}}
+    short["shader"] = {"origin": "user", "shaderId": "aurora"}
+    jsonschema.validate(short, tools["preflight_shader_sequence"]["inputSchema"])
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(short, tools["render_shader_sequence"]["inputSchema"])
+    jsonschema.validate(full, tools["render_shader_sequence"]["inputSchema"])
+    # Both preflight descriptions say the answer's request is sent unchanged to render_shader_sequence.
+    assert "answer's request is sent unchanged to render_shader_sequence" in tools["preflight_shader_sequence"]["description"]
+    assert "answer's request is sent unchanged to render_shader_sequence" in tools["render_shader_sequence"]["description"]
+    client = Client(opener=lambda *_a, **_k: pytest.fail("injected"))
+    monkeypatch.setattr(client, "get_capabilities", lambda: {"native_render": {
+        "contract": "native-render/1", "sequences": {}, "stills": {}}})
+    seen = []
+    def post(path, body, headers=None):
+        seen.append((path, body, headers))
+        return {"sequence_id": "seq_" + "ab" * 16, "status": "ready", "request_hash": digest,
+                "request": {**full, "idempotency_key": "filled-key"}}
+    monkeypatch.setattr(client, "post_json", post)
+    result = client.preflight_shader_sequence(short)
+    assert seen[-1][0].endswith("/api/shaders/sequences/preflight") and seen[-1][1]["shader"] == short["shader"]
+    assert seen[-1][2] is None  # no witness header when left out
+    assert result["request"]["shader_ref"] == {"origin": "user", "id": "aurora"}
+    # render_shader_sequence takes the answer's request unchanged.
+    sent = []
+    def post_render(path, body, headers=None):
+        sent.append((path, body, headers))
+        return {"sequence_id": "seq_" + "ab" * 16, "status": "queued", "request_hash": digest}
+    monkeypatch.setattr(client, "post_json", post_render)
+    client.render_shader_sequence(result["request"])
+    assert sent[-1][1]["idempotency_key"] == "filled-key"
+    assert sent[-1][2] == {"X-Hextile-Project-Witness": "w"}
+    with pytest.raises(HextileClientError):
+        client.render_shader_sequence(short)
+    with pytest.raises(HextileClientError):
+        client.preflight_shader_sequence({**short, "shader": {"origin": "user"}})
 
 
 def test_shader_edit_input_saves_returns_base_and_reports_refusals(monkeypatch) -> None:
@@ -5525,6 +5718,9 @@ def test_shader_edit_input_saves_returns_base_and_reports_refusals(monkeypatch) 
     client, _sent = _capture(monkeypatch, _edit_input_reply(base={
         "working_revision": 2, "document_hash": "sha256:" + "a" * 64, "source_hash": "sha256:" + "b" * 64}))
     assert client.edit_shader_input(args)["base"]["kind"] == "saved"
+    # A base is null when something else was saved meanwhile; the reply is still read.
+    client, _sent = _capture(monkeypatch, _edit_input_reply(base=None))
+    assert client.edit_shader_input(args)["base"] is None
     # Local checks run before any HTTP call.
     client, sent = _capture(monkeypatch, _edit_input_reply())
     for bad in ({"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER},

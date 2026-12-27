@@ -180,6 +180,7 @@ EXPECTED_TOOLS = (
     "shader_edit",
     "find_shader_media",
     "shader_edit_input",
+    "register_sequence_folder",
     "preflight_shader_sequence",
     "inspect_shader_sequence_output",
     "render_shader_sequence",
@@ -333,6 +334,8 @@ def test_open4_annotations_partition() -> None:
     assert "find_shader_media" in _READ_ONLY
     assert "shader_edit_input" in _MUTATING
     assert "shader_edit_input" not in _DESTRUCTIVE
+    assert "register_sequence_folder" in _MUTATING
+    assert "register_sequence_folder" not in _READ_ONLY and "register_sequence_folder" not in _DESTRUCTIVE
     assert "preflight_shader_sequence" in _MUTATING
     assert "preflight_shader_sequence" not in _READ_ONLY
     assert "get_shader_update" in _READ_ONLY
@@ -489,7 +492,7 @@ def test_call_hextile_api_uses_native_settings_and_openapi(tmp_path, monkeypatch
     # No HTTP-status envelope, header override or mutation retry was introduced.
     tool = next(row for row in TOOLS if row["name"] == "call_hextile_api")
     assert tool["annotations"]["readOnlyHint"] is False and tool["annotations"]["destructiveHint"] is True
-    assert len(TOOLS) == 192 and len(SHADER_EXTENSION_TOOLS) == 55
+    assert len(TOOLS) == 193 and len(SHADER_EXTENSION_TOOLS) == 55
 
 
 def test_trusted_local_file_contract() -> None:
