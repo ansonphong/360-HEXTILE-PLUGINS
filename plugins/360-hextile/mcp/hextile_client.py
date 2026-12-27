@@ -1049,7 +1049,9 @@ _SHADER_SEQUENCE_REFUSAL_GUIDANCE = {
     "provider_unavailable": ("Audio is unavailable, so its curves cannot be frozen.",
                              "Check the Audio provider, then preflight the sequence again."),
     "audio_curve_not_ready": ("An Audio curve is not ready; the render was not admitted.",
-                              "Read audio_get_preparation, then preflight again when every curve is ready."),
+                              "Read audio_get_preparation, then preflight again when every curve is ready. After the app "
+                              "was restarted, first send audio_prepare_signal for each signal shader_get_audio calls "
+                              "unavailable, under its own id."),
     "audio_identity": ("This Shader's Audio sources no longer match its tracks.",
                        "Save the Shader again, then preflight the sequence."),
     "audio_frozen_invalid": ("The Audio curves could not be frozen for this render.",
