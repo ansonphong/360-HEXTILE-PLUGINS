@@ -8891,8 +8891,9 @@ class Client:
                 _raise_shader_input_refusal(exc)
             if exc.kind == "app_down" or exc.status_code is None or exc.status_code >= 500:
                 raise HextileClientError(
-                    "Shader input edit outcome unknown; call shader_get_asset_state with the Shader and original "
-                    "request_id before another edit.", kind="shader_input_outcome_unknown",
+                    "Shader input edit outcome unknown; before another edit send the same call with the same "
+                    "request_id (it is not saved twice), or read shader_get_operation with that request_id, scope "
+                    '"asset" and the Shader.', kind="shader_input_outcome_unknown",
                     receipt={"request_id": body["request_id"]}) from exc
             raise
         return _shader_input_receipt(body, result)

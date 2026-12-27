@@ -4039,7 +4039,7 @@ _CLIPS_TEXT = ("clips says what goes along of videos and sequences that are only
                "clip). Images and copied videos always go along. The choice is the person's: when they did not say, "
                "send the same call with sizes_only:true first. It writes nothing and answers {can, bytes, problems, choices, "
                "suggested}; choices has a row {id, can, bytes, problems} for each clips choice (bytes null: a proxy must be "
-               "made first, so its size is not known yet). Tell the person the sizes and ask; when choices is empty no clip "
+               "made first, so its size is not known yet, or that choice cannot be made: can false). Tell the person the sizes and ask; when choices is empty no clip "
                "is only linked, so just export.")
 _SIZES_ONLY = {"type": "boolean", "default": False,
                "description": "true writes nothing and answers the size of the file for each clips choice."}
@@ -4628,7 +4628,7 @@ SHADER_EXTENSION_TOOLS = [
               ["shader", "project_context_witness", "base", "action", "mode"]),
     _tool_def("shader_get_project_conventions", "Use to read the Project's Shader conventions (convention profiles) and their digest. Pass project_context_witness (freshness token, from get_live_context(view=\"shader\")).",
               {"project_context_witness": _SHADER_TEXT}, ["project_context_witness"]),
-    _tool_def("shader_stage_resource", "Retired: use find_shader_media and shader_edit_input. It changes nothing and answers with the shader_edit_input call to send instead.",
+    _tool_def("shader_stage_resource", "Retired: use find_shader_media and shader_edit_input. It changes nothing and answers with the find_shader_media call to send first.",
               {**_NATIVE_SHADER_TARGET, "base": _NATIVE_SHADER_BASE,
                "expected_working_digest": {"oneOf": [_WORKING_DIGEST, {"type": "null"}]},
                "source": {"oneOf": [
@@ -4645,7 +4645,7 @@ SHADER_EXTENSION_TOOLS = [
                "projection": {"enum": ["equirectangular", "flat"]}, "filter": {"enum": ["linear", "nearest", "mipmap"]},
                "edge_u": {"enum": ["clamp", "repeat"]}, "edge_v": {"enum": ["clamp", "repeat"]}},
               ["shader", "project_context_witness", "base", "source"]),
-    _tool_def("shader_set_resource", "Retired: use shader_edit_input. It changes nothing and answers with the shader_edit_input call to send instead.",
+    _tool_def("shader_set_resource", "Retired: use shader_edit_input. It changes nothing; the answer says what to send instead (shader_edit_input, find_shader_media or shader_edit).",
               {**_NATIVE_SHADER_TARGET, **_NATIVE_HISTORY_OWNER, "request_id": _NATIVE_SHADER_REQUEST_ID,
                "action": {"enum": ["attach", "replace", "locate", "remove", "settings"]},
                "slot_id": {"type": "string", "pattern": "^input[1-9][0-9]*$"},

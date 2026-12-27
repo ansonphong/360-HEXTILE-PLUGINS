@@ -22,7 +22,7 @@ synopsis: Use images, videos and sequences in a Shader input (find_shader_media,
   `edits` (1 to 16), `locate` `{input, path}`, or `copy` `status`/`cancel` with
   the copying edit's `request_id`.
 
-Replacing the picture of an input the code already reads needs no code edit.
+Replacing an input the code already reads needs no code edit.
 
 ## Modes
 
@@ -56,10 +56,10 @@ first and the reply has `jobs`. Ask with the same `request_id` and
 A clip row carries `clip`, `range` and `time`, in frames and seconds. A frame is
 the picture's position in the clip: the first is 0 and both ends are included.
 `clip` is `{frames, seconds}` or null when the clip is away (seconds are null
-too). A new or replaced clip starts at its own start and end, plays forward at 1
-and loops. It keeps the old range when it fits; when it ends before the old
-range starts, all of it plays. For "all of it" send `range` `in` null and `out`
-null.
+too). A new clip plays whole, forward at 1, and loops. A clip replacing a clip
+keeps the time settings and proxy choice, and keeps the old range when it fits;
+when it ends before the old range starts, all of it plays. For "all of it" send
+`range` `in` null and `out` null.
 
 `range` sets which pictures play. Each end is `{"seconds": number}` or
 `{"frame": whole number}`; null goes back to the clip's own end. "Start it at 10
@@ -93,8 +93,8 @@ at.
 {"op":"time","input":"input1","mode":"param","param":"clip_time","end":"hold"}
 ```
 
-A slider, keys, a Modulator (a bass hit scrubs it) or an expression can set the
-parameter. Recipes for bass, keys and blending: `get_guide(name="recipes")`.
+A slider, keys, a Modulator (a bass hit) or an expression can set the parameter.
+Recipes: `get_guide(name="recipes")`.
 
 ## Proxies
 
@@ -168,7 +168,7 @@ sequences that are only linked (Direct, or a sequence):
 
 The person chooses. If they did not say, first send the call with
 `"sizes_only":true`: it writes nothing; `choices` has the `bytes` of each (null:
-proxy not made); tell them the sizes and ask. No `choices`: export.
+proxy not made, or `can` false); tell them the sizes and ask. No `choices`: export.
 
 ```json
 {"tool":"shader_export_bundle","arguments":{"shader":{"origin":"user","shaderId":"aurora"},"project_context_witness":"<W>","base":<base>,"request_id":"7e720fa5-192b-47da-a705-ab3b5ddc979e","clips":"proxy","output_path":"E:\\Share\\aurora.hexshader"}}
@@ -183,9 +183,9 @@ work again.
 
 ## Usual mistakes
 
-- Fractions: times and ranges are seconds, never 0 to 1.
+- Times as fractions: they are seconds, never 0 to 1.
 - Sending `/mnt/e/...` where the app wants `E:\...`.
-- Saying done without looking, or before the code reads the input.
+- Saying done before the code reads the input and you looked.
 - Saying shared while `running`, or without the size.
 
 ## Refusals
@@ -196,14 +196,14 @@ Follow `next_step` when there is one. After a lost reply send the same
 - `input_changed`, `seen_needed`: it changed, or you never read it. `now` shows
   it: decide again, resend.
 - `slot_missing`: no such input. Read the inputs, pick one.
-- `invalid_edit`, `invalid_source`: send a valid edit, a hit's `source` unchanged.
+- `invalid_edit`, `invalid_source`: fix the edit; pass `source` unchanged.
 - `not_linked`: only a linked input can do this; choose `linked`.
 - `shape_differs`: resend `use` with `projection` `equirectangular` or `flat`.
 - `lease_required`, `code_control_needed`: the person holds the code. Ask them to
   hand it back, or link a parameter that is there.
 - `read_only`: use `shader_save_as` first.
 - `clip_unreadable`: tell the person, or find another.
-- `not_a_clip`: range, time and proxy are only for a video or a sequence.
+- `not_a_clip`: range, time and proxy need a video or a sequence.
 - `outside_clip`, `outside_range`: send a time or picture inside it.
 - `range_order`: send `in` and `out` together.
 - `parameter_missing`, `parameter_unfit`: name a float parameter, or `new:<name>`.
@@ -211,27 +211,28 @@ Follow `next_step` when there is one. After a lost reply send the same
 - `copied_frames`: `use` the sequence again, then send the time edit.
 - `no_modes`: a sequence takes no `mode` and no `automatic`.
 - `no_space`: free space; use `direct`, or a smaller `clips` choice.
-- `copy_unknown`, `already_done`: read the inputs; resend only what is missing.
+- `copy_unknown`, `already_done`: read the inputs; resend what is missing.
 - `request_conflict`: that `request_id` had another body. Use a new one.
 - `project_question`: ask the question in `next_step`, then resend.
 - `project_needs_opening`: ask the person to open that Project once.
 - `another_project`, `file_differs`: `locate` got another one. Ask, or `use`.
 - `source_needed`: send a `use` edit.
-- `use_windows_path`: `next_step` has the call with the right path.
+- `use_windows_path`: `next_step` has the call. `/mnt/` in `where` or `locate`
+  gets none: send the Windows path.
 - `texture_size`, `memory`: resend `use` with `resolution` `8k` or `4k`.
 
 Sharing:
 
 - `export_blocked`: the message names what cannot go along. Ask which of `choices`
   to take; without `choices`, locate or replace that input.
-- `proxy_failed`: ask for another of `choices`.
+- `proxy_failed`: ask for another choice.
 - `source_changed`: export or import again.
-- `interrupted`: the app closed. Send it again, same `request_id`.
+- `interrupted`: the app closed. Resend, same `request_id`.
 - `destination_exists`, `destination_busy`: choose another file name.
 - `invalid_output_path`, `project_target_unavailable`,
   `missing_destination_project`: ask for a folder that exists.
 - `output_saved_base_changed`, `working_digest_changed`: read `base` again.
-- `bundle_unavailable`, `invalid_bundle_path`: ask where it is.
+- `bundle_unavailable`, `invalid_bundle_path`: ask where.
 - `unsupported_version`: made with an older version; not importable.
 - `operation_unknown`: check `request_id`, `scope`, `shader`.
 - Any other on import (`not_zip`, `member_damaged`): damaged file. Ask for a
