@@ -11809,14 +11809,7 @@ class Client:
             raise
 
     def export_shader_bundle(self, args: Mapping[str, Any]) -> dict:
-        _shader_output_args("bundle", args)
-        owner, filled = {key: args[key] for key in ("shader", "project_context_witness")}, dict(args)
-        if "expected_presets" not in filled:
-            filled["expected_presets"] = [{key: row[key] for key in ("id", "revision", "preset_hash")}
-                                          for row in self.get_shader_presets(owner)["entries"]]
-        if "expected_provenance_hash" not in filled:
-            filled["expected_provenance_hash"] = self.get_shader_credits(owner)["provenance_hash"]
-        return self._shader_export("bundle", filled)
+        return self._shader_export("bundle", args)
 
     def export_shader_to_project(self, args: Mapping[str, Any]) -> dict:
         return self._shader_export("project", args)

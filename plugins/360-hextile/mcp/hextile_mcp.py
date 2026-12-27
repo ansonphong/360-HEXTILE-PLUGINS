@@ -4467,7 +4467,7 @@ SHADER_EXTENSION_TOOLS = [
                                       "get_live_context(view=\"shader\")) and a fresh request_id. " + _CLIPS_TEXT +
                                       " output_path is an absolute .hexshader path in a folder that exists (default: the app's output "
                                       "folder); an existing file is never replaced. Leave out expected_presets and "
-                                      "expected_provenance_hash: they are read for you. " + _TRANSFER_TEXT +
+                                      "expected_provenance_hash: base already pins what is exported. " + _TRANSFER_TEXT +
                                       " Example: {\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},"
                                       "\"project_context_witness\":\"<from the read>\"," + _EXPORT_EXAMPLE +
                                       "\"output_path\":\"E:\\\\Share\\\\aurora.hexshader\"}. "

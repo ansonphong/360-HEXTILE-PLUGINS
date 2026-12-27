@@ -229,7 +229,6 @@ Sharing:
 - `invalid_output_path`, `project_target_unavailable`,
   `missing_destination_project`: ask for a folder that exists.
 - `output_saved_base_changed`, `working_digest_changed`: read `base` again.
-- `authority`: `shader_open_asset`, then resend.
 - `bundle_unavailable`, `invalid_bundle_path`: ask where the file is.
 - `unsupported_version`: made with an older version; it cannot be imported.
 - `operation_unknown`: check the `request_id`, `scope` and `shader`.

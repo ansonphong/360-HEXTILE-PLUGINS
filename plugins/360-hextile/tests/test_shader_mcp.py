@@ -6039,26 +6039,24 @@ def _share_client(monkeypatch, answer):
     client, sent = Client("http://127.0.0.1:9"), []
     def reply(method, path, body=None, **kwargs):
         sent.append((method, path.rsplit("agent-operations/", 1)[1], body, kwargs))
-        if path.endswith("/presets"):
-            return {"schema": 2, "shader": _MEDIA_SHADER, "project_context_witness": "w", "provenance": "saved",
-                    "entries": [{"id": "warm", "name": "Warm", "revision": 1, "preset_hash": _SHARE_DIGEST,
-                                 "member": "presets/warm.json"}]}
         if isinstance(answer, Exception):
             raise answer
         return answer
     monkeypatch.setattr(client, "request_json", reply)
-    monkeypatch.setattr(client, "get_shader_credits", lambda owner: {"provenance_hash": _SHARE_DIGEST})
     return client, sent
 
 
-def test_an_export_needs_no_open_shader_and_reads_presets_and_credits_itself(monkeypatch) -> None:
+def test_an_export_needs_no_open_shader_and_no_presets_or_credits(monkeypatch) -> None:
     client, sent = _share_client(monkeypatch, _SHARED)
     assert client.export_shader_bundle({**_SHARE, "clips": "originals"}) == _SHARED
-    method, path, body, options = sent[-1]
+    [(method, path, body, options)] = sent
     assert (method, path) == ("POST", "output/bundle")
     assert options["headers"] == {"X-Hextile-Shader-Inputs": "2"}
-    assert body == {**_SHARE, "clips": "originals", "expected_provenance_hash": _SHARE_DIGEST, "expected_presets": [
+    assert body == {**_SHARE, "clips": "originals"}
+    pinned = {**_SHARE, "expected_provenance_hash": _SHARE_DIGEST, "expected_presets": [
         {"id": "warm", "revision": 1, "preset_hash": _SHARE_DIGEST}]}
+    client.export_shader_bundle(pinned)
+    assert sent[-1][2] == pinned
     copied = {"request_id": _MEDIA_REQUEST, "state": "accepted", "shader_id": "aurora", "target_name": "Dome Show",
               "destination_project": "E:\\Dome Show", "bytes": 900, "clips": None}
     client, sent = _share_client(monkeypatch, copied)
