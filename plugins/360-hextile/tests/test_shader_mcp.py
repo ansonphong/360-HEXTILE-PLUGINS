@@ -311,14 +311,15 @@ def test_shader_output_extensions_use_closed_profiles_and_image_block(monkeypatc
         client.preflight_shader_still({**still, "profile": ["png-master/1"]})
     for destination in (r"C:\out\frame.hexshader", "C:/out/frame.hexshader",
                         r"\\server\share\frame.hexshader", "/data/frame.hexshader"):
-        bundle = {**owner, "output_path": destination, "expected_presets": [], "expected_provenance_hash": None}
+        bundle = {**owner, "output_path": destination, "expected_presets": [], "expected_provenance_hash": digest}
         saved = {"request_id": request_id, "state": "saved", "output_name": "frame.hexshader",
-                 "output_path": destination, "resource_count": 0, "resource_bytes": 0}
+                 "output_path": destination, "resource_count": 0, "resource_bytes": 0,
+                 "stack": "v2", "bytes": 900, "clips": None}
         monkeypatch.setattr(client, "request_json", lambda *a, row=saved, **k: row)
         assert client.export_shader_bundle(bundle) == saved
         project = {**owner, "destination_project": destination.rsplit("/", 1)[0] if "/" in destination else destination.rsplit("\\", 1)[0]}
         copied = {"request_id": request_id, "state": "accepted", "shader_id": "copied", "target_name": "Project",
-                  "destination_project": project["destination_project"]}
+                  "destination_project": project["destination_project"], "bytes": 900, "clips": "proxy"}
         monkeypatch.setattr(client, "request_json", lambda *a, row=copied, **k: row)
         assert client.export_shader_to_project(project) == copied
         monkeypatch.setattr(client, "request_json", lambda *a, row={**saved, "output_path": "relative.hexshader"}, **k: row)
@@ -952,15 +953,15 @@ def test_v2_saved_output_owner_and_bundle_receipt_round_trip(monkeypatch) -> Non
                 "output": {"width": 4, "height": 2}}),
             ("shader_export_still", {"profile": "png-master/1", "preflight_request_id": request_id}),
             ("shader_capture_sequence_input", {}),
-            ("shader_export_bundle", {"expected_presets": [], "expected_provenance_hash": None})):
+            ("shader_export_bundle", {"expected_presets": [], "expected_provenance_hash": digest})):
         jsonschema.validate({**owner, **extra}, descriptor(name)["inputSchema"])
     client = Client(opener=lambda *_a, **_k: pytest.fail("request_json is injected"))
     destination = "D:/Temp/frame.hexshader"
-    bundle = {**owner, "expected_presets": [], "expected_provenance_hash": None,
+    bundle = {**owner, "expected_presets": [], "expected_provenance_hash": digest,
               "output_path": destination}
     receipt = {"request_id": request_id, "state": "saved", "stack": "v2",
                "output_name": "frame.hexshader", "output_path": destination,
-               "resource_count": 0, "resource_bytes": 0}
+               "resource_count": 0, "resource_bytes": 0, "bytes": 900, "clips": "originals"}
     monkeypatch.setattr(client, "request_json", lambda *a, **k: receipt)
     assert client.export_shader_bundle(bundle) == receipt
     recovery = {"schema": 1, "request_id": request_id, "scope": "output",
@@ -5553,7 +5554,9 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
     # Every printed example validates against its schema, and the input tool names the /mnt path trap.
     printed = [tool for tool in tools.values() if "Example: {" in tool["description"]]
     assert {tool["name"] for tool in printed} >= {"find_shader_media", "shader_edit_input",
-                                                    "register_sequence_folder", "preflight_shader_sequence"}
+                                                    "register_sequence_folder", "preflight_shader_sequence",
+                                                    "shader_export_bundle", "shader_export_to_project",
+                                                    "shader_import_bundle", "shader_get_operation"}
     for tool in printed:
         jsonschema.validate(_json_example(tool["description"]), tool["inputSchema"])
     text = edit["description"]
@@ -5908,18 +5911,19 @@ def test_preview_still_and_sequence_preflight_report_automatic_input_updates(mon
     sent = []
     update = [{"id": "input1", "name": "sky.png", "version": 3}]
     failed = [{"id": "input2", "reason": "missing_file", "message": "The file is gone."}]
+    proxies = [{"id": "input3", "name": "ink.mp4", "message": "ink.mp4 renders from its proxy, which can be softer."}]
     new_base = {**_BASE_ONE, "working_revision": 2}
     def reply(method, path, body=None, **kwargs):
         sent.append((path, body, kwargs.get("headers")))
         return {"request_id": _MEDIA_REQUEST, "state": "pending",
-                "inputs_updated": update, "inputs_failed": failed, "base": new_base}
+                "inputs_updated": update, "inputs_failed": failed, "base": new_base, "inputs_from_proxy": proxies}
     monkeypatch.setattr(client, "request_json", reply)
     from hextile_client import _shader_output_receipt
     for call, args in ((client.request_shader_preview, preview), (client.preflight_shader_still, still)):
         result = call(args)
         assert result["inputs_updated"] == update and result["inputs_failed"] == failed
-        assert result["base"] == new_base
-        assert sent[-1][2]["X-Hextile-Shader-Inputs"] == "1"
+        assert result["base"] == new_base and result["inputs_from_proxy"] == proxies
+        assert sent[-1][2]["X-Hextile-Shader-Inputs"] == "2"
     assert sent[0][0].endswith("/output/preview")
     assert sent[1][0].endswith("/output/still/preflight")
     # A wrong shape in the input update fields is refused.
@@ -5945,13 +5949,16 @@ def test_sequence_preflight_returns_input_updates_without_the_inputs_header(monk
     seen = []
     update = [{"id": "input1", "name": "sky.png", "version": 2}]
     failed = [{"id": "input2", "reason": "offline", "message": "The file is offline."}]
+    proxies = [{"id": "input3", "name": "ink.mp4", "message": "ink.mp4 renders from its proxy, which can be softer."}]
     def post(path, payload, headers=None):
         seen.append((path, payload, headers))
         return {"sequence_id": "seq_" + "ab" * 16, "status": "ready",
-                "request_hash": "sha256:" + "a" * 64, "inputs_updated": update, "inputs_failed": failed}
+                "request_hash": "sha256:" + "a" * 64, "inputs_updated": update, "inputs_failed": failed,
+                "inputs_from_proxy": proxies}
     monkeypatch.setattr(client, "post_json", post)
     result = client.preflight_shader_sequence(body)
     assert result["inputs_updated"] == update and result["inputs_failed"] == failed
+    assert result["inputs_from_proxy"] == proxies
     assert "X-Hextile-Shader-Inputs" not in (seen[-1][2] or {})
 
 
@@ -6012,3 +6019,129 @@ def test_shader_edit_forwards_origin_and_accepts_input_update_seals(monkeypatch)
     rows = client.get_shader_history({"shader": _MEDIA_SHADER, "project_context_witness": "wit"})["entries"]
     assert [row["seal"]["reason"] for row in rows] == ["destructive", "input_update"]
 
+
+
+_SHARE_DIGEST = "sha256:" + "a" * 64
+_SHARE = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "project_context_witness": "w",
+          "base": {**_BASE_ONE, "document_hash": _SHARE_DIGEST, "source_hash": _SHARE_DIGEST}}
+_SHARED = {"request_id": _MEDIA_REQUEST, "state": "saved", "stack": "v2", "output_name": "Ink v1.2 (é).hexshader",
+           "output_path": "E:\\Share\\Ink v1.2 (é).hexshader", "resource_count": 1, "resource_bytes": 5,
+           "bytes": 900, "clips": "originals"}
+
+
+def _share_status(operation="shader_export_bundle", state="running", **extra):
+    owner = {"scope": "creation"} if operation == "shader_import_bundle" else {"scope": "output", "shader": _MEDIA_SHADER}
+    return {"schema": 1, "request_id": _MEDIA_REQUEST, "operation": operation, "state": state,
+            "project_context_witness": "w", **owner, **extra}
+
+
+def _share_client(monkeypatch, answer):
+    client, sent = Client("http://127.0.0.1:9"), []
+    def reply(method, path, body=None, **kwargs):
+        sent.append((method, path.rsplit("agent-operations/", 1)[1], body, kwargs))
+        if path.endswith("/presets"):
+            return {"schema": 2, "shader": _MEDIA_SHADER, "project_context_witness": "w", "provenance": "saved",
+                    "entries": [{"id": "warm", "name": "Warm", "revision": 1, "preset_hash": _SHARE_DIGEST,
+                                 "member": "presets/warm.json"}]}
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(client, "request_json", reply)
+    monkeypatch.setattr(client, "get_shader_credits", lambda owner: {"provenance_hash": _SHARE_DIGEST})
+    return client, sent
+
+
+def test_an_export_needs_no_open_shader_and_reads_presets_and_credits_itself(monkeypatch) -> None:
+    client, sent = _share_client(monkeypatch, _SHARED)
+    assert client.export_shader_bundle({**_SHARE, "clips": "originals"}) == _SHARED
+    method, path, body, options = sent[-1]
+    assert (method, path) == ("POST", "output/bundle")
+    assert options["headers"] == {"X-Hextile-Shader-Inputs": "2"}
+    assert body == {**_SHARE, "clips": "originals", "expected_provenance_hash": _SHARE_DIGEST, "expected_presets": [
+        {"id": "warm", "revision": 1, "preset_hash": _SHARE_DIGEST}]}
+    copied = {"request_id": _MEDIA_REQUEST, "state": "accepted", "shader_id": "aurora", "target_name": "Dome Show",
+              "destination_project": "E:\\Dome Show", "bytes": 900, "clips": None}
+    client, sent = _share_client(monkeypatch, copied)
+    assert client.export_shader_to_project({**_SHARE, "destination_project": "E:\\Dome Show"}) == copied
+    assert len(sent) == 1 and sent[0][1] == "output/project"
+    with pytest.raises(HextileClientError, match="originals, proxy or link"):
+        client.export_shader_to_project({**_SHARE, "clips": "small"})
+    assert len(sent) == 1
+
+
+def test_a_running_export_or_import_says_how_to_follow_it_and_can_be_cancelled(monkeypatch) -> None:
+    from hextile_mcp import SHADER_EXTENSION_TOOLS
+    tool = next(tool for tool in SHADER_EXTENSION_TOOLS if tool["name"] == "shader_get_operation")
+    assert tool["annotations"]["readOnlyHint"] is False
+    imported = {"request_id": _MEDIA_REQUEST, "project_context_witness": "w",
+                "input_path": "E:\\Share\\ink.hexshader", "collision_intent": "fork"}
+    monkeypatch.setattr("hextile_client.Path", PurePosixPath)
+    for operation, call, args in (
+            ("shader_export_bundle", "export_shader_bundle", _SHARE),
+            ("shader_export_to_project", "export_shader_to_project", _SHARE),
+            ("shader_import_bundle", "import_shader_bundle", imported)):
+        running = _share_status(operation, progress={"step": "file", "done": 3, "total": 9})
+        client, sent = _share_client(monkeypatch, running)
+        answer = getattr(client, call)(args)
+        assert {key: answer[key] for key in running} == running
+        follow = answer["next_step"]
+        assert follow["tool"] == "shader_get_operation"
+        jsonschema.validate(follow["arguments"], tool["inputSchema"])
+        assert client.get_shader_operation(follow["arguments"]) == running
+        assert sent[-1][:2] == ("GET", "operations/" + _MEDIA_REQUEST)
+        assert sent[-1][3]["headers"] == {"X-Hextile-Shader-Inputs": "2"}
+        cancelled = _share_status(operation, "cancelled")
+        client, sent = _share_client(monkeypatch, cancelled)
+        assert client.get_shader_operation({**follow["arguments"], "cancel": True}) == cancelled
+        assert sent[0][:3] == ("POST", f"operations/{_MEDIA_REQUEST}/cancel", {"project_context_witness": "w"})
+        client, _sent = _share_client(monkeypatch, HextileClientError("lost", kind="app_down"))
+        with pytest.raises(HextileClientError) as lost:
+            getattr(client, call)(args)
+        assert lost.value.receipt["next_action"] == follow
+    with pytest.raises(HextileClientError, match="Only an export or an import"):
+        client.get_shader_operation({"request_id": _MEDIA_REQUEST, "project_context_witness": "w",
+                                     "shader": _MEDIA_SHADER, "cancel": True})
+
+
+def test_how_a_job_ended_is_read_with_its_error_and_choices(monkeypatch) -> None:
+    args = {"request_id": _MEDIA_REQUEST, "project_context_witness": "w", "scope": "output", "shader": _MEDIA_SHADER}
+    blocked = {"code": "export_blocked", "message": "Originals cannot be exported. ink.mp4: That file was not found.",
+               "next_step": "Choose Proxy or Link only.", "choices": ["proxy", "link"]}
+    for status in (_share_status(state="refused", error=blocked), _share_status(state="saved", receipt=_SHARED),
+                   _share_status(state="interrupted", error={"code": "interrupted", "message": "The app closed."})):
+        client, _sent = _share_client(monkeypatch, status)
+        assert client.get_shader_operation(args) == status
+    for wrong in (_share_status(state="saved"), _share_status(progress={"step": "file"}),
+                  _share_status(state="refused", error={**blocked, "choices": ["huge"]}),
+                  _share_status(state="saved", receipt=_SHARED, private="x")):
+        client, _sent = _share_client(monkeypatch, wrong)
+        with pytest.raises(HextileClientError):
+            client.get_shader_operation(args)
+    # After a restart the digest of an imported file is not known any more.
+    saved = _share_status("shader_import_bundle", "saved", receipt={
+        "stack": "v2", "shader": _MEDIA_SHADER, "working_revision": 1, "document_hash": _SHARE_DIGEST})
+    client, _sent = _share_client(monkeypatch, saved)
+    assert client.get_shader_operation({"request_id": _MEDIA_REQUEST, "project_context_witness": "w",
+                                        "scope": "creation"}) == saved
+
+
+def test_sharing_refusals_say_what_to_do(monkeypatch) -> None:
+    def refused(status=409, **detail):
+        body = json.dumps({"detail": detail})
+        client, _sent = _share_client(monkeypatch, HextileClientError(
+            "HTTP", status_code=status, kind="http", body=body))
+        server = HextileMcpServer(client=client)
+        server._mcp_enabled_until = float("inf")
+        result = server.call_tool("shader_export_bundle", dict(_SHARE))
+        assert result["isError"] is True
+        return json.loads(result["content"][0]["text"])
+    blocked = refused(code="export_blocked", message="ink.mp4: That file was not found.",
+                      next_step="Choose Link only.", choices=["link"])
+    assert blocked["code"] == "export_blocked" and blocked["receipt"]["choices"] == ["link"]
+    assert blocked["next_step"] == "Choose Link only."
+    exists = refused(code="destination_exists")  # The app sends the code alone.
+    assert exists["code"] == "destination_exists" and "another file name" in exists["next_step"]
+    windows = {"tool": "shader_export_bundle", "arguments": {**_SHARE, "output_path": "E:\\Share\\a.hexshader"}}
+    assert refused(422, code="use_windows_path", message="Use the Windows path form.",
+                   next_step=windows)["next_step"] == windows
+    assert refused(422, code="member_damaged", message="proxy.mp4 in this file is damaged.")["code"] == "member_damaged"

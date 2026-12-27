@@ -231,7 +231,7 @@ def test_shader_media_card_covers_clips_range_time_and_mistakes() -> None:
         "returns the input to Play",
         # Proxies.
         "lighter file for playing and scrubbing",
-        "Full renders always use the original".replace("Full", "Final"),
+        "Final renders use the original when it is there",
         '"proxy":"half"',
         '"proxy":1080',
         # Start at 10 seconds.
@@ -246,12 +246,20 @@ def test_shader_media_card_covers_clips_range_time_and_mistakes() -> None:
         "makes one for a driver, with no keys",
         "value, keys, drivers and range stay",
         "a bass hit",
+        # Sharing.
+        "- `originals`: exact, can be large",
+        "- `proxy`: one small video per clip",
+        "- `link`: Link only",
+        "`inputs_from_proxy`",
+        '"cancel":true',
+        "tell them the size",
     ):
         assert phrase in text, phrase
     for code in ("clip_unreadable", "not_a_clip", "outside_clip", "outside_range",
                  "range_order", "no_modes", "no_space", "copy_unknown", "use_windows_path",
                  "parameter_missing", "parameter_unfit", "keys_hide_driver",
-                 "code_control_needed", "copied_frames"):
+                 "code_control_needed", "copied_frames", "export_blocked", "proxy_failed", "source_changed",
+                 "interrupted", "destination_exists", "bundle_unavailable", "operation_unknown"):
         assert f"`{code}`" in text, code
     assert "needs_step_3" not in text
     assert "clips_not_ready" not in text
@@ -271,7 +279,7 @@ def test_cookbook_mixing_example_and_recipes_validate() -> None:
                    "Play it backwards at half speed", "Scrub the video with the bass",
                    "Key the video time so it slows to a stop at 10 seconds",
                    "Blend my two clips with a slider", '"speed":-0.5', '"param":"new:clip time"',
-                   '"driver":true', "Final renders always use the original"):
+                   '"driver":true', "Final renders use the original"):
         assert phrase in recipes, phrase
     assert "not there yet" not in recipes
     detail = load_guide("recipes-detail")["markdown"]
@@ -284,8 +292,10 @@ def test_cookbook_mixing_example_and_recipes_validate() -> None:
                    "### 11. Blend my two clips with a slider",
                    "### 12. Render it to a finished sequence",
                    "### 13. Why does it say offline?",
+                   "### 14. Export this Shader with its clips, small",
+                   "### 15. Import this Shader and render it",
                    "clip_unreadable", "parameter_missing", "parameter_unfit", "keys_hide_driver",
-                   "code_control_needed", "copied_frames", "- Proxies →", "Final renders always use the original"):
+                   "code_control_needed", "copied_frames", "- Proxies →", "Final renders use the original"):
         assert phrase in detail, phrase
     assert "needs_step_3" not in detail
     assert "clips_not_ready" not in detail
@@ -298,18 +308,25 @@ def test_cookbook_mixing_example_and_recipes_validate() -> None:
     blocks = re.findall(r"```json\n(.*?)```", card, re.S)
     lines = [line for block in blocks for line in block.splitlines() if line.strip()]
     assert len(lines) >= 8
+    base = json.dumps({"kind": "saved", "working_revision": 1, "document_hash": "sha256:" + "a" * 64,
+                       "source_hash": "sha256:" + "a" * 64})
+    lines += re.findall(r'`(\{"op":[^`]*\})`', card)
     for line in lines:
-        if "<version id>" in line:
-            continue
-        payload = json.loads(line)
-        if "copy" in payload:
+        payload = json.loads(line.replace("<base>", base).replace("<version id>", "node-1234abcd"))
+        if "tool" in payload:
+            jsonschema.validate(payload["arguments"], schemas[payload["tool"]])
+        elif "copy" in payload:
             jsonschema.validate(payload, schemas["shader_edit_input"])
         else:
             jsonschema.validate({"request_id": "7e720fa5-192b-47da-a705-ab3b5ddc979e",
                                  "shader": {"origin": "user", "shaderId": "aurora"},
                                  "edits": [payload]}, schemas["shader_edit_input"])
-    checked = 0
-    for tool, payload in re.findall(r"`([a-z_]+) (\{[^`]*\})`", section):
+    checked, shared = 0, set()
+    letters = {"S": '{"origin":"user","shaderId":"aurora"}', "W": '"w"', "B": base,
+               "U": '"7e720fa5-192b-47da-a705-ab3b5ddc979e"'}
+    calls = re.findall(r"`([a-z_]+) (\{[^`]*\})`", section + recipes.split("## Shader images", 1)[1].split("\n## ", 1)[0])
+    for tool, payload in calls:
+        payload = re.sub(r'(?<=":)([SWBU])(?=[,}])', lambda found: letters[found[1]], payload)
         if tool not in schemas or "<" in payload:
             continue
         try:
@@ -318,7 +335,9 @@ def test_cookbook_mixing_example_and_recipes_validate() -> None:
             continue
         jsonschema.validate(obj, schemas[tool])
         checked += 1
-    assert checked >= 6
+        shared.add(tool)
+    assert checked >= 30
+    assert shared >= {"shader_export_bundle", "shader_export_to_project", "shader_import_bundle", "shader_get_operation"}
 
 
 def test_real_cards_are_well_formed() -> None:

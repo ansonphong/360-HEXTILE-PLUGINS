@@ -820,8 +820,7 @@ def _annotations(name: str) -> dict[str, bool]:
 
 
 def _annotations_base(name: str) -> dict[str, bool]:
-    if name in _READ_ONLY or name in {"shader_get_asset_state", "shader_get_operation",
-                                     "shader_get_credits", "shader_research_sources",
+    if name in _READ_ONLY or name in {"shader_get_asset_state", "shader_get_credits", "shader_research_sources",
                                      "shader_get_library_organization", "shader_get_preview",
                                      "shader_get_output_job", "shader_get_audio",
                                      "audio_get_preparation", "audio_read_preview",
@@ -3696,7 +3695,8 @@ TOOLS: list[dict[str, Any]] = [
                     "outer width/height), fit} reports reframe (first_pose, output_fov_range, source, softness: set when "
                     "the source was capped and the frames are softer); Reframe can export MP4 like other projections. It "
                     "may first save automatic input updates: the reply then adds inputs_updated [{id, name, version}] and "
-                    "inputs_failed [{id, reason, message}]; pass them to the user. Queues nothing. "
+                    "inputs_failed [{id, reason, message}]; pass them to the user. inputs_from_proxy [{id, name, message}] names clips "
+                    "that render from the proxy that came with the Shader, which can be softer: say so. Queues nothing. "
                     "Short form: shader {origin, shaderId}; the saved hashes, witness and idempotency key may be left out. "
                     "Example: {\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},\"name\":\"walk\","
                     "\"width\":1024,\"height\":512,\"seed\":0,\"frame_rate\":{\"num\":24,\"den\":1},"
@@ -4032,6 +4032,19 @@ _OUTPUT_OWNER_REQUIRED = [*_MOUNTED_SHADER_REQUIRED, "base"]
 # Preview and still tools draw the saved Shader without an open surface; studio_surface_id stays optional.
 _OUTPUT_OWNER_OPEN_REQUIRED = [key for key in _OUTPUT_OWNER_REQUIRED if key != "studio_surface_id"]
 
+_CLIPS_CHOICE = {"enum": ["originals", "proxy", "link"],
+                 "description": "What goes along of clips that are only linked. Left out: originals."}
+_CLIPS_TEXT = ("clips says what goes along of videos and sequences that are only linked: originals (exact, can be large; "
+               "used when left out), proxy (one small video per clip, softer) or link (nothing: the other person must have the "
+               "clip). Images and copied videos always go along. The choice is the person's: when they did not say, leave "
+               "it out and tell them the size and that proxy is smaller.")
+_TRANSFER_TEXT = ("The reply has bytes, the size of the file, and clips, the choice used (null: no clip was only linked). "
+                  "Not done within 5 seconds: state is \"running\" and next_step is the shader_get_operation call that "
+                  "follows it. export_blocked names the clip and gives choices, the ones that can be made: ask the person "
+                  "which one, then send again with a new request_id.")
+_EXPORT_EXAMPLE = ("\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\",\"base\":{\"kind\":\"saved\",\"working_revision\":3,"
+                   "\"document_hash\":\"sha256:" + "a" * 64 + "\",\"source_hash\":\"sha256:" + "b" * 64 + "\"},")
+
 _SHADER_MEDIA_TOOLS = [
     _tool_def("find_shader_media",
         "Use to find an image, sequence or video to put in a Shader input, before shader_edit_input. "
@@ -4067,7 +4080,7 @@ _SHADER_MEDIA_TOOLS = [
         "{op:\"mode\", input, mode, automatic?} (copy, linked or direct), {op:\"automatic\", input, on}, "
         "{op:\"update\", input}, {op:\"unlink\", input}, {op:\"settings\", input, filter?, edge_u?, edge_v?, "
         "proxy?} (proxy is full, half, or the longer side in pixels, 2 or more: a lighter file for playing; final "
-        "renders use the original), {op:\"range\", input, in?, out?} (each end is {\"seconds\": number} or "
+        "renders use the original when it is there), {op:\"range\", input, in?, out?} (each end is {\"seconds\": number} or "
         "{\"frame\": whole number}, or null for the clip's own end; a frame is the picture's position in the "
         "clip, first is 0, both ends included), {op:\"time\", input, mode, speed?, end?, at?, param?, driver?, "
         "keys?, now?}: mode play (speed above 0 plays forward, below 0 plays backwards, 0 is refused; end loop or "
@@ -4377,7 +4390,8 @@ SHADER_EXTENSION_TOOLS = [
                                         "surface; without it the app draws the saved Shader itself. It may first save automatic "
                                         "input updates: the reply then adds inputs_updated [{id, name, version}], inputs_failed "
                                         "[{id, reason, message}] and base {working_revision, document_hash, source_hash}. Pass "
-                                        "those to the user; when inputs_updated is present, use that base next. "
+                                        "those to the user; when inputs_updated is present, use that base next. inputs_from_proxy "
+                                        "[{id, name, message}] names clips drawn from the proxy that came with the Shader. "
                                         "Uses the saved revision, not unsaved edits. mode \"still\" draws Shader time 0. For a later time send mode \"sequence\" with sequence_sample {start_time, end_time, frame_rate, frame_count, index}: it draws the frame at that index. A 512x256 frame took about 12 s: poll shader_get_preview, then shader_release_preview. Read the result with shader_get_preview "
                                         "using the same request_id; never repost under a new id. Absent render_route means native "
                                         "rendering; this tool does not produce WebGL frames. Reframe output is {projection:\"reframe\", camera_id, "
@@ -4413,7 +4427,8 @@ SHADER_EXTENSION_TOOLS = [
                                                "Shader itself; when it is open, studio_surface_id comes from get_live_context(view=\"shader\"). "
                                                "It may first save automatic input updates: the reply then adds inputs_updated "
                                                "[{id, name, version}], inputs_failed [{id, reason, message}] and base; pass those on, "
-                                               "and when inputs_updated is present use that base next. Example 8K equirect PNG at 2x: profile \"shader-raster-still/1\", output "
+                                               "and when inputs_updated is present use that base next. inputs_from_proxy [{id, name, message}] "
+                                               "names clips that render from the proxy that came with the Shader, which can be softer: say so. Example 8K equirect PNG at 2x: profile \"shader-raster-still/1\", output "
                                                "{projection:\"equirectangular\", encoding:\"png\", width:8192, height:4096, supersampling:2, "
                                                "output_path:<absolute .png>}. Omit render_route for the default \"App - High precision\"; "
                                                "otherwise send a shader-render-route/1 route (webgl-display-native-encode, "
@@ -4447,21 +4462,32 @@ SHADER_EXTENSION_TOOLS = [
     _tool_def("shader_stop_output_job", "Use to stop a running Shader still export. Pass shader, project_context_witness (freshness token, from get_live_context(view=\"shader\")), profile and the export's request_id (not the preflight id). 404 output_job_unknown is possible in the first seconds; small stills finish before a stop lands; a stopped export reports 409 dome_stopped.",
               {**_NATIVE_SHADER_TARGET, "request_id": _NATIVE_SHADER_REQUEST_ID,
                "profile": _OUTPUT_PROFILE}, ["shader", "project_context_witness", "request_id", "profile"]),
-    _tool_def("shader_export_bundle", "Use to export a saved Shader as a .hexshader file (with its Presets and credits). Pass shader, "
-                                      "project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
-                                      "studio_surface_id, request_id, base, expected_presets and expected_provenance_hash (from "
-                                      "shader_get_presets and shader_get_credits; on-screen Shader only, credits are 403 off screen), plus optional absolute output_path (default: the app "
-                                      "output folder).",
-              {**_OUTPUT_OWNER, "output_path": _ABS_PATH,
+    _tool_def("shader_export_bundle", "Use to export a saved Shader as a .hexshader file to share, with its images, Presets and credits. "
+                                      "Pass shader, project_context_witness and base (all three from shader_list_assets, or from "
+                                      "get_live_context(view=\"shader\")) and a fresh request_id. " + _CLIPS_TEXT +
+                                      " output_path is an absolute .hexshader path in a folder that exists (default: the app's output "
+                                      "folder); an existing file is never replaced. Leave out expected_presets and "
+                                      "expected_provenance_hash: they are read for you. " + _TRANSFER_TEXT +
+                                      " Example: {\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},"
+                                      "\"project_context_witness\":\"<from the read>\"," + _EXPORT_EXAMPLE +
+                                      "\"output_path\":\"E:\\\\Share\\\\aurora.hexshader\"}. "
+                                      "Common mistakes: saying done while state is running; not telling the person the size; "
+                                      "choosing proxy or link when the person did not ask for it; sending a /mnt/e/... path (the app wants E:\\...).",
+              {**_OUTPUT_OWNER, "output_path": _ABS_PATH, "clips": _CLIPS_CHOICE,
                "expected_presets": {"type": "array", "maxItems": 32, "items": _shader_closed({
                    "id": _NATIVE_HISTORY_CHECKPOINT, "revision": {"type": "integer", "minimum": 1},
                    "preset_hash": _SHADER_DIGEST})},
-               "expected_provenance_hash": {"oneOf": [_SHADER_DIGEST, {"type": "null"}]}},
-              _OUTPUT_OWNER_REQUIRED + ["expected_presets", "expected_provenance_hash"]),
-    _tool_def("shader_export_to_project", "Use to copy a saved Shader (with Presets, resources, credits and originals) into another existing "
-                                          "Project. Pass shader, project_context_witness (freshness token, from "
-                                          "get_live_context(view=\"shader\")), studio_surface_id, request_id, base and destination_project.",
-              {**_OUTPUT_OWNER, "destination_project": _ABS_PATH}, _OUTPUT_OWNER_REQUIRED),
+               "expected_provenance_hash": _SHADER_DIGEST},
+              _OUTPUT_OWNER_OPEN_REQUIRED),
+    _tool_def("shader_export_to_project", "Use to copy a saved Shader (with its images, Presets and credits) into another existing "
+                                          "Project. Pass shader, project_context_witness and base (all three from shader_list_assets, "
+                                          "or from get_live_context(view=\"shader\")), a fresh request_id and destination_project, "
+                                          "the absolute folder of that Project (default: the open one). An earlier copy of the same Shader in that "
+                                          "Project is replaced: ask the person first. " + _CLIPS_TEXT + " " + _TRANSFER_TEXT +
+                                          " Example: {\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},"
+                                          "\"project_context_witness\":\"<from the read>\"," + _EXPORT_EXAMPLE +
+                                          "\"destination_project\":\"E:\\\\Projects\\\\Dome Show\"}.",
+              {**_OUTPUT_OWNER, "destination_project": _ABS_PATH, "clips": _CLIPS_CHOICE}, _OUTPUT_OWNER_OPEN_REQUIRED),
     _tool_def("shader_get_history", "Use to list a Shader's saved revisions or checkpoints. Pass shader and project_context_witness "
                                     "(freshness token, from get_live_context(view=\"shader\")); optional kind, limit, cursor, "
                                     "newest:true (newest first, with total). Each row has seal ({reason, actor, at} or null; "
@@ -4716,12 +4742,24 @@ SHADER_EXTENSION_TOOLS = [
                                       "shader": _USER_SHADER_REF},
                                       "required": ["operation", "shader"], "additionalProperties": False}},
               ["request_id", "shader", "project_context_witness", "base", "confirmation_scope"]),
-    _tool_def("shader_get_operation", "Use to find out what happened to a Shader write, open or export after a lost reply or while "
-                                      "waiting. Pass project_context_witness (freshness token, from get_live_context(view=\"shader\")), "
-                                      "the original request_id and scope (\"asset\", \"creation\", \"library\", \"project\" or \"output\"); asset "
-                                      "scope also needs shader. Starts no work.",
+    _tool_def("shader_get_operation", "Use to follow or cancel a Shader export or import, and to find out what happened to a Shader "
+                                      "write, open, export or import after a lost reply. Pass the original request_id, "
+                                      "project_context_witness (freshness token, from get_live_context(view=\"shader\") or "
+                                      "shader_list_assets) and scope: \"output\" for shader_export_bundle and "
+                                      "shader_export_to_project (with shader), \"creation\" for shader_import_bundle and new Shaders "
+                                      "(no shader), \"asset\" for other writes (with shader), \"library\" or \"project\". An export or import "
+                                      "has state running (with progress {step, done, total}; step proxy counts pictures, file counts bytes), "
+                                      "saved (with receipt), refused (with error), cancelled or interrupted (the app closed: send the "
+                                      "same request again with the same request_id). While running, wait a few seconds between reads. "
+                                      "cancel:true stops an export or import and leaves no half-made file; one that is almost done "
+                                      "finishes and answers saved. Without cancel this only reads. "
+                                      "Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
+                                      "\"project_context_witness\":\"<the same as before>\",\"scope\":\"output\","
+                                      "\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"}}.",
               {**_NATIVE_SHADER_TARGET, "request_id": _NATIVE_SHADER_REQUEST_ID,
-               "scope": {"enum": ["asset", "creation", "library", "project", "output"]}},
+               "scope": {"enum": ["asset", "creation", "library", "project", "output"]},
+               "cancel": {"type": "boolean", "default": False,
+                          "description": "true stops a running export (scope output) or import (scope creation)."}},
               ["request_id", "project_context_witness"]),
     _tool_def("shader_get_credits", "Use to read a Shader's Credits and Sources (authors, licences, notices), a page at a time. Pass "
                                     "shader and project_context_witness (freshness token, from get_live_context(view=\"shader\")); "
@@ -4817,10 +4855,17 @@ SHADER_EXTENSION_TOOLS = [
                "title": {"type": "string", "minLength": 1, "maxLength": 256},
                "folder_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 128}},
               ["request_id", "project_context_witness", "shader", "base"]),
-    _tool_def("shader_import_bundle", "Use to import a .hexshader file as a new Shader. Pass request_id, project_context_witness "
-                                      "(freshness token, from get_live_context(view=\"shader\")), input_path (absolute) and "
-                                      "collision_intent \"fork\"; the new shaderId comes from the file name; optional bundle_sha256 as an expected digest. After a lost reply "
-                                      "recover with the same request_id.",
+    _tool_def("shader_import_bundle", "Use to import a .hexshader file as a new Shader in My Library, with or without a Project open. "
+                                      "Pass a fresh request_id, project_context_witness (from shader_list_assets or "
+                                      "get_live_context(view=\"shader\")), input_path (absolute, as the app sees it) and collision_intent \"fork\"; "
+                                      "optional bundle_sha256 is the expected digest of the file. Saved: receipt.shader is the new Shader "
+                                      "{origin, shaderId}. It is not opened. Then read shader_get_asset_state: each input's state says "
+                                      "whether its original was found here. A larger file answers state \"running\" with next_step, the "
+                                      "shader_get_operation call that follows it. The same request_id returns the first result; a new one "
+                                      "imports another copy. Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
+                                      "\"project_context_witness\":\"<from the read>\",\"input_path\":\"E:\\\\Share\\\\aurora.hexshader\","
+                                      "\"collision_intent\":\"fork\"}. Common mistakes: sending a new request_id after a lost reply "
+                                      "(that makes a second copy); sending a /mnt/e/... path (the app wants E:\\...).",
               {"request_id": _NATIVE_SHADER_REQUEST_ID, "project_context_witness": _SHADER_TEXT,
                "input_path": _ABS_PATH, "bundle_sha256": _SHADER_DIGEST,
                "collision_intent": {"const": "fork"}},
@@ -4936,8 +4981,9 @@ SHADER_EXTENSION_TOOLS = [
               ["receipt", "kind"]),
     _tool_def("audio_read_signal", "Use to read a ready Audio signal curve at one exact time or in a bounded window. "
                                    "Pass owner, the ready curve_handle from audio_get_preparation and "
-                                   "selector {kind:\"time\", time} or {kind:\"window\", start, end, max_samples} with at "
-                                   "most 128 samples. Pending or missing is never a ready zero. A spectrum signal "
+                                   "selector {kind:\"time\", time} or {kind:\"window\", start, end, max_samples}. "
+                                   "Each row carries y, the value of the signal there. A window with more rows than "
+                                   "max_samples (up to 128) is refused, not thinned out: read about 1 second at a time. Pending or missing is never a ready zero. A spectrum signal "
                                    "returns bands and peaks per row; a window must satisfy max_samples x bands x planes "
                                    "<= 1024 (planes is 2 with Peak hold), else it refuses budget: request fewer rows.",
               {"owner": _AUDIO_OWNER, "curve_handle": _AUDIO_HANDLE, "selector": _AUDIO_SIGNAL_SELECTOR},

@@ -402,9 +402,12 @@ _OUTPUT_PROFILES = {"png-master/1", "shader-linear-rgba-exr/1", "dome-png/1",
                     "shader-raster-still/1"}
 _OUTPUT_OWNER = {"request_id", "shader", "project_context_witness", "base",
                  "studio_surface_id"}
-# Preview and still tools draw the saved Shader when no surface is open.
-_OPEN_SURFACE_OPTIONAL = {"preview", "preflight", "still"}
+# These work on the saved Shader when no surface is open.
+_OPEN_SURFACE_OPTIONAL = {"preview", "preflight", "still", "bundle", "project"}
 _SHADER_INPUTS_HEADERS = {"X-Hextile-Shader-Inputs": "1"}
+# Exports, imports, previews and still checks: also running jobs, sizes, the clip choice and inputs_from_proxy.
+_SHADER_SHARING_HEADERS = {"X-Hextile-Shader-Inputs": "2"}
+_CLIP_CHOICES = ("originals", "proxy", "link")
 
 
 def _absolute_task_path(value: Any) -> bool:
@@ -1113,8 +1116,52 @@ def _shader_output_status_action(args: Mapping[str, Any]) -> dict:
             ("request_id", "profile", "shader", "project_context_witness")}}
 
 
+def _transfer_status_action(args: Mapping[str, Any]) -> dict:
+    """The call that reads an export or import again. With cancel true it stops it."""
+    owner = {"scope": "output", "shader": args["shader"]} if "shader" in args else {"scope": "creation"}
+    return {"tool": "shader_get_operation", "arguments": {
+        "request_id": args["request_id"], "project_context_witness": args["project_context_witness"], **owner}}
+
+
+def _valid_transfer_facts(result: Mapping[str, Any]) -> bool:
+    """The progress and the error of an export or import, when it has them."""
+    progress, error = result.get("progress"), result.get("error")
+    return (("progress" not in result or type(progress) is dict and set(progress) == {"step", "done", "total"}
+             and progress["step"] in ("proxy", "file")
+             and all(type(progress[key]) is int and progress[key] >= 0 for key in ("done", "total")))
+            and ("error" not in result or type(error) is dict
+                 and set(error) <= {"code", "message", "next_step", "choices"}
+                 and all(type(error[key]) is str and error[key].strip() for key in set(error) - {"choices"})
+                 and _valid_clip_choices(error.get("choices", []))))
+
+
+def _valid_clip_choices(value: Any) -> bool:
+    return type(value) is list and all(choice in _CLIP_CHOICES for choice in value)
+
+
+def _checked_export_status(args: Mapping[str, Any], result: Any) -> dict:
+    """An export as the app reports it: running, or how it ended."""
+    expected = {"schema", "request_id", "operation", "state", "shader", "project_context_witness", "scope"}
+    if (type(result) is not dict or not expected <= set(result)
+            or set(result) - expected - {"receipt", "error", "progress", "output_path", "destination_project"}
+            or result["schema"] != 1 or result["request_id"] != args["request_id"]
+            or result["scope"] != "output" or result["shader"] != args["shader"]
+            or result["project_context_witness"] != args["project_context_witness"]
+            or result["operation"] not in ("shader_export_bundle", "shader_export_to_project")
+            or result["state"] not in ("running", "saved", "refused", "cancelled", "interrupted")
+            or (result["state"] == "saved") != ("receipt" in result)
+            or not _small_json(result, 65536) or not _valid_transfer_facts(result)):
+        raise HextileClientError("Invalid Shader output status", kind="other")
+    if "receipt" in result:
+        _shader_output_receipt("bundle" if result["operation"] == "shader_export_bundle" else "project",
+                               args, result["receipt"])
+    return result
+
+
 def _shader_uncertain_output(operation: str, args: Mapping[str, Any]) -> dict:
     receipt = {"request_id": args["request_id"]}
+    if operation in {"bundle", "project"}:
+        receipt["next_action"] = _transfer_status_action(args)
     if operation in {"still", "stop_job"}:
         receipt["next_action"] = _shader_output_status_action(args)
     return receipt
@@ -1327,6 +1374,12 @@ def _shader_companion_status(value: Any) -> dict[str, Any] | None:
             "publishing": value.get("publishing", False)}
 
 
+def _valid_shared_size(receipt: Mapping[str, Any]) -> bool:
+    """The size of the file, and the clip choice it was made with: null when no clip was only linked."""
+    return (type(receipt["bytes"]) is int and receipt["bytes"] >= 0
+            and (receipt["clips"] is None or receipt["clips"] in _CLIP_CHOICES))
+
+
 def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
                            *, mutation: bool = False) -> dict:
     """Close the native output boundary, retaining its actual task destination."""
@@ -1358,7 +1411,8 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
             inputs_fields: dict[str, Any] = {}
             if operation in {"preview", "preflight"}:
                 for field, check in (("inputs_updated", _valid_inputs_updated),
-                                     ("inputs_failed", _valid_inputs_failed)):
+                                     ("inputs_failed", _valid_inputs_failed),
+                                     ("inputs_from_proxy", _valid_inputs_from_proxy)):
                     if field in result:
                         if not check(result[field]):
                             raise invalid()
@@ -1530,17 +1584,17 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
                     or "output_path" in result and not _safe_task_output_path(result["output_path"], suffixes)):
                 raise invalid()
         elif operation == "bundle":
-            if (keys not in ({"request_id", "state", "output_name", "output_path", "resource_count", "resource_bytes"},
-                             {"request_id", "state", "stack", "output_name", "output_path", "resource_count", "resource_bytes"})
-                    or ("stack" in result and result["stack"] != "v2")
+            if (keys != {"request_id", "state", "stack", "output_name", "output_path", "resource_count",
+                         "resource_bytes", "bytes", "clips"}
+                    or result["stack"] != "v2" or not _valid_shared_size(result)
                     or result["state"] != "saved" or type(result["output_name"]) is not str
-                    or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,239}\.hexshader", result["output_name"]) is None
+                    or re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]{1,240}\.hexshader', result["output_name"], re.I) is None
                     or type(result["resource_count"]) is not int or result["resource_count"] < 0
                     or type(result["resource_bytes"]) is not int or result["resource_bytes"] < 0):
                 raise invalid()
         elif operation == "project":
-            if (keys != {"request_id", "state", "shader_id", "target_name", "destination_project"}
-                    or result["state"] not in {"accepted", "deleted", "uncertain"}
+            if (keys != {"request_id", "state", "shader_id", "target_name", "destination_project", "bytes", "clips"}
+                    or result["state"] != "accepted" or not _valid_shared_size(result)
                     or type(result["shader_id"]) is not str
                     or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", result["shader_id"]) is None
                     or type(result["target_name"]) is not str or not 1 <= len(result["target_name"]) <= 256
@@ -1591,7 +1645,7 @@ def _valid_creation_receipt(receipt: Any, operation: str) -> bool:
                 and (manifest is None or _creation_digest(manifest))
                 and (operation != "shader_import_bundle" or _creation_digest(receipt["bundle_sha256"])))
     live = {"stack", "shader", "working_revision", "document_hash"}
-    if operation == "shader_import_bundle":
+    if operation == "shader_import_bundle" and "bundle_sha256" in receipt:  # Not known after a restart.
         live = live | {"bundle_sha256"}
     if operation == "shader_duplicate_asset":
         live = live | {"origin", "shaderId", "title"}
@@ -1599,7 +1653,7 @@ def _valid_creation_receipt(receipt: Any, operation: str) -> bool:
         live = live | {"title"}
     if keys != live or receipt.get("stack") != "v2":
         return False
-    if operation == "shader_import_bundle" and not _creation_digest(receipt["bundle_sha256"]):
+    if "bundle_sha256" in receipt and not _creation_digest(receipt["bundle_sha256"]):
         return False
     if operation == "shader_duplicate_asset":
         title = receipt.get("title")
@@ -1659,20 +1713,19 @@ def _valid_shader_creation_status(result: Any, args: Mapping[str, Any], *, compl
         return False
     common = {"schema", "request_id", "operation", "scope", "state", "project_context_witness"}
     try:
-        if (not common <= set(result) or set(result) - common - {"receipt", "error"}
+        if (not common <= set(result) or set(result) - common - {"receipt", "error", "progress"}
                 or type(result["schema"]) is not int or result["schema"] != 1 or result["request_id"] != args["request_id"]
                 or result["operation"] not in {"shader_create_asset", "shader_fork_asset", "shader_import_bundle",
                                                "shader_duplicate_asset"} or result["scope"] != "creation"
                 or result["project_context_witness"] != args["project_context_witness"]
                 or type(result["state"]) is not str
-                or result["state"] not in {"pending", "unknown", "refused", "expired", "saved"}
+                or result["state"] not in {"pending", "unknown", "refused", "expired", "saved",
+                                           "running", "cancelled", "interrupted"}
+                or not _valid_transfer_facts(result)
                 or complete and result["state"] != "saved"
                 or len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode("utf-8")) > 32768):
             return False
-        if "error" in result and (result["state"] != "refused" or type(result["error"]) is not dict
-                or set(result["error"]) - {"message", "code", "next_step"}
-                or ("next_step" in result["error"] and (type(result["error"]["next_step"]) is not str
-                    or not result["error"]["next_step"].strip()))):
+        if "error" in result and result["state"] not in {"refused", "interrupted"}:
             return False
         if result["state"] != "saved":
             return "receipt" not in result
@@ -1766,8 +1819,9 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
         "release_preview": (common, set()),
         "get_job": (common | {"profile"}, set()),
         "stop_job": (common | {"profile"}, set()),
-        "bundle": (_OUTPUT_OWNER | {"expected_presets", "expected_provenance_hash"}, {"output_path", "expected_edit_sequence"}),
-        "project": (_OUTPUT_OWNER, {"destination_project", "expected_edit_sequence"}),
+        "bundle": (_OUTPUT_OWNER, {"expected_presets", "expected_provenance_hash", "output_path", "clips",
+                                   "expected_edit_sequence"}),
+        "project": (_OUTPUT_OWNER, {"destination_project", "clips", "expected_edit_sequence"}),
     }
     required, optional = fields[operation]
     if operation in _OPEN_SURFACE_OPTIONAL:
@@ -1809,12 +1863,15 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
                     or args["expected_edit_sequence"] < 0))):
             raise HextileClientError("Invalid saved output owner", status_code=422, kind="other")
     if operation == "bundle":
-        presets, provenance = args["expected_presets"], args["expected_provenance_hash"]
+        presets = args.get("expected_presets", [])
         if type(presets) is list and any(type(row) is dict and "envelope_hash" in row for row in presets):
             raise _shader_format_refusal()
         if (type(presets) is not list or len(presets) > 32 or not all(map(_preset_witness, presets))
-                or provenance is not None and not _creation_digest(provenance)):
+                or "expected_provenance_hash" in args and not _creation_digest(args["expected_provenance_hash"])):
             raise HextileClientError("Invalid Shader bundle witnesses", status_code=422, kind="other")
+    if "clips" in args and args["clips"] not in _CLIP_CHOICES:
+        raise HextileClientError("clips takes originals, proxy or link", status_code=422, kind="other",
+                                 code="invalid_choice", next_step="Send clips originals, proxy or link, or leave it out.")
     if operation in {"preflight", "still", "get_job", "stop_job"} and (
             type(args["profile"]) is not str or args["profile"] not in _OUTPUT_PROFILES):
         raise HextileClientError("Unsupported Shader still profile", status_code=422, kind="other")
@@ -2276,6 +2333,13 @@ def _valid_inputs_failed(value: Any) -> bool:
                     and type(row["reason"]) is str and _REFUSAL_CODE.fullmatch(row["reason"]) is not None
                     and type(row["message"]) is str and 0 < len(row["message"]) <= 300
                     for row in value))
+
+
+def _valid_inputs_from_proxy(value: Any) -> bool:
+    """Inputs that draw from the proxy that came with the Shader."""
+    return (type(value) is list and len(value) <= 64
+            and all(type(row) is dict and set(row) == {"id", "name", "message"}
+                    and all(type(text) is str and text for text in row.values()) for row in value))
 
 
 def _valid_reply_base(value: Any) -> bool:
@@ -6118,7 +6182,9 @@ class Client:
             )
             if preflight:
                 limit = _SHADER_PREFLIGHT_ERROR_CAP
-            elif path in ("/api/shaders/agent-operations/edit-input", "/api/shaders/agent-operations/find-media"):
+            elif path in ("/api/shaders/agent-operations/edit-input", "/api/shaders/agent-operations/find-media",
+                          "/api/shaders/agent-operations/output/bundle", "/api/shaders/agent-operations/output/project",
+                          "/api/shaders/agent-operations/import-bundle"):
                 limit = _SHADER_PREFLIGHT_ERROR_CAP  # Structured refusal: code, message, next_step and now.
             elif path.startswith("/api/reframe/"):
                 limit = 1024 * 1024  # A revision_moved conflict lists every changed key.
@@ -7820,7 +7886,8 @@ class Client:
             if video is not None:
                 result["video"] = video
             for field, check in (("inputs_updated", _valid_inputs_updated),
-                                 ("inputs_failed", _valid_inputs_failed)):
+                                 ("inputs_failed", _valid_inputs_failed),
+                                 ("inputs_from_proxy", _valid_inputs_from_proxy)):
                 if field in data:
                     if not check(data[field]):
                         raise HextileClientError("Invalid Shader sequence receipt", kind="other")
@@ -9365,27 +9432,33 @@ class Client:
             valid_id = False
         if not valid_id:
             raise HextileClientError("Expected canonical request_id", kind="other", status_code=422)
+        unknown = {"request_id": args["request_id"], "next_action": _transfer_status_action(args)}
         try:
-            result = self._shader_request("POST", "/api/shaders/agent-operations/import-bundle", dict(args))
+            result = self._transfer_request("POST", "import-bundle", args)
         except HextileClientError as exc:
-            if exc.kind == "app_down" or exc.status_code is None or exc.status_code >= 500 \
-                    or exc.kind == "other" and 200 <= exc.status_code < 300:
-                raise HextileClientError("Shader Bundle import outcome unknown; read shader_get_operation by original request ID.",
-                    kind="shader_operation_outcome_unknown", receipt={"request_id": args["request_id"]}) from exc
+            if _transfer_uncertain(exc):
+                raise HextileClientError("Shader import outcome unknown; read it with next_action.",
+                    kind="shader_operation_outcome_unknown", receipt=unknown) from exc
             raise
         if (not _valid_shader_creation_status(result, args, complete=False)
                 or result["operation"] != "shader_import_bundle"
                 or result["state"] == "saved" and "bundle_sha256" in args
                     and result["receipt"]["bundle_sha256"] != args["bundle_sha256"]):
-            raise HextileClientError("Shader Bundle import acknowledgement unknown; read shader_get_operation.",
-                kind="shader_operation_outcome_unknown", receipt={"request_id": args["request_id"]})
-        return result
+            raise HextileClientError("Shader import acknowledgement unknown; read it with next_action.",
+                kind="shader_operation_outcome_unknown", receipt=unknown)
+        return _with_follow_up(args, result)
 
     def get_shader_operation(self, args: Mapping[str, Any]) -> Any:
         if (not isinstance(args, Mapping) or not {"request_id", "project_context_witness"} <= set(args)
-                or set(args) - {"request_id", "project_context_witness", "shader", "scope"}):
+                or set(args) - {"request_id", "project_context_witness", "shader", "scope", "cancel"}
+                or type(args.get("cancel", False)) is not bool):
             raise HextileClientError("Expected closed Shader operation lookup", status_code=422, kind="other")
         scope = args.get("scope", "asset")
+        cancel = args.get("cancel", False)
+        if cancel and scope not in {"output", "creation"}:
+            raise HextileClientError(
+                "Only an export or an import can be cancelled.", status_code=422, kind="other", code="invalid_arguments",
+                next_step='Send scope "output" and shader for an export, or scope "creation" for an import.')
         allowed_scopes = ("asset", "creation", "library", "project", "output")
         if scope not in allowed_scopes:
             raise HextileClientError(
@@ -9407,34 +9480,21 @@ class Client:
                 valid = False
             if not valid or type(args["project_context_witness"]) is not str or not args["project_context_witness"]:
                 raise HextileClientError("Invalid Shader operation scope", status_code=422, kind="other")
-        result = self._shader_request("GET", f"/api/shaders/agent-operations/operations/{args['request_id']}",
-            params={**({"origin": args["shader"]["origin"], "shader_id": args["shader"]["shaderId"]}
-                       if "shader" in args else {}), "scope": scope,
-                    "project_context_witness": args["project_context_witness"]})
+        path = f"operations/{args['request_id']}"
+        params = {**({"origin": args["shader"]["origin"], "shader_id": args["shader"]["shaderId"]}
+                     if "shader" in args else {}), "scope": scope,
+                  "project_context_witness": args["project_context_witness"]}
+        if cancel:
+            result = self._transfer_request("POST", path + "/cancel",
+                                            {"project_context_witness": args["project_context_witness"]})
+        elif scope in {"output", "creation"}:
+            result = self._transfer_request("GET", path, params=params)
+        else:
+            result = self._shader_request("GET", "/api/shaders/agent-operations/" + path, params=params)
         if scope == "creation" and not _valid_shader_creation_status(result, args, complete=False):
             raise HextileClientError("Invalid Shader creation status", kind="other")
         if scope == "output":
-            expected = {"schema", "request_id", "operation", "state", "shader",
-                        "project_context_witness", "scope"}
-            try:
-                bounded = len(json.dumps(result, ensure_ascii=False,
-                                         allow_nan=False).encode("utf-8")) <= 65536
-            except (TypeError, ValueError, OverflowError):
-                bounded = False
-            if (type(result) is not dict or not expected <= set(result)
-                    or set(result) - expected - {"receipt", "reason", "output_path", "destination_project"}
-                    or result["schema"] != 1 or result["request_id"] != args["request_id"]
-                    or result["scope"] != "output" or result["shader"] != args["shader"]
-                    or result["project_context_witness"] != args["project_context_witness"]
-                    or type(result["operation"]) is not str
-                    or result["operation"] not in {"shader_export_bundle", "shader_export_to_project"}
-                    or type(result["state"]) is not str
-                    or result["state"] not in {"unknown", "saved", "applied", "refused"}
-                    or not bounded):
-                raise HextileClientError("Invalid Shader output status", kind="other")
-            if "receipt" in result:
-                _shader_output_receipt("bundle" if result["operation"] == "shader_export_bundle"
-                                       else "project", args, result["receipt"])
+            return _checked_export_status(args, result)
         if (scope != "creation" and type(result) is dict
                 and result.get("operation") == "shader_duplicate_asset"):
             if not _valid_shader_duplicate_status(result, args):
@@ -11678,7 +11738,7 @@ class Client:
             if operation in {"preflight", "still"}:
                 headers.update(_SHADER_DIAGNOSTICS_HEADERS)
             if operation in {"preview", "preflight"}:
-                headers.update(_SHADER_INPUTS_HEADERS)
+                headers.update(_SHADER_SHARING_HEADERS)
             options = {"headers": headers} if headers else {}
             result = self._shader_request("POST", path, dict(args), timeout=LONG_OPERATION_TIMEOUT_S, **options)
         except HextileClientError as exc:
@@ -11749,10 +11809,41 @@ class Client:
             raise
 
     def export_shader_bundle(self, args: Mapping[str, Any]) -> dict:
-        return self._shader_output_post("bundle", args, "/api/shaders/agent-operations/output/bundle")
+        _shader_output_args("bundle", args)
+        owner, filled = {key: args[key] for key in ("shader", "project_context_witness")}, dict(args)
+        if "expected_presets" not in filled:
+            filled["expected_presets"] = [{key: row[key] for key in ("id", "revision", "preset_hash")}
+                                          for row in self.get_shader_presets(owner)["entries"]]
+        if "expected_provenance_hash" not in filled:
+            filled["expected_provenance_hash"] = self.get_shader_credits(owner)["provenance_hash"]
+        return self._shader_export("bundle", filled)
 
     def export_shader_to_project(self, args: Mapping[str, Any]) -> dict:
-        return self._shader_output_post("project", args, "/api/shaders/agent-operations/output/project")
+        return self._shader_export("project", args)
+
+    def _shader_export(self, operation: str, args: Mapping[str, Any]) -> dict:
+        """The receipt of a file that is done soon, otherwise the running job."""
+        _shader_output_args(operation, args)
+        try:
+            result = self._transfer_request("POST", "output/" + operation, args)
+            if type(result) is dict and "operation" in result:
+                return _with_follow_up(args, _checked_export_status(args, result))
+            return _shader_output_receipt(operation, args, result)
+        except HextileClientError as exc:
+            if _transfer_uncertain(exc):
+                raise HextileClientError("Shader export outcome unknown; read it with next_action.",
+                    kind="shader_output_outcome_unknown", receipt=_shader_uncertain_output(operation, args)) from exc
+            raise
+
+    def _transfer_request(self, method: str, path: str, body: Optional[Mapping[str, Any]] = None, **kwargs: Any) -> Any:
+        """An export or import, or its job."""
+        try:
+            return self.request_json(method, "/api/shaders/agent-operations/" + path, body and dict(body),
+                                     headers=_SHADER_SHARING_HEADERS, **kwargs)
+        except HextileClientError as exc:
+            if exc.kind == "http" and exc.status_code is not None and exc.status_code < 500:
+                _raise_transfer_refusal(exc)
+            raise
 
     # ── Audio (T8g.1) ───────────────────────────────────────────────────
 
@@ -12026,6 +12117,52 @@ def _raise_shader_input_refusal(exc: HextileClientError) -> None:
     raise HextileClientError(message, status_code=exc.status_code, kind="http", receipt=receipt) from exc
 
 
+# What to do about sharing refusals the app sends without words.
+_TRANSFER_REFUSALS = {
+    "destination_exists": ("A file with that name is already there.", "Choose another file name in output_path."),
+    "invalid_output_name": ("That file name cannot be used.",
+                            "End the name in .hexshader and leave out < > : \" / \\ | ? *."),
+    "invalid_output_path": ("That folder cannot be used.", "Give an absolute path in a folder that exists."),
+    "bundle_provenance_changed": ("The Presets or credits are not the saved ones.",
+                                  "Leave out expected_presets and expected_provenance_hash, and use a new request_id."),
+    "missing_destination_project": ("No Project is open.",
+                                    "Pass destination_project, the Project's absolute folder. Ask the person for it."),
+    "project_target_unavailable": ("That Project folder cannot be used.",
+                                   "Ask the person for the absolute folder of a Project they can write to."),
+    "invalid_bundle_path": ("input_path is not an absolute path of a .hexshader file.",
+                            "Ask the person for the full path of the file."),
+    "bundle_unavailable": ("There is no file at that path.", "Ask the person where the file is."),
+}
+
+
+def _raise_transfer_refusal(exc: HextileClientError) -> None:
+    """An export or import refusal: code, message, next_step and the clip choices that can be made."""
+    try:
+        detail = json.loads(exc.body or "")["detail"]
+        code, message = detail["code"], detail.get("message")
+        known = _TRANSFER_REFUSALS.get(code, (None, None))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise exc from None
+    message = message if type(message) is str and message.strip() else known[0]
+    if (type(code) is not str or _REFUSAL_CODE.fullmatch(code) is None or message is None
+            or code in ("unsupported_version", "shader_library_needs_update")):
+        _raise_plain_refusal(exc, shader_format=True)
+    receipt = {"code": code, "message": message[:2000],
+               "next_step": _shader_input_next_step(detail.get("next_step")) or known[1]}
+    if detail.get("choices") and _valid_clip_choices(detail["choices"]):
+        receipt["choices"] = detail["choices"]
+    raise HextileClientError(receipt["message"], status_code=exc.status_code, kind="http", receipt=receipt) from exc
+
+
+def _transfer_uncertain(exc: HextileClientError) -> bool:
+    return (exc.kind == "app_down" or exc.status_code is None or exc.status_code >= 500
+            or exc.kind == "other" and 200 <= exc.status_code < 300)
+
+
+def _with_follow_up(args: Mapping[str, Any], status: dict) -> dict:
+    return {**status, "next_step": _transfer_status_action(args)} if status["state"] == "running" else status
+
+
 def _raise_plain_refusal(exc: HextileClientError, *, shader_format: bool = False) -> None:
     """A {code, message, next_step} body is the refusal. Anything else stays the raw HTTP error."""
     if exc.kind != "http":
@@ -12093,7 +12230,8 @@ def error_payload(exc: BaseException) -> dict[str, Any]:
             plain = exc.receipt
             fields = {"code", "message", "next_step"}
             if fields <= set(plain) <= fields | {"diagnostic", "route_discovery", "checks",
-                                                 "request_id", "project_context_witness", "details", "now"}:
+                                                 "request_id", "project_context_witness", "details", "now",
+                                                 "choices"}:
                 payload["code"] = plain["code"]
                 payload["message"] = plain["message"]
                 payload["next_step"] = plain["next_step"]
