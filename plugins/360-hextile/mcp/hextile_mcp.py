@@ -4378,7 +4378,7 @@ SHADER_EXTENSION_TOOLS = [
                                         "input updates: the reply then adds inputs_updated [{id, name, version}], inputs_failed "
                                         "[{id, reason, message}] and base {working_revision, document_hash, source_hash}. Pass "
                                         "those to the user; when inputs_updated is present, use that base next. "
-                                        "Uses the saved revision, not unsaved edits. A 512x256 frame took about 12 s: poll shader_get_preview, then shader_release_preview. Read the result with shader_get_preview "
+                                        "Uses the saved revision, not unsaved edits. mode \"still\" draws Shader time 0. For a later time send mode \"sequence\" with sequence_sample {start_time, end_time, frame_rate, frame_count, index}: it draws the frame at that index. A 512x256 frame took about 12 s: poll shader_get_preview, then shader_release_preview. Read the result with shader_get_preview "
                                         "using the same request_id; never repost under a new id. Absent render_route means native "
                                         "rendering; this tool does not produce WebGL frames. Reframe output is {projection:\"reframe\", camera_id, "
                                         "width, height, fit}; width/height equal its size. shader_get_preview then reports the frozen reframe block.",
