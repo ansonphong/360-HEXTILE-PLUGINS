@@ -1136,7 +1136,31 @@ def _valid_transfer_facts(result: Mapping[str, Any]) -> bool:
 
 
 def _valid_clip_choices(value: Any) -> bool:
-    return type(value) is list and all(choice in _CLIP_CHOICES for choice in value)
+    """The clip choices that can be made instead, each with the size of its file: null when that is not known yet."""
+    return type(value) is list and all(
+        type(row) is dict and set(row) == {"id", "bytes"} and row["id"] in _CLIP_CHOICES and _size_or_none(row["bytes"])
+        for row in value)
+
+
+def _size_or_none(value: Any) -> bool:
+    return value is None or type(value) is int and value >= 0
+
+
+def _checked_export_sizes(result: Any) -> dict:
+    """What sizes_only answers: the file as it would be, and one row for each clip choice when a clip is only linked."""
+    facts = {"can", "bytes", "problems"}
+
+    def valid(row: Any, keys: set[str]) -> bool:
+        return (type(row) is dict and set(row) == facts | keys and type(row["can"]) is bool
+                and _size_or_none(row["bytes"]) and type(row["problems"]) is list
+                and all(type(problem) is dict and set(problem) == {"input", "name", "reason"}
+                        and all(type(text) is str for text in problem.values()) for problem in row["problems"]))
+    if (not valid(result, {"choices", "suggested"}) or type(result["choices"]) is not list
+            or not all(valid(row, {"id"}) and row["id"] in _CLIP_CHOICES for row in result["choices"])
+            or result["suggested"] is not None and result["suggested"] not in _CLIP_CHOICES
+            or not _small_json(result, 65536)):
+        raise HextileClientError("Invalid Shader export sizes", kind="other")
+    return result
 
 
 def _checked_export_status(args: Mapping[str, Any], result: Any) -> dict:
@@ -1593,8 +1617,10 @@ def _shader_output_receipt(operation: str, args: Mapping[str, Any], result: Any,
                     or type(result["resource_bytes"]) is not int or result["resource_bytes"] < 0):
                 raise invalid()
         elif operation == "project":
-            if (keys != {"request_id", "state", "shader_id", "target_name", "destination_project", "bytes", "clips"}
+            if (keys != {"request_id", "state", "shader_id", "target_name", "destination_project", "bytes", "clips",
+                         "replaced"}
                     or result["state"] != "accepted" or not _valid_shared_size(result)
+                    or type(result["replaced"]) is not bool
                     or type(result["shader_id"]) is not str
                     or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", result["shader_id"]) is None
                     or type(result["target_name"]) is not str or not 1 <= len(result["target_name"]) <= 256
@@ -1820,8 +1846,8 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
         "get_job": (common | {"profile"}, set()),
         "stop_job": (common | {"profile"}, set()),
         "bundle": (_OUTPUT_OWNER, {"expected_presets", "expected_provenance_hash", "output_path", "clips",
-                                   "expected_edit_sequence"}),
-        "project": (_OUTPUT_OWNER, {"destination_project", "clips", "expected_edit_sequence"}),
+                                   "sizes_only", "expected_edit_sequence"}),
+        "project": (_OUTPUT_OWNER, {"destination_project", "clips", "sizes_only", "expected_edit_sequence"}),
     }
     required, optional = fields[operation]
     if operation in _OPEN_SURFACE_OPTIONAL:
@@ -1872,6 +1898,8 @@ def _shader_output_args(operation: str, args: Mapping[str, Any]) -> None:
     if "clips" in args and args["clips"] not in _CLIP_CHOICES:
         raise HextileClientError("clips takes originals, proxy or link", status_code=422, kind="other",
                                  code="invalid_choice", next_step="Send clips originals, proxy or link, or leave it out.")
+    if type(args.get("sizes_only", False)) is not bool:
+        raise HextileClientError("sizes_only takes true or false", status_code=422, kind="other")
     if operation in {"preflight", "still", "get_job", "stop_job"} and (
             type(args["profile"]) is not str or args["profile"] not in _OUTPUT_PROFILES):
         raise HextileClientError("Unsupported Shader still profile", status_code=422, kind="other")
@@ -11815,8 +11843,10 @@ class Client:
         return self._shader_export("project", args)
 
     def _shader_export(self, operation: str, args: Mapping[str, Any]) -> dict:
-        """The receipt of a file that is done soon, otherwise the running job."""
+        """The receipt of a file that is done soon, otherwise the running job. With sizes_only nothing is written."""
         _shader_output_args(operation, args)
+        if args.get("sizes_only"):
+            return _checked_export_sizes(self._transfer_request("POST", "output/" + operation, args))
         try:
             result = self._transfer_request("POST", "output/" + operation, args)
             if type(result) is dict and "operation" in result:
@@ -11832,7 +11862,8 @@ class Client:
         """An export or import, or its job."""
         try:
             return self.request_json(method, "/api/shaders/agent-operations/" + path, body and dict(body),
-                                     headers=_SHADER_SHARING_HEADERS, **kwargs)
+                                     headers=_SHADER_SHARING_HEADERS,
+                                     timeout=LONG_OPERATION_TIMEOUT_S if method == "POST" else None, **kwargs)
         except HextileClientError as exc:
             if exc.kind == "http" and exc.status_code is not None and exc.status_code < 500:
                 _raise_transfer_refusal(exc)

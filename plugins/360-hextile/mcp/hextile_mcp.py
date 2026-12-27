@@ -827,7 +827,7 @@ def _annotations_base(name: str) -> dict[str, bool]:
                                      "audio_read_signal"}:
         return {"readOnlyHint": True, "destructiveHint": False}
     if name in _DESTRUCTIVE or name in {"shader_set_resource", "shader_organize_library",
-                                       "shader_set_project_conventions"}:
+                                       "shader_set_project_conventions", "shader_export_to_project"}:
         return {"readOnlyHint": False, "destructiveHint": True}
     return {"readOnlyHint": False, "destructiveHint": False}
 
@@ -4036,12 +4036,17 @@ _CLIPS_CHOICE = {"enum": ["originals", "proxy", "link"],
                  "description": "What goes along of clips that are only linked. Left out: originals."}
 _CLIPS_TEXT = ("clips says what goes along of videos and sequences that are only linked: originals (exact, can be large; "
                "used when left out), proxy (one small video per clip, softer) or link (nothing: the other person must have the "
-               "clip). Images and copied videos always go along. The choice is the person's: when they did not say, leave "
-               "it out and tell them the size and that proxy is smaller.")
+               "clip). Images and copied videos always go along. The choice is the person's: when they did not say, "
+               "send the same call with sizes_only:true first. It writes nothing and answers {can, bytes, problems, choices, "
+               "suggested}; choices has a row {id, can, bytes, problems} for each clips choice (bytes null: a proxy must be "
+               "made first, so its size is not known yet). Tell the person the sizes and ask; when choices is empty no clip "
+               "is only linked, so just export.")
+_SIZES_ONLY = {"type": "boolean", "default": False,
+               "description": "true writes nothing and answers the size of the file for each clips choice."}
 _TRANSFER_TEXT = ("The reply has bytes, the size of the file, and clips, the choice used (null: no clip was only linked). "
                   "Not done within 5 seconds: state is \"running\" and next_step is the shader_get_operation call that "
-                  "follows it. export_blocked names the clip and gives choices, the ones that can be made: ask the person "
-                  "which one, then send again with a new request_id.")
+                  "follows it. export_blocked names the clip and gives choices, the ones that can be made, with bytes: ask the "
+                  "person which one, then send again with a new request_id.")
 _EXPORT_EXAMPLE = ("\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\",\"base\":{\"kind\":\"saved\",\"working_revision\":3,"
                    "\"document_hash\":\"sha256:" + "a" * 64 + "\",\"source_hash\":\"sha256:" + "b" * 64 + "\"},")
 
@@ -4473,7 +4478,7 @@ SHADER_EXTENSION_TOOLS = [
                                       "\"output_path\":\"E:\\\\Share\\\\aurora.hexshader\"}. "
                                       "Common mistakes: saying done while state is running; not telling the person the size; "
                                       "choosing proxy or link when the person did not ask for it; sending a /mnt/e/... path (the app wants E:\\...).",
-              {**_OUTPUT_OWNER, "output_path": _ABS_PATH, "clips": _CLIPS_CHOICE,
+              {**_OUTPUT_OWNER, "output_path": _ABS_PATH, "clips": _CLIPS_CHOICE, "sizes_only": _SIZES_ONLY,
                "expected_presets": {"type": "array", "maxItems": 32, "items": _shader_closed({
                    "id": _NATIVE_HISTORY_CHECKPOINT, "revision": {"type": "integer", "minimum": 1},
                    "preset_hash": _SHADER_DIGEST})},
@@ -4483,11 +4488,13 @@ SHADER_EXTENSION_TOOLS = [
                                           "Project. Pass shader, project_context_witness and base (all three from shader_list_assets, "
                                           "or from get_live_context(view=\"shader\")), a fresh request_id and destination_project, "
                                           "the absolute folder of that Project (default: the open one). An earlier copy of the same Shader in that "
-                                          "Project is replaced: ask the person first. " + _CLIPS_TEXT + " " + _TRANSFER_TEXT +
+                                          "Project is replaced (replaced in the reply is then true): ask the person first. " +
+                                          _CLIPS_TEXT + " " + _TRANSFER_TEXT +
                                           " Example: {\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},"
                                           "\"project_context_witness\":\"<from the read>\"," + _EXPORT_EXAMPLE +
                                           "\"destination_project\":\"E:\\\\Projects\\\\Dome Show\"}.",
-              {**_OUTPUT_OWNER, "destination_project": _ABS_PATH, "clips": _CLIPS_CHOICE}, _OUTPUT_OWNER_OPEN_REQUIRED),
+              {**_OUTPUT_OWNER, "destination_project": _ABS_PATH, "clips": _CLIPS_CHOICE,
+               "sizes_only": _SIZES_ONLY}, _OUTPUT_OWNER_OPEN_REQUIRED),
     _tool_def("shader_get_history", "Use to list a Shader's saved revisions or checkpoints. Pass shader and project_context_witness "
                                     "(freshness token, from get_live_context(view=\"shader\")); optional kind, limit, cursor, "
                                     "newest:true (newest first, with total). Each row has seal ({reason, actor, at} or null; "
@@ -4748,7 +4755,8 @@ SHADER_EXTENSION_TOOLS = [
                                       "shader_list_assets) and scope: \"output\" for shader_export_bundle and "
                                       "shader_export_to_project (with shader), \"creation\" for shader_import_bundle and new Shaders "
                                       "(no shader), \"asset\" for other writes (with shader), \"library\" or \"project\". An export or import "
-                                      "has state running (with progress {step, done, total}; step proxy counts pictures, file counts bytes), "
+                                      "has state running (with progress {step, done, total}; step proxy counts pictures, file counts bytes "
+                                      "up to the size of the file), "
                                       "saved (with receipt), refused (with error), cancelled or interrupted (the app closed: send the "
                                       "same request again with the same request_id). While running, wait a few seconds between reads. "
                                       "cancel:true stops an export or import and leaves no half-made file; one that is almost done "

@@ -319,7 +319,7 @@ def test_shader_output_extensions_use_closed_profiles_and_image_block(monkeypatc
         assert client.export_shader_bundle(bundle) == saved
         project = {**owner, "destination_project": destination.rsplit("/", 1)[0] if "/" in destination else destination.rsplit("\\", 1)[0]}
         copied = {"request_id": request_id, "state": "accepted", "shader_id": "copied", "target_name": "Project",
-                  "destination_project": project["destination_project"], "bytes": 900, "clips": "proxy"}
+                  "destination_project": project["destination_project"], "bytes": 900, "clips": "proxy", "replaced": False}
         monkeypatch.setattr(client, "request_json", lambda *a, row=copied, **k: row)
         assert client.export_shader_to_project(project) == copied
         monkeypatch.setattr(client, "request_json", lambda *a, row={**saved, "output_path": "relative.hexshader"}, **k: row)
@@ -6058,13 +6058,38 @@ def test_an_export_needs_no_open_shader_and_no_presets_or_credits(monkeypatch) -
     client.export_shader_bundle(pinned)
     assert sent[-1][2] == pinned
     copied = {"request_id": _MEDIA_REQUEST, "state": "accepted", "shader_id": "aurora", "target_name": "Dome Show",
-              "destination_project": "E:\\Dome Show", "bytes": 900, "clips": None}
+              "destination_project": "E:\\Dome Show", "bytes": 900, "clips": None, "replaced": True}
     client, sent = _share_client(monkeypatch, copied)
     assert client.export_shader_to_project({**_SHARE, "destination_project": "E:\\Dome Show"}) == copied
     assert len(sent) == 1 and sent[0][1] == "output/project"
     with pytest.raises(HextileClientError, match="originals, proxy or link"):
         client.export_shader_to_project({**_SHARE, "clips": "small"})
     assert len(sent) == 1
+
+
+def test_sizes_only_answers_what_each_clip_choice_costs(monkeypatch) -> None:
+    from hextile_mcp import SHADER_EXTENSION_TOOLS
+    problem = {"input": "input1", "name": "ink.mp4", "reason": "That file was not found."}
+    link = {"can": True, "bytes": 900, "problems": []}
+    sizes = {**link, "suggested": "link", "choices": [
+        {"id": "originals", "can": False, "bytes": None, "problems": [problem]},
+        {"id": "proxy", "can": True, "bytes": None, "problems": []}, {"id": "link", **link}]}
+    for name, call, path in (("shader_export_bundle", "export_shader_bundle", "output/bundle"),
+                             ("shader_export_to_project", "export_shader_to_project", "output/project")):
+        tool = next(tool for tool in SHADER_EXTENSION_TOOLS if tool["name"] == name)
+        asked = {**_SHARE, "sizes_only": True}
+        jsonschema.validate(asked, tool["inputSchema"])
+        assert tool["annotations"]["destructiveHint"] is (name == "shader_export_to_project")
+        for answer in (sizes, {**link, "choices": [], "suggested": None}):
+            client, sent = _share_client(monkeypatch, answer)
+            assert getattr(client, call)(asked) == answer
+            assert sent[0][:3] == ("POST", path, asked) and sent[0][3]["timeout"] == 300
+        for wrong in (_SHARED, {**sizes, "path": "x"}, {**sizes, "suggested": "huge"}):
+            client, _sent = _share_client(monkeypatch, wrong)
+            with pytest.raises(HextileClientError, match="Invalid Shader export sizes"):
+                getattr(client, call)(asked)
+        with pytest.raises(HextileClientError, match="true or false"):
+            getattr(client, call)({**_SHARE, "sizes_only": "true"})
 
 
 def test_a_running_export_or_import_says_how_to_follow_it_and_can_be_cancelled(monkeypatch) -> None:
@@ -6104,13 +6129,14 @@ def test_a_running_export_or_import_says_how_to_follow_it_and_can_be_cancelled(m
 def test_how_a_job_ended_is_read_with_its_error_and_choices(monkeypatch) -> None:
     args = {"request_id": _MEDIA_REQUEST, "project_context_witness": "w", "scope": "output", "shader": _MEDIA_SHADER}
     blocked = {"code": "export_blocked", "message": "Originals cannot be exported. ink.mp4: That file was not found.",
-               "next_step": "Choose Proxy or Link only.", "choices": ["proxy", "link"]}
+               "next_step": "Choose Proxy or Link only.",
+               "choices": [{"id": "proxy", "bytes": None}, {"id": "link", "bytes": 900}]}
     for status in (_share_status(state="refused", error=blocked), _share_status(state="saved", receipt=_SHARED),
                    _share_status(state="interrupted", error={"code": "interrupted", "message": "The app closed."})):
         client, _sent = _share_client(monkeypatch, status)
         assert client.get_shader_operation(args) == status
     for wrong in (_share_status(state="saved"), _share_status(progress={"step": "file"}),
-                  _share_status(state="refused", error={**blocked, "choices": ["huge"]}),
+                  _share_status(state="refused", error={**blocked, "choices": ["link"]}),
                   _share_status(state="saved", receipt=_SHARED, private="x")):
         client, _sent = _share_client(monkeypatch, wrong)
         with pytest.raises(HextileClientError):
@@ -6134,8 +6160,8 @@ def test_sharing_refusals_say_what_to_do(monkeypatch) -> None:
         assert result["isError"] is True
         return json.loads(result["content"][0]["text"])
     blocked = refused(code="export_blocked", message="ink.mp4: That file was not found.",
-                      next_step="Choose Link only.", choices=["link"])
-    assert blocked["code"] == "export_blocked" and blocked["receipt"]["choices"] == ["link"]
+                      next_step="Choose Link only.", choices=[{"id": "link", "bytes": 900}])
+    assert blocked["code"] == "export_blocked" and blocked["receipt"]["choices"] == [{"id": "link", "bytes": 900}]
     assert blocked["next_step"] == "Choose Link only."
     exists = refused(code="destination_exists")  # The app sends the code alone.
     assert exists["code"] == "destination_exists" and "another file name" in exists["next_step"]

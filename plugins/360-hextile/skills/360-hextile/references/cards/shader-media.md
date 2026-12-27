@@ -162,12 +162,13 @@ puts a copy in another Project and replaces an earlier copy of this Shader there
 ask first. Images and copied videos always go along. `clips` is for videos and
 sequences that are only linked (Direct, or a sequence):
 
-- `originals`: exact, can be large. Used when you send no `clips`.
-- `proxy`: one small video per clip; plays at once and renders softer.
+- `originals`: exact, can be large. The default.
+- `proxy`: one small video per clip; plays at once, renders softer.
 - `link`: Link only, smallest; `missing` there until the person locates the clip.
 
-The person chooses. If they did not say, send no `clips`, then tell them the size
-(`bytes`) and that Proxy is smaller.
+The person chooses. If they did not say, first send the call with
+`"sizes_only":true`: it writes nothing; `choices` has the `bytes` of each (null:
+proxy not made); tell them the sizes and ask. No `choices`: export.
 
 ```json
 {"tool":"shader_export_bundle","arguments":{"shader":{"origin":"user","shaderId":"aurora"},"project_context_witness":"<W>","base":<base>,"request_id":"7e720fa5-192b-47da-a705-ab3b5ddc979e","clips":"proxy","output_path":"E:\\Share\\aurora.hexshader"}}
@@ -182,10 +183,10 @@ work again.
 
 ## Usual mistakes
 
-- Giving a time or a range as 0 to 1. Times are seconds, never 0 to 1.
+- Fractions: times and ranges are seconds, never 0 to 1.
 - Sending `/mnt/e/...` where the app wants `E:\...`.
 - Saying done without looking, or before the code reads the input.
-- Saying shared while `state` is `running`, or without the size.
+- Saying shared while `running`, or without the size.
 
 ## Refusals
 
@@ -206,7 +207,7 @@ Follow `next_step` when there is one. After a lost reply send the same
 - `outside_clip`, `outside_range`: send a time or picture inside it.
 - `range_order`: send `in` and `out` together.
 - `parameter_missing`, `parameter_unfit`: name a float parameter, or `new:<name>`.
-- `keys_hide_driver`: ask; mute the keys, use a new parameter, or `keys: "keep"`.
+- `keys_hide_driver`: ask; mute the keys, a new parameter, or `keys: "keep"`.
 - `copied_frames`: `use` the sequence again, then send the time edit.
 - `no_modes`: a sequence takes no `mode` and no `automatic`.
 - `no_space`: free space; use `direct`, or a smaller `clips` choice.
@@ -224,15 +225,16 @@ Sharing:
 - `export_blocked`: the message names what cannot go along. Ask which of `choices`
   to take; without `choices`, locate or replace that input.
 - `proxy_failed`: ask for another of `choices`.
-- `source_changed`, `interrupted`: export or import again.
+- `source_changed`: export or import again.
+- `interrupted`: the app closed. Send it again, same `request_id`.
 - `destination_exists`, `destination_busy`: choose another file name.
 - `invalid_output_path`, `project_target_unavailable`,
   `missing_destination_project`: ask for a folder that exists.
 - `output_saved_base_changed`, `working_digest_changed`: read `base` again.
-- `bundle_unavailable`, `invalid_bundle_path`: ask where the file is.
-- `unsupported_version`: made with an older version; it cannot be imported.
-- `operation_unknown`: check the `request_id`, `scope` and `shader`.
-- Any other on import (`not_zip`, `member_damaged`): the file is damaged. Ask for
-  a new export.
+- `bundle_unavailable`, `invalid_bundle_path`: ask where it is.
+- `unsupported_version`: made with an older version; not importable.
+- `operation_unknown`: check `request_id`, `scope`, `shader`.
+- Any other on import (`not_zip`, `member_damaged`): damaged file. Ask for a
+  new export.
 
 Full steps: `get_guide(name="recipes-detail")`, "Shader images".
