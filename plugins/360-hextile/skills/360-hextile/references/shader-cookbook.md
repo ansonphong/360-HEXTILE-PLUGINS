@@ -11,7 +11,7 @@ playable, fly control, pointer: playable-flight, playable-pose, sphere-trace
 pattern, tiles, cells, print, kaleidoscope, streamlines: graphic-print, poles-seam, direction-ramp
 trails, feedback, history: history, palette-fog-light
 audio, spectrum, music, visualizer, waterfall: the section Using the spectrum in a shader (detail:true; not a card)
-input, video, clip, sequence, mix, range: the section Using clips in a shader (detail:true; not a card)
+input, video, clip, sequence, mix, range, time, proxy: the section Using clips in a shader (detail:true; not a card)
 tunnel-flight includes neon rings, organic cave, mechanical lattice and twisting corridor variations.
 Future only: clouds and water.
 Format 2: values and driver blocks live in `scene.json` channels at canonical addresses; canonical authored examples are in the shader skill's authoring guide and recipes-detail. Old-format inputs and retired addresses return `unsupported_version`; timelines and keys use `shader_edit` gesture ops (workflow-schema (detail:true), Timelines and keyframes) and scoped renders use `scope` and `timeline_id`.
@@ -383,9 +383,11 @@ Tips:
 
 ## Using clips in a shader
 
-A video or sequence input is a moving input. The GLSL is the same as for a picture: `vec4 a = hxSampleInput1(hx.uv);` reads the picture the clip shows at the current Shader time, and `hx.uv` has v=0 south. `shader_edit_input` sets which pictures play: `range` picks frames or seconds (a frame starts at 0, both ends are included; seconds are seconds, never 0 to 1), and `time` plays forward at a speed above 0 or holds one picture. Playing backwards and driving a clip's time from a parameter are not there yet.
+A video or sequence input is a moving input. `vec4 a = hxSampleInput1(hx.uv);` reads the picture the clip shows at the current Shader time; `hx.uv` has v=0 south. `shader_edit_input` sets which pictures play: `range` picks frames or seconds (a frame starts at 0, both ends are included; seconds are never 0 to 1), and `time` plays (speed below 0 is backwards) or holds one picture.
 
-Two clips mixed: `mix(hxSampleInput1(hx.uv), hxSampleInput2(hx.uv), amount)`. How they are mixed (order, strength, blend, position) is the person's choice: ask.
+Time from a parameter: `{"op":"time","input":"input1","mode":"param","param":"new:clip time","driver":true}` links a new float parameter (or name an existing one). Its value is time in seconds from In, not 0 to 1. Everything that works on parameters then drives the clip: a slider, keys and curves, a Modulator (a bass hit scrubs it), or an expression. A new parameter gets a slider that spans the clip; with a playing timeline it gets two keys that repeat what played; `driver: true` makes one for a driver with no keys. Keys win over a driver. Final renders use the original; a proxy is only a lighter file for playing.
+
+Two clips mixed: `mix(hxSampleInput1(hx.uv), hxSampleInput2(hx.uv), amount)`. How they are mixed (order, strength, blend, position) is the person's choice: ask. For a slider, create a float parameter `blend` and use `hxParam_blend` as `amount`.
 
 ```glsl
 vec4 hxMain(in HxFrag hx) {

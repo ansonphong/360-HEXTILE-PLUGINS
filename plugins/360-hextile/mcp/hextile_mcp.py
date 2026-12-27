@@ -1085,11 +1085,27 @@ _SHADER_INPUT_RANGE = _shader_closed(
     {"op": {"const": "range"}, "input": _SHADER_INPUT_REF,
      "in": _SHADER_INPUT_RANGE_END, "out": _SHADER_INPUT_RANGE_END}, ("in", "out"))
 _SHADER_INPUT_RANGE["anyOf"] = [{"required": ["in"]}, {"required": ["out"]}]
+_SHADER_INPUT_PROXY = {"oneOf": [{"enum": ["full", "half"]}, {"type": "integer", "minimum": 2}]}
+_SHADER_INPUT_PARAM = {"type": "string", "minLength": 1, "maxLength": 128,
+                       "description": "A float parameter id, or new:<name> to make one."}
+_SHADER_INPUT_SPEED = {"type": "number", "not": {"const": 0}}
 _SHADER_INPUT_TIME_PLAY = _shader_closed(
     {"op": {"const": "time"}, "input": _SHADER_INPUT_REF, "mode": {"const": "play"},
-     "speed": {"type": "number", "exclusiveMinimum": 0}, "end": {"enum": ["loop", "hold"]}}, ("speed", "end"))
+     "speed": _SHADER_INPUT_SPEED, "end": {"enum": ["loop", "hold"]}}, ("speed", "end"))
 _SHADER_INPUT_TIME_HOLD = _shader_closed(
     {"op": {"const": "time"}, "input": _SHADER_INPUT_REF, "mode": {"const": "hold"}, "at": _SHADER_INPUT_PLACE})
+_SHADER_INPUT_TIME_PARAM = _shader_closed(
+    {"op": {"const": "time"}, "input": _SHADER_INPUT_REF, "mode": {"const": "param"},
+     "param": _SHADER_INPUT_PARAM, "end": {"enum": ["loop", "hold"]},
+     "driver": _SHADER_BOOL, "keys": {"const": "keep"},
+     "now": {"type": "number", "minimum": 0}}, ("end", "driver", "keys", "now"))
+_SHADER_INPUT_TIME_PARAM["allOf"] = [
+    {"if": {"required": ["now"]}, "then": {"properties": {"param": {"pattern": "^new:\\s*\\S"}}}},
+    {"if": {"required": ["keys"]},
+     "then": {"required": ["driver"],
+              "properties": {"driver": {"const": True},
+                             "param": {"not": {"pattern": "^new:"}}}}},
+]
 _SHADER_INPUT_EDIT = {"oneOf": [
     _shader_closed({"op": {"const": "use"}, "input": _SHADER_INPUT_REF, "source": _SHADER_INPUT_SOURCE,
                     "mode": _SHADER_INPUT_MODE, "automatic": _SHADER_BOOL,
@@ -1101,12 +1117,14 @@ _SHADER_INPUT_EDIT = {"oneOf": [
     _shader_closed({"op": {"const": "update"}, "input": _SHADER_INPUT_REF}),
     _shader_closed({"op": {"const": "unlink"}, "input": _SHADER_INPUT_REF}),
     _shader_closed({"op": {"const": "settings"}, "input": _SHADER_INPUT_REF,
-                    "filter": _SHADER_INPUT_FILTER, "edge_u": _SHADER_INPUT_EDGE, "edge_v": _SHADER_INPUT_EDGE},
-                   ("filter", "edge_u", "edge_v")),
+                    "filter": _SHADER_INPUT_FILTER, "edge_u": _SHADER_INPUT_EDGE, "edge_v": _SHADER_INPUT_EDGE,
+                    "proxy": _SHADER_INPUT_PROXY},
+                   ("filter", "edge_u", "edge_v", "proxy")),
     _shader_closed({"op": {"const": "remove"}, "input": _SHADER_INPUT_REF}),
     _SHADER_INPUT_RANGE,
     _SHADER_INPUT_TIME_PLAY,
     _SHADER_INPUT_TIME_HOLD,
+    _SHADER_INPUT_TIME_PARAM,
 ]}
 _SHADER_INPUT_LOCATE = _shader_closed({"input": _SHADER_INPUT_SLOT, "path": {
     **_ABS_PATH, "pattern": r"^(?:[A-Za-z]:[\\/]|\\\\|/)"}})
@@ -4038,24 +4056,31 @@ _SHADER_MEDIA_TOOLS = [
         "Use to attach, replace, locate, remove or change the settings, range or time of a Shader's image, video "
         "or sequence inputs. Saves itself; returns saved {changed, revision, commit, digest}, the next base, "
         "inputs rows (input, kind, name, mode, automatic, source, taken, size, settings, state, reads, and for "
-        "a video or sequence clip also clip, range and time in frames and seconds), reply sentences, visible, "
-        "how_to_show and jobs. Pass a fresh UUID request_id, shader {origin, shaderId}, and one form: "
-        "edits (1 to 16), locate {input, path}, or copy \"status\" or copy \"cancel\" with the request_id of "
-        "the edit that copies a video. Edits are closed objects; input is input1, input2 ... or "
-        "new:<name> to make a new one: {op:\"use\", input, source, mode?, automatic?, resolution?, projection?} (source is a hit's "
-        "source from find_shader_media; a new input without a mode is a linked copy that updates by itself; a "
-        "sequence is always linked and takes no mode or automatic), {op:\"mode\", input, mode, automatic?} (copy, linked or direct), "
-        "{op:\"automatic\", input, on}, {op:\"update\", input}, {op:\"unlink\", input}, {op:\"settings\", input, "
-        "filter?, edge_u?, edge_v?}, {op:\"range\", input, in?, out?} (each end is {\"seconds\": number} or "
+        "a video or sequence clip also clip, range and time in frames and seconds, with time.controlled_by "
+        "play|hold|slider|keys|driver and time.param; asset state adds proxy {choice, state, progress, width, "
+        "height, bytes}), reply sentences, visible, how_to_show and jobs. Pass a fresh UUID request_id, shader "
+        "{origin, shaderId}, and one form: edits (1 to 16), locate {input, path}, or copy \"status\" or copy "
+        "\"cancel\" with the request_id of the edit that copies a video. Edits are closed objects; input is "
+        "input1, input2 ... or new:<name> to make a new one: {op:\"use\", input, source, mode?, automatic?, "
+        "resolution?, projection?} (source is a hit's source from find_shader_media; a new input without a mode "
+        "is a linked copy that updates by itself; a sequence is always linked and takes no mode or automatic), "
+        "{op:\"mode\", input, mode, automatic?} (copy, linked or direct), {op:\"automatic\", input, on}, "
+        "{op:\"update\", input}, {op:\"unlink\", input}, {op:\"settings\", input, filter?, edge_u?, edge_v?, "
+        "proxy?} (proxy is full, half, or the longer side in pixels, 2 or more: a lighter file for playing; final "
+        "renders use the original), {op:\"range\", input, in?, out?} (each end is {\"seconds\": number} or "
         "{\"frame\": whole number}, or null for the clip's own end; a frame is the picture's position in the "
-        "clip, first is 0, both ends included), {op:\"time\", input, mode, speed?, end?, at?} (mode play: speed "
-        "above 0 and end loop or hold; mode hold: at one picture), {op:\"remove\", input}. Playing backwards and "
-        "time from a parameter are not there yet (needs_step_3). A copied video is not saved at once: the first "
-        "reply has jobs; ask with copy \"status\" until copy.state is saved. For another size or shape send use "
-        "again with resolution or projection. locate takes an absolute folder or file path as the app sees it. "
-        "replace and remove keep an earlier version in history. A refusal carries code, message, next_step "
-        "({tool, arguments}, {ask}, {do} or null) and now (that input as it is). shader_get_asset_state shows "
-        "the inputs and the actions that make sense now. Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
+        "clip, first is 0, both ends included), {op:\"time\", input, mode, speed?, end?, at?, param?, driver?, "
+        "keys?, now?}: mode play (speed above 0 plays forward, below 0 plays backwards, 0 is refused; end loop or "
+        "hold), mode hold (at one picture), or mode param (param is a float parameter id, or new:<name> to make "
+        "one; its value is time in seconds from in, not 0 to 1; end loop or hold; driver true makes a new "
+        "parameter for a driver with no keys; keys \"keep\" links a keyed parameter and warns that keys win over "
+        "a driver; now is the Shader time in seconds a new parameter starts at), {op:\"remove\", input}. "
+        "A copied video is not saved at once: the first reply has jobs; ask with copy \"status\" until "
+        "copy.state is saved. For another size or shape send use again with resolution or projection. locate "
+        "takes an absolute folder or file path as the app sees it. replace and remove keep an earlier version in "
+        "history. A refusal carries code, message, next_step ({tool, arguments}, {ask}, {do} or null) and now "
+        "(that input as it is). shader_get_asset_state shows the inputs and the actions that make sense now. "
+        "Example: {\"request_id\":\"7e720fa5-192b-47da-a705-ab3b5ddc979e\","
         "\"shader\":{\"origin\":\"user\",\"shaderId\":\"aurora\"},\"edits\":[{\"op\":\"use\",\"input\":"
         "\"input1\",\"source\":{\"kind\":\"file\",\"home\":\"file\",\"name\":\"sky.png\",\"file\":{\"path\":\"D:\\\\media\\\\sky.png\"}}}]}. Common mistakes: saying done without a code edit "
         "or without looking at the result; for a clip saying done without looking at two different times; "
@@ -4324,7 +4349,10 @@ SHADER_EXTENSION_TOOLS = [
                                         "Also returns name, tags, writable "
                                         "and inputs: one row per input {input, new, kind, name, mode, automatic, source, taken, "
                                         "size {width, height}, state current|behind|offline|missing, reads yes|no|unknown, "
-                                        "actions (the ops that make sense now) and reason when offline or missing}. Use "
+                                        "actions (the ops that make sense now) and reason when offline or missing}. A clip row "
+                                        "also carries clip, range and time {mode, speed, end, controlled_by play|hold|slider|"
+                                        "keys|driver, param, value {min, max}}; with state it adds proxy {choice, state, "
+                                        "progress, width, height, bytes}. Use "
                                         "shader_edit_input for those ops and find_shader_media to find media. Pass shader "
                                         "{origin, shaderId}; project_context_witness is optional (project-wide; if "
                                         "omitted, a native shader_list_assets read supplies it). Any shelf, open or not "

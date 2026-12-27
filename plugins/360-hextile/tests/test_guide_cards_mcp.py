@@ -221,12 +221,40 @@ def test_shader_media_card_covers_clips_range_time_and_mistakes() -> None:
         "sequence_sample",
         "mix(hxSampleInput1(hx.uv), hxSampleInput2(hx.uv), amount)",
         'get_guide(name="shader-cookbook")',
+        # Time: backwards, parameter, seconds from in, driver and keys.
+        '"speed":-0.5',
+        '"mode":"param"',
+        '"driver":true',
+        "seconds from `in`",
+        "Keys win over a driver",
+        "one undo",
+        "returns the input to Play",
+        # Proxies.
+        "lighter file for playing and scrubbing",
+        "Full renders always use the original".replace("Full", "Final"),
+        '"proxy":"half"',
+        '"proxy":1080',
+        # Start at 10 seconds.
+        "Start it at 10",
+        "first\npicture shown is the one 10 seconds into the clip",
+        "loop returns",
+        "unclear which",
+        # New clip keeps the old range; all of it.
+        "keeps the old range when it fits",
+        "all of it plays",
+        "`in` null and `out`",
+        "makes one for a driver, with no keys",
+        "value, keys, drivers and range stay",
+        "a bass hit",
     ):
         assert phrase in text, phrase
-    for code in ("clip_unreadable", "needs_step_3", "not_a_clip", "outside_clip", "outside_range",
-                 "range_order", "no_modes", "no_space", "copy_unknown", "use_windows_path"):
+    for code in ("clip_unreadable", "not_a_clip", "outside_clip", "outside_range",
+                 "range_order", "no_modes", "no_space", "copy_unknown", "use_windows_path",
+                 "parameter_missing", "parameter_unfit", "keys_hide_driver",
+                 "code_control_needed", "copied_frames"):
         assert f"`{code}`" in text, code
-    assert "clips_not_ready" not in text and "proxies" not in text.lower()
+    assert "needs_step_3" not in text
+    assert "clips_not_ready" not in text
 
 
 def test_cookbook_mixing_example_and_recipes_validate() -> None:
@@ -240,21 +268,32 @@ def test_cookbook_mixing_example_and_recipes_validate() -> None:
     recipes = load_guide("recipes")["markdown"]
     for phrase in ("Put this video in the Shader", "Use frames 100 to 400 of my Ink Flow sequence",
                    "Use this folder of JPGs", "Start it at 10 seconds", "Render it to a finished sequence",
-                   "backwards at half speed is not there yet"):
+                   "Play it backwards at half speed", "Scrub the video with the bass",
+                   "Key the video time so it slows to a stop at 10 seconds",
+                   "Blend my two clips with a slider", '"speed":-0.5', '"param":"new:clip time"',
+                   '"driver":true', "Final renders always use the original"):
         assert phrase in recipes, phrase
+    assert "not there yet" not in recipes
     detail = load_guide("recipes-detail")["markdown"]
     for phrase in ("### 5. Put this video in the Shader",
                    "### 6. Use frames 100 to 400 of my Ink Flow sequence and loop it",
                    "### 7. Start it at 10 seconds",
-                   "### 11. Render it to a finished sequence",
-                   "needs_step_3", "clip_unreadable"):
+                   "### 8. Play it backwards at half speed",
+                   "### 9. Scrub the video with the bass",
+                   "### 10. Key the video time so it slows to a stop at 10 seconds",
+                   "### 11. Blend my two clips with a slider",
+                   "### 12. Render it to a finished sequence",
+                   "### 13. Why does it say offline?",
+                   "clip_unreadable", "parameter_missing", "parameter_unfit", "keys_hide_driver",
+                   "code_control_needed", "copied_frames", "- Proxies →", "Final renders always use the original"):
         assert phrase in detail, phrase
+    assert "needs_step_3" not in detail
     assert "clips_not_ready" not in detail
     schemas = {tool["name"]: tool["inputSchema"] for tool in (*TOOLS, *SHADER_EXTENSION_TOOLS)}
     import json, re
     section = detail.split("## Shader images", 1)[1].split("\n## ", 1)[0]
     lines = [line for line in section.splitlines() if line.startswith('{"request_id"')]
-    assert len(lines) == 12
+    assert len(lines) == 16
     card = load_guide("shader-media")["markdown"]
     blocks = re.findall(r"```json\n(.*?)```", card, re.S)
     lines = [line for block in blocks for line in block.splitlines() if line.strip()]

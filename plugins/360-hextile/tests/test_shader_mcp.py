@@ -2225,6 +2225,46 @@ def _input_row(**changes: Any) -> dict[str, Any]:
     return row
 
 
+def test_asset_state_accepts_controlled_time_and_proxy_facts() -> None:
+    from hextile_client import _valid_input_row
+    base = _input_row(kind="video", mode="direct", automatic=None, reads="no",
+                      actions=["use", "range", "time", "settings", "remove"],
+                      clip={"frames": 330, "seconds": 11.0},
+                      range={"in": {"frame": 0, "seconds": 0.0}, "out": {"frame": 300, "seconds": 10.0}})
+    playing = {**base, "time": {"mode": "play", "speed": -0.5, "end": "loop", "controlled_by": "play"}}
+    held = {**base, "time": {"mode": "hold", "at": {"frame": 3, "seconds": 0.1}, "controlled_by": "hold"}}
+    slider = {**base, "time": {"mode": "param", "speed": 1, "end": "loop", "param": "clip_time",
+                                "controlled_by": "slider", "value": {"min": 0, "max": 10.0}}}
+    keys = {**base, "time": {"mode": "param", "speed": 1, "end": "hold", "param": "clip_time",
+                              "controlled_by": "keys", "value": {"min": None, "max": None}}}
+    driver = {**base, "time": {"mode": "param", "speed": 1, "end": "loop", "param": "clip_time",
+                                "controlled_by": "driver", "value": {"min": 0, "max": 10.0}}}
+    for row in (playing, held, slider, keys, driver):
+        assert _valid_input_row({**row, "proxy": {"choice": "half", "state": "building", "progress": 0.25,
+                                                 "width": 16, "height": 8, "bytes": None}}, state=True)
+    for proxy in ({"choice": "full", "state": "not_needed", "progress": None,
+                   "width": None, "height": None, "bytes": None},
+                  {"choice": 1080, "state": "ready", "progress": 1.0,
+                   "width": 1080, "height": 608, "bytes": 2048},
+                  {"choice": "half", "state": "failed", "progress": None,
+                   "width": None, "height": None, "bytes": None},
+                  {"choice": "half", "state": "none", "progress": None,
+                   "width": None, "height": None, "bytes": None}):
+        assert _valid_input_row({**playing, "proxy": proxy}, state=True), proxy
+    for bad in ({**playing, "time": {**playing["time"], "controlled_by": "slider"}},
+                {**playing, "time": {**playing["time"], "controlled_by": "other"}},
+                {**slider, "time": {**slider["time"], "value": {"min": 0}}},
+                {**slider, "time": {**slider["time"], "param": ""}},
+                {**playing, "proxy": {"choice": "half", "state": "building"}},
+                {**playing, "proxy": {"choice": "half", "state": "lost", "progress": None,
+                                      "width": None, "height": None, "bytes": None}},
+                {**playing, "proxy": {"choice": 1, "state": "none", "progress": None,
+                                      "width": None, "height": None, "bytes": None}},
+                {**playing, "proxy": {"choice": "half", "state": "ready", "progress": 2.0,
+                                      "width": None, "height": None, "bytes": None}}):
+        assert not _valid_input_row(bad, state=True), bad
+
+
 def test_asset_state_accepts_the_input_rows_with_actions() -> None:
     from hextile_client import _native_read_result, _valid_input_row
     state = {"schema": 2, "shader": {"origin": "user", "shaderId": "aurora"},
@@ -5439,14 +5479,37 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
              {"op": "range", "input": "input1", "in": {"seconds": 10}, "out": {"frame": 1500}},
              {"op": "range", "input": "new:clip", "in": None, "out": None},
              {"op": "time", "input": "input1", "mode": "play", "speed": 0.5, "end": "hold"},
-             {"op": "time", "input": "input1", "mode": "hold", "at": {"frame": 10}}]
+             {"op": "time", "input": "input1", "mode": "play", "speed": -0.5, "end": "loop"},
+             {"op": "time", "input": "input1", "mode": "hold", "at": {"frame": 10}},
+             {"op": "time", "input": "input1", "mode": "param", "param": "bass"},
+             {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time",
+              "driver": True, "end": "hold"},
+             {"op": "time", "input": "input1", "mode": "param", "param": "clip_time",
+              "driver": True, "keys": "keep"},
+             {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time", "now": 0.2}]
+    # Time and proxy edits in their own batch: a batch holds at most 16 edits.
+    time_proxy = [
+        {"op": "time", "input": "input1", "mode": "play", "speed": -0.5, "end": "hold"},
+        {"op": "time", "input": "input1", "mode": "param", "param": "bass"},
+        {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time",
+         "driver": True, "end": "hold"},
+        {"op": "time", "input": "input1", "mode": "param", "param": "clip_time",
+         "driver": True, "keys": "keep"},
+        {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time", "now": 0.2},
+        {"op": "settings", "input": "input1", "proxy": "half"},
+        {"op": "settings", "input": "input1", "proxy": "full"},
+        {"op": "settings", "input": "input1", "proxy": 1080},
+        {"op": "settings", "input": "input1", "filter": "nearest", "proxy": "half"},
+    ]
     form_a = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "edits": edits}
     form_b = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER,
               "locate": {"input": "input1", "path": "D:\\media\\sky.png"}}
     form_c = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "copy": "status"}
+    form_d = {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER, "edits": time_proxy}
     jsonschema.validate(form_a, edit["inputSchema"])
     jsonschema.validate(form_b, edit["inputSchema"])
     jsonschema.validate(form_c, edit["inputSchema"])
+    jsonschema.validate(form_d, edit["inputSchema"])
     for bad in ({**form_a, "locate": form_b["locate"]}, {"request_id": _MEDIA_REQUEST, "shader": _MEDIA_SHADER},
                 {**form_a, "edits": []}, {**form_a, "edits": [use] * 17},
                 {**form_a, "edits": [{**use, "range": ["0", "1"]}]},
@@ -5464,8 +5527,24 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
                 {**form_a, "copy": "status"},
                 {**form_a, "edits": [{"op": "range", "input": "input1"}]},
                 {**form_a, "edits": [{"op": "range", "input": "input1", "in": {"seconds": -1}}]},
-                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "play", "speed": -0.5}]},
-                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "bass"}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "play", "speed": 0}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param"}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": ""}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "bass",
+                                      "keys": "drop"}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "bass",
+                                      "now": 1}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "bass",
+                                      "keys": "keep"}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param",
+                                      "param": "new:clip time", "keys": "keep", "driver": True}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "bass",
+                                      "speed": 1}]},
+                {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "param", "param": "new:",
+                                      "now": -1}]},
+                {**form_a, "edits": [{"op": "settings", "input": "input1", "proxy": "small"}]},
+                {**form_a, "edits": [{"op": "settings", "input": "input1", "proxy": 1}]},
+                {**form_a, "edits": [{"op": "settings", "input": "input1", "proxy": 2.5}]},
                 {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "hold"}]},
                 {**form_a, "edits": [{"op": "time", "input": "input1", "mode": "hold", "at": None}]},
                 {**form_c, "copy": "later"}):
@@ -5480,9 +5559,14 @@ def test_media_and_input_tools_are_closed_labelled_and_their_examples_validate()
     text = edit["description"]
     for phrase in ("saying done without a code edit", "without looking", "choosing the look for the person",
                    "/mnt/e/...", "E:\\...", "two different times", "0 to 1 instead of seconds",
-                   "Playing backwards and time from a parameter are not there yet", "copy \"status\"",
-                   "earlier version in history"):
+                   "below 0 plays backwards", "mode param", "new:<name>", "driver true",
+                   "keys \"keep\"", "seconds from in", "proxy", "full, half, or the longer side",
+                   "copy \"status\"", "earlier version in history"):
         assert phrase in text, phrase
+    assert "not there yet" not in text and "needs_step_3" not in text
+    state_text = tools["shader_get_asset_state"]["description"]
+    for phrase in ("controlled_by", "play|hold|slider|keys|driver", "proxy", "choice", "progress"):
+        assert phrase in state_text, phrase
     assert "read-only" in media["description"].lower()
     assert "Example:" in media["description"]
     # shader_edit gains origin; history seals accept destructive and input_update.
@@ -5568,7 +5652,17 @@ def test_clip_edits_copy_replies_and_sequence_folder_validate(monkeypatch) -> No
                  {"op": "range", "input": "new:flow", "out": {"seconds": 3.5}},
                  {"op": "time", "input": "input1", "mode": "play"},
                  {"op": "time", "input": "input1", "mode": "play", "speed": 2, "end": "loop"},
-                 {"op": "time", "input": "input1", "mode": "hold", "at": {"seconds": 0}}):
+                 {"op": "time", "input": "input1", "mode": "play", "speed": -0.5, "end": "hold"},
+                 {"op": "time", "input": "input1", "mode": "hold", "at": {"seconds": 0}},
+                 {"op": "time", "input": "input1", "mode": "param", "param": "bass"},
+                 {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time",
+                  "driver": True, "end": "hold", "now": 0.2},
+                 {"op": "time", "input": "input1", "mode": "param", "param": "clip_time",
+                  "driver": True, "keys": "keep"},
+                 {"op": "settings", "input": "input1", "proxy": "half"},
+                 {"op": "settings", "input": "input1", "proxy": "full"},
+                 {"op": "settings", "input": "input1", "proxy": 1080},
+                 {"op": "settings", "input": "input1", "filter": "mipmap", "proxy": "half"}):
         assert _input_edit_problem(good) is None, good
     for bad in ({"op": "range", "input": "input1"},
                 {"op": "range", "input": "input1", "in": {"seconds": -1}},
@@ -5576,6 +5670,20 @@ def test_clip_edits_copy_replies_and_sequence_folder_validate(monkeypatch) -> No
                 {"op": "time", "input": "input1", "mode": "hold"},
                 {"op": "time", "input": "input1", "mode": "play", "end": "stop"},
                 {"op": "time", "input": "input1", "mode": "play", "at": {"frame": 1}},
+                {"op": "time", "input": "input1", "mode": "play", "speed": 0},
+                {"op": "time", "input": "input1", "mode": "param"},
+                {"op": "time", "input": "input1", "mode": "param", "param": "bass", "keys": "keep"},
+                {"op": "time", "input": "input1", "mode": "param", "param": "bass", "now": 0},
+                {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time",
+                 "keys": "keep", "driver": True},
+                {"op": "time", "input": "input1", "mode": "param", "param": "bass", "speed": 1},
+                {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time",
+                 "driver": "yes"},
+                {"op": "time", "input": "input1", "mode": "param", "param": "new:clip time",
+                 "now": -1},
+                {"op": "settings", "input": "input1", "proxy": "small"},
+                {"op": "settings", "input": "input1", "proxy": 1},
+                {"op": "settings", "input": "input1", "proxy": 2.5},
                 {"op": "range", "input": "input1", "in": {"seconds": 1}, "extra": 1}):
         assert _input_edit_problem(bad), bad
     # copy status asks about the edit's request_id and reads its own reply shape.

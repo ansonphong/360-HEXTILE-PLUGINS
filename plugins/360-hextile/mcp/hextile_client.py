@@ -2133,6 +2133,18 @@ def _valid_row_place(value: Any) -> bool:
             and (value["seconds"] is None or _valid_row_number(value["seconds"])))
 
 
+def _valid_row_speed(value: Any) -> bool:
+    return (type(value) in (int, float) and not isinstance(value, bool)
+            and math.isfinite(value) and value != 0)
+
+
+def _valid_slider_span(value: Any) -> bool:
+    return (type(value) is dict and set(value) == {"min", "max"}
+            and all(value[key] is None or type(value[key]) in (int, float)
+                    and not isinstance(value[key], bool) and math.isfinite(value[key])
+                    for key in ("min", "max")))
+
+
 def _valid_clip_facts(row: Mapping[str, Any]) -> bool:
     """The clip, range and time a video or sequence row carries. Seconds may be null when it is away."""
     if "clip" in row:
@@ -2150,35 +2162,52 @@ def _valid_clip_facts(row: Mapping[str, Any]) -> bool:
         time = row["time"]
         if type(time) is not dict or time.get("mode") not in {"play", "hold", "param"}:
             return False
+        controlled = time.get("controlled_by")
         if time["mode"] == "hold":
-            if set(time) != {"mode", "at"} or not _valid_row_place(time["at"]):
+            if controlled not in (None, "hold"):
+                return False
+            if set(time) - {"controlled_by"} != {"mode", "at"} or not _valid_row_place(time["at"]):
                 return False
         elif time["mode"] == "param":
-            allowed = {"mode", "speed", "end", "param"}
-            if not set(time) <= allowed:
+            if controlled not in (None, "slider", "keys", "driver"):
+                return False
+            if not set(time) <= {"mode", "speed", "end", "param", "controlled_by", "value"}:
                 return False
             if time.get("end") not in {"loop", "hold"}:
                 return False
-            speed = time.get("speed", 1)
-            if (type(speed) not in (int, float) or isinstance(speed, bool)
-                    or not math.isfinite(speed) or speed <= 0):
+            if not _valid_row_speed(time.get("speed", 1)):
                 return False
             if type(time.get("param")) is not str or not 0 < len(time["param"]) <= 128:
                 return False
-        else:
-            allowed = {"mode", "speed", "end"} | ({"param"} if time["mode"] == "param" else set())
-            if not set(time) <= allowed:
+            if "value" in time and not _valid_slider_span(time["value"]):
                 return False
-            speed = time.get("speed")
-            if (type(speed) not in (int, float) or isinstance(speed, bool)
-                    or not math.isfinite(speed) or speed <= 0):
+        else:
+            if controlled not in (None, "play"):
+                return False
+            if not set(time) <= {"mode", "speed", "end", "controlled_by"}:
+                return False
+            if not _valid_row_speed(time.get("speed")):
                 return False
             if time.get("end") not in {"loop", "hold"}:
                 return False
-            if time["mode"] == "param" and (type(time.get("param")) is not str
-                                            or not 0 < len(time["param"]) <= 128):
-                return False
     return True
+
+
+def _valid_proxy_facts(value: Any) -> bool:
+    """What asset state says about one clip's proxy: saved choice, build state and finished file facts."""
+    if type(value) is not dict or set(value) != {"choice", "state", "progress", "width", "height", "bytes"}:
+        return False
+    choice = value["choice"]
+    if choice not in ("full", "half") and (type(choice) is not int or choice < 2):
+        return False
+    if value["state"] not in {"none", "not_needed", "building", "ready", "failed"}:
+        return False
+    progress = value["progress"]
+    if progress is not None and not (type(progress) in (int, float) and not isinstance(progress, bool)
+                                     and math.isfinite(progress) and 0 <= progress <= 1):
+        return False
+    return all(value[key] is None or (type(value[key]) is int and value[key] >= 0)
+               for key in ("width", "height", "bytes"))
 
 
 def _valid_input_row(row: Any, *, state: bool = False) -> bool:
@@ -2207,6 +2236,7 @@ def _valid_input_row(row: Any, *, state: bool = False) -> bool:
             and row["state"] in _INPUT_STATES
             and row["reads"] in _INPUT_READS
             and _valid_clip_facts(row)
+            and ("proxy" not in row or _valid_proxy_facts(row["proxy"]))
             and (not state or type(row.get("actions")) is list and len(row["actions"]) <= 32
                  and all(type(action) is str and action in _INPUT_ACTIONS for action in row["actions"])))
 
@@ -2281,10 +2311,10 @@ def _input_edit_problem(value: Any) -> str | None:
         "automatic": ({"op", "input", "on"}, set()),
         "update": ({"op", "input"}, set()),
         "unlink": ({"op", "input"}, set()),
-        "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v"}),
+        "settings": ({"op", "input"}, {"filter", "edge_u", "edge_v", "proxy"}),
         "remove": ({"op", "input"}, set()),
         "range": ({"op", "input"}, {"in", "out"}),
-        "time": ({"op", "input", "mode"}, {"speed", "end", "at", "param"}),
+        "time": ({"op", "input", "mode"}, {"speed", "end", "at", "param", "driver", "keys", "now"}),
     }
     if type(value) is not dict:
         return "it is not an object"
@@ -2301,9 +2331,13 @@ def _input_edit_problem(value: Any) -> str | None:
         return "input is input1, input2 ... or new:<name> to make a new one"
     if "source" in value and not _valid_input_source(value["source"]):
         return "source is a hit's source from find_shader_media, unchanged"
-    for key in ("automatic", "on"):
+    for key in ("automatic", "on", "driver"):
         if key in value and type(value[key]) is not bool:
             return f"{key} is true or false"
+    if "proxy" in value:
+        proxy = value["proxy"]
+        if proxy not in ("full", "half") and (type(proxy) is not int or proxy < 2):
+            return "proxy is full, half, or the longer side in pixels, 2 or more"
     for key, allowed in (("mode", _INPUT_MODES), ("resolution", _INPUT_RESOLUTIONS),
                          ("projection", _INPUT_PROJECTIONS), ("filter", _INPUT_FILTERS),
                          ("edge_u", _INPUT_EDGES), ("edge_v", _INPUT_EDGES)):
@@ -2320,9 +2354,10 @@ def _input_edit_problem(value: Any) -> str | None:
     if op == "time":
         mode = value.get("mode")
         if mode not in {"play", "hold", "param"}:
-            return "mode is play or hold"
+            return "mode is play, hold or param"
         allowed = {"op", "input", "mode"} | ({"speed", "end"} if mode == "play" else
-                                             {"at"} if mode == "hold" else {"speed", "end", "at", "param"})
+                                             {"at"} if mode == "hold" else
+                                             {"param", "end", "driver", "keys", "now"})
         if extra := sorted(str(key)[:40] for key in value.keys() - allowed):
             return f"time with mode {mode} does not take {', '.join(extra[:4])}"
         if "at" in value and not _input_place_ok(value["at"]):
@@ -2331,10 +2366,28 @@ def _input_edit_problem(value: Any) -> str | None:
             return "end is loop or hold"
         if "speed" in value:
             speed = value["speed"]
-            if type(speed) not in (int, float) or isinstance(speed, bool) or not math.isfinite(speed):
-                return "speed is a number"
+            if (type(speed) not in (int, float) or isinstance(speed, bool)
+                    or not math.isfinite(speed) or speed == 0):
+                return "speed is a number other than 0; below 0 plays backwards"
         if mode == "hold" and "at" not in value:
             return "hold needs at: the picture to hold"
+        if mode == "param":
+            name = value.get("param")
+            if type(name) is not str or not name:
+                return "param is a float parameter id, or new:<name> to make one"
+            if name.startswith("new:") and not (
+                    1 <= len(name[4:].strip()) <= 60 and name.isprintable()):
+                return "new parameter name is 1 to 60 characters after new:"
+            if "keys" in value and (value["keys"] != "keep" or name.startswith("new:")
+                                    or value.get("driver") is not True):
+                return 'keys is "keep", for a parameter that is there and will get a driver'
+            if "now" in value and not name.startswith("new:"):
+                return "now is the Shader time in seconds, for a new parameter"
+            if "now" in value:
+                now = value["now"]
+                if (type(now) not in (int, float) or isinstance(now, bool)
+                        or not math.isfinite(now) or now < 0):
+                    return "now is the Shader time in seconds, from 0"
     return None
 
 
